@@ -1,6 +1,7 @@
 /** Botones personalizables por producto, configurados desde /panel/productos. */
 import { replaceTemplatePlaceholders, toAbsoluteUrl } from "./whatsapp-buttons";
 import { firstStaticShareImage } from "./share-image";
+import { DEFAULT_SITE_URL } from "./site-url";
 
 export const BUTTON_VARIANTS = ["default", "secondary", "destructive", "outline", "ghost"] as const;
 export type ButtonVariant = (typeof BUTTON_VARIANTS)[number];
@@ -247,7 +248,7 @@ export function productPageUrl(slug?: string | null, variantId?: string | null):
   const origin =
     typeof window !== "undefined" && window.location?.origin
       ? window.location.origin
-      : "https://will-design-3d.lovable.app";
+      : DEFAULT_SITE_URL;
   return `${origin}/tienda/${slug}${variantId ? `?v=${encodeURIComponent(variantId)}` : ""}`;
 }
 

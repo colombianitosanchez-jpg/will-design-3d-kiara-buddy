@@ -44,10 +44,13 @@ export const Route = createFileRoute("/tienda/$slug")({
   }),
   loaderDeps: ({ search }) => ({ v: search.v }),
   loader: async ({ params, context, deps }) => {
-    const product = await context.queryClient.ensureQueryData(productBySlugQuery(params.slug));
+    const [product, siteContent] = await Promise.all([
+      context.queryClient.ensureQueryData(productBySlugQuery(params.slug)),
+      context.queryClient.ensureQueryData(siteContentQuery()).catch(() => null),
+    ]);
     if (!product) throw notFound();
     context.queryClient.prefetchQuery(productsQuery());
-    return { product, variantId: deps.v ?? null };
+    return { product, variantId: deps.v ?? null, canonicalOrigin: getCanonicalBaseUrl(siteContent) };
   },
   head: ({ params, loaderData }) => {
     if (!loaderData) {
@@ -63,7 +66,7 @@ export const Route = createFileRoute("/tienda/$slug")({
     const p = v
       ? { ...resolveVariantProduct(base0, v), name: `${base0.name} — ${v.name}`, image_url: v.image_url ?? base0.image_url, price_cop: v.price_cop ?? base0.price_cop, stock: v.stock ?? base0.stock }
       : base0;
-    const url = `https://will-design-3d.lovable.app/tienda/${params.slug}${v ? `?v=${encodeURIComponent(v.id)}` : ""}`;
+    const url = `${loaderData.canonicalOrigin}/tienda/${params.slug}${v ? `?v=${encodeURIComponent(v.id)}` : ""}`;
     const base = (p.short || p.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
     const rawDesc = (
       base.length >= 50

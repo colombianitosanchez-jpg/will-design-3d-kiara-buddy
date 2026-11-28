@@ -1,6 +1,7 @@
 import type { ProductButton } from "@/lib/product-buttons";
 import type { ProductVariant } from "@/lib/product-variants";
 import { firstStaticShareImage } from "./share-image";
+import { DEFAULT_SITE_URL } from "./site-url";
 
 export type ShareProduct = {
   slug?: string | null;
@@ -36,7 +37,7 @@ export function resolveProductShareImage(product: ShareProduct, variantIndex: nu
 
 export function productShareUrl(slug: string, variantIndex: number | null, buttonIndex: number | null, origin?: string): string {
   // Crawlers cannot access editor previews: outgoing WhatsApp URLs use the public site.
-  const base = origin || "https://will-design-3d.lovable.app";
+  const base = origin || DEFAULT_SITE_URL;
   const suffix = [variantIndex != null ? `--v${variantIndex + 1}` : "", buttonIndex != null ? `--b${buttonIndex + 1}` : ""].join("");
   return `${base}/t/${slug}${suffix}`;
 }

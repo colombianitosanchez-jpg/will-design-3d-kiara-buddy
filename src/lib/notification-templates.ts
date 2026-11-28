@@ -1,6 +1,8 @@
 /** Utilidades puras para plantillas de notificación (WhatsApp + Telegram) y enlaces wa.me. */
 
-export const PUBLIC_PANEL_ORDERS_URL = "https://will-design-3d.lovable.app/panel/pedidos";
+import { DEFAULT_SITE_URL } from "./site-url";
+
+export const PUBLIC_PANEL_ORDERS_URL = `${DEFAULT_SITE_URL}/panel/pedidos`;
 
 export type TelegramEventKey =
   | "tg_new_order"

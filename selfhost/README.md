@@ -91,6 +91,7 @@ La web necesita servidor (pagos, Kiara, avisos), por eso se publica como **Worke
 | `VITE_SUPABASE_URL` | `https://TUREF.supabase.co` |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | tu *publishable key* (o `anon`) |
 | `VITE_SUPABASE_PROJECT_ID` | `TUREF` |
+| `VITE_SITE_URL` | tu dirección final, ej. `https://willdesign3d.com` (enlaces de WhatsApp, Telegram, SEO y pagos) |
 | `NODE_VERSION` | `22` |
 
 4. Después del primer despliegue: tu Worker → **Settings → Variables and Secrets** (variables del servidor):
@@ -114,6 +115,8 @@ La web necesita servidor (pagos, Kiara, avisos), por eso se publica como **Worke
 1. Worker → **Settings → Domains & Routes → Add → Custom domain** → tu dominio.
 2. En Supabase SQL Editor ejecuta `selfhost/supabase/03-avisos-programados.sql` cambiando `TU_DOMINIO`.
 3. Si usas Wompi, en su panel cambia la URL de eventos a `https://TU_DOMINIO/api/public/wompi-webhook`.
+
+También puedes fijar el dominio en el panel: **/panel/marca → dominio canónico** (tiene prioridad).
 
 ## Paso 7 · Comprobar
 

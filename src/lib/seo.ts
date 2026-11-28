@@ -1,7 +1,9 @@
 import { firstStaticShareImage } from "./share-image";
 import { productPlainText, productSummary } from "./product-description";
 
-export const DEFAULT_SITE_URL = "https://will-design-3d.lovable.app";
+import { DEFAULT_SITE_URL } from "./site-url";
+
+export { DEFAULT_SITE_URL };
 
 export function getCanonicalBaseUrl(siteContent?: Record<string, string> | null): string {
   const raw =

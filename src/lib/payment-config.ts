@@ -1,5 +1,6 @@
 /** Helpers puros para categorización, validación segura y enlaces de métodos de pago. */
 import { z } from "zod";
+import { DEFAULT_SITE_URL } from "./site-url";
 
 export type PaymentCategoryKey = "automatic" | "manual" | "crypto" | "cash";
 
@@ -236,7 +237,7 @@ export function sanitizePublicPaymentConfig(
 }
 
 export function getWompiWebhookUrl(origin?: string): string {
-  const base = (origin || "https://will-design-3d.lovable.app").replace(/\/+$/, "");
+  const base = (origin || DEFAULT_SITE_URL).replace(/\/+$/, "");
   return `${base}/api/public/wompi-webhook`;
 }
 
