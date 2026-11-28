@@ -26,3 +26,5 @@
 - Gateway webhooks mark orders paid only when the reported amount covers `total_cop` and never downgrade an already paid order.
 - Validate Kiara checkout through the shared `kiara-checkout` rules with global quoting variables, and hide internal cost breakdowns; chat and website must charge consistently.
 - Route default service WhatsApp purchase actions through UnifiedButton and quick capture; service requests must be recorded before opening the external chat.
+- Self-hosting lives in `selfhost/`; `selfhost/supabase/01-base-de-datos-completa.sql` is generated from the live catalog by `selfhost/herramientas/generar-esquema.py`, so regenerate it after every schema migration (the `supabase/migrations` + `drizzle/migrations` history is incomplete and cannot rebuild the database).
+- Cloudflare deploys use the Nitro `cloudflare-module` output in `dist/` (root `wrangler.jsonc` holds only name/date/flags); `npx wrangler deploy` follows `.wrangler/deploy/config.json` written by the build.
