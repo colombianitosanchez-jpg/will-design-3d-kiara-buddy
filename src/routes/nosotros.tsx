@@ -179,7 +179,9 @@ function NosotrosPage() {
   const kiaraText =
     getText("about_kiara_text") ||
     "Pastora alemana de pura raza, aficionada a robar filamento y certificada en levantar el ánimo del equipo. Supervisa cada impresión, aunque su método favorito de control de calidad sea olfatear las piezas al terminar.";
-  const kiaraMedia = getText("about_kiara_image_url") || kiaraAsset.url;
+  const fallbackKiaraAsset = kiaraAsset.url.startsWith("/__l5e/") ? "" : kiaraAsset.url;
+  const kiaraMedia =
+    getText("about_kiara_image_url") || getText("kiara_image_url") || fallbackKiaraAsset;
   const kiaraCtaText = getText("about_kiara_cta_text", "");
   const kiaraCtaUrl = getText("about_kiara_cta_url", "");
   const kiaraCtaMedia = getText("about_kiara_cta_media_url", "");
@@ -604,17 +606,24 @@ function NosotrosPage() {
       <section className="border-y border-border bg-muted/30">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 md:grid-cols-[auto_minmax(0,1fr)] md:py-20">
           <div className="relative h-48 w-48 overflow-hidden rounded-full bg-card shadow-xl ring-4 ring-[var(--brand-orange)] md:h-60 md:w-60 shrink-0">
-            <ProductMedia
-              src={kiaraMedia}
-              alt={kiaraTitle}
-              className="h-full w-full object-cover"
-              fallback={
-                <div className="flex h-full w-full flex-col items-center justify-center bg-muted/60 p-4 text-center">
-                  <PawPrint className="h-12 w-12 text-[var(--brand-orange)]" aria-hidden="true" />
-                  <span className="mt-2 text-xs font-bold text-foreground">Kiara</span>
-                </div>
-              }
-            />
+            {kiaraMedia ? (
+              <ProductMedia
+                src={kiaraMedia}
+                alt={kiaraTitle}
+                className="h-full w-full object-cover"
+                fallback={
+                  <div className="flex h-full w-full flex-col items-center justify-center bg-muted/60 p-4 text-center">
+                    <PawPrint className="h-12 w-12 text-[var(--brand-orange)]" aria-hidden="true" />
+                    <span className="mt-2 text-xs font-bold text-foreground">Kiara</span>
+                  </div>
+                }
+              />
+            ) : (
+              <div className="flex h-full w-full flex-col items-center justify-center bg-muted/60 p-4 text-center">
+                <PawPrint className="h-12 w-12 text-[var(--brand-orange)]" aria-hidden="true" />
+                <span className="mt-2 text-xs font-bold text-foreground">Kiara</span>
+              </div>
+            )}
           </div>
           <div>
             <span className="chip-teal">{kiaraSubtitle}</span>

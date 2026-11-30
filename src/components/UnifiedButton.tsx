@@ -311,8 +311,7 @@ export function UnifiedButton({
     }
   }
 
-  const globalButtonAnim =
-    typeof document !== "undefined" ? document.documentElement.dataset.themeAnimation : undefined;
+  const globalButtonAnim = activeTheme.buttonStyle.animation;
   const effectiveAnim =
     button.animation_style && button.animation_style !== "none"
       ? button.animation_style

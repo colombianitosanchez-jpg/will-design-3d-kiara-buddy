@@ -60,6 +60,7 @@ export const Route = createFileRoute("/carrito")({
 const inputCls =
   "mt-1 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring";
 const EMPTY_METHODS: PublicPaymentMethod[] = [];
+const EMPTY_RULES: Record<string, string[] | null> = {};
 
 function CarritoPage() {
   const { items, total, count, setQuantity, removeItem, clear } = useCart();
@@ -122,10 +123,10 @@ function CarritoPage() {
   });
 
   const keysSig = useMemo(() => items.map((i) => i.product_id).sort().join("|"), [items]);
-  const { data: rules = {} } = useQuery({
+  const { data: rules = EMPTY_RULES } = useQuery({
     queryKey: ["cart_payment_rules", keysSig],
     queryFn: async () => {
-      if (!keysSig) return {};
+      if (!keysSig) return EMPTY_RULES;
       return await loadRulesFn({ data: { keys: keysSig.split("|") } });
     },
     enabled: Boolean(keysSig),
@@ -157,6 +158,11 @@ function CarritoPage() {
       for (const i of items) {
         const ids = methodsForLine(rules[i.product_id] ?? null, activeIds);
         next[i.product_id] = prev[i.product_id] && ids.includes(prev[i.product_id]!) ? prev[i.product_id]! : ids[0] ?? "";
+      }
+      const prevKeys = Object.keys(prev);
+      const nextKeys = Object.keys(next);
+      if (prevKeys.length === nextKeys.length && nextKeys.every((k) => prev[k] === next[k])) {
+        return prev;
       }
       return next;
     });

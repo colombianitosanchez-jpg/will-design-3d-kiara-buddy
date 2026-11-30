@@ -171,12 +171,7 @@ describe("Sistema de Temas Vivos", () => {
     expect(videoHead.styles?.[0].id).toBe("active-theme-custom-css");
     expect(videoHead.styles?.[0].children).toContain("--background: #020617;");
     expect(videoHead.styles?.[0].children).toContain("--primary: #e11d48;");
-    expect(videoHead.links).toContainEqual({
-      rel: "preload",
-      as: "video",
-      href: "https://cdn.example.com/hero.mp4",
-      type: "video/mp4",
-    });
+    expect(videoHead.links.some((l) => l.rel === "preload" && l.as === "video")).toBe(false);
 
     const imageThemeContent = {
       active_theme_id: "custom_img",

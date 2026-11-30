@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { ChevronDown, MessageCircle, Radio, Send } from "lucide-react";
 import kiaraAsset from "@/assets/kiara.asset.json";
 import { useLive } from "@/lib/live-store";
-import { siteContentQuery, getContactInfo, waLink } from "@/lib/catalog";
+import { getContactInfo, waLink } from "@/lib/catalog";
+import { useSiteContent } from "@/hooks/use-site-content";
 import { openExternalUrl } from "@/lib/whatsapp";
 import { useKiaraChat } from "@/hooks/use-kiara-chat";
 import { KiaraQuoteCard, KiaraOrderCard, KiaraProductsCard } from "@/components/KiaraToolCards";
@@ -12,21 +12,33 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export function KiaraWidget() {
+  const [mounted, setMounted] = useState(false);
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
-  const isPanel = pathname.startsWith("/panel");
 
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) return null;
+
+  const isPanel = pathname.startsWith("/panel");
   return <KiaraWidgetContent isPanel={isPanel} />;
 }
 
 function KiaraWidgetContent({ isPanel }: { isPanel: boolean }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
+  const [imgFailed, setImgFailed] = useState(false);
   const { isLive, platform, url } = useLive();
-  const { data: content } = useQuery(siteContentQuery());
+  const { content } = useSiteContent();
   const customMessage = content?.kiara_message?.trim();
-  const kiaraImg = content?.kiara_image_url?.trim() || kiaraAsset.url;
+  const fallbackAssetUrl = kiaraAsset.url.startsWith("/__l5e/") ? "" : kiaraAsset.url;
+  const kiaraImg =
+    content?.kiara_image_url?.trim() ||
+    content?.about_kiara_image_url?.trim() ||
+    fallbackAssetUrl;
   const contact = getContactInfo(content);
   const whatsappUrl = waLink(contact.whatsapp, "Hola Kiara, quiero cotizar un proyecto");
 
@@ -80,13 +92,23 @@ function KiaraWidgetContent({ isPanel }: { isPanel: boolean }) {
           )}
         >
           <div className="flex items-center gap-2 border-b border-border bg-muted/40 px-4 py-3">
-            <img
-              src={kiaraImg}
-              alt="Kiara"
-              width={36}
-              height={36}
-              className="h-9 w-9 rounded-full object-cover ring-2 ring-primary"
-            />
+            {kiaraImg && !imgFailed ? (
+              <img
+                src={kiaraImg}
+                alt="Kiara"
+                width={36}
+                height={36}
+                onError={() => setImgFailed(true)}
+                className="h-9 w-9 rounded-full object-cover ring-2 ring-primary"
+              />
+            ) : (
+              <div
+                aria-hidden="true"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--brand-orange)_18%,white)] text-base ring-2 ring-primary"
+              >
+                🐾
+              </div>
+            )}
             <div className="min-w-0 flex-1">
               <h2 className="truncate text-sm font-bold text-foreground">Kiara 🐾</h2>
               <p className="text-[11px] text-muted-foreground">
@@ -227,13 +249,23 @@ function KiaraWidgetContent({ isPanel }: { isPanel: boolean }) {
             borderColor: isLive ? "#dc2626" : undefined,
           }}
         >
-          <img
-            src={kiaraImg}
-            alt="Kiara, asistente virtual Pastor Alemán"
-            width={80}
-            height={80}
-            className="h-full w-full object-cover"
-          />
+          {kiaraImg && !imgFailed ? (
+            <img
+              src={kiaraImg}
+              alt="Kiara, asistente virtual Pastor Alemán"
+              width={80}
+              height={80}
+              onError={() => setImgFailed(true)}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="flex h-full w-full items-center justify-center bg-[color-mix(in_oklab,var(--brand-orange)_18%,white)] text-2xl sm:text-3xl"
+            >
+              🐾
+            </span>
+          )}
           <span
             className={`absolute bottom-0 right-0 h-4 w-4 rounded-full border-2 border-card sm:h-5 sm:w-5 ${
               isLive ? "animate-pulse" : ""

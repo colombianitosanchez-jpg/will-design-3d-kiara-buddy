@@ -165,23 +165,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     );
     const isVideoBg =
       activeTheme.background?.type === "video" || /\.(mp4|webm|mov)(\?|$)/i.test(bgMediaUrl);
-    const mediaPreloadLinks = hasMediaBg
-      ? [
-          isVideoBg
-            ? {
-                rel: "preload",
-                as: "video",
-                href: bgMediaUrl,
-                type: /\.webm(\?|$)/i.test(bgMediaUrl) ? "video/webm" : "video/mp4",
-              }
-            : {
-                rel: "preload",
-                as: "image",
-                href: bgMediaUrl,
-                fetchPriority: "high" as const,
-              },
-        ]
-      : [];
+    const mediaPreloadLinks =
+      hasMediaBg && !isVideoBg
+        ? [
+            {
+              rel: "preload",
+              as: "image",
+              href: bgMediaUrl,
+              fetchPriority: "high" as const,
+            },
+          ]
+        : [];
 
     return {
       meta: metaTags,

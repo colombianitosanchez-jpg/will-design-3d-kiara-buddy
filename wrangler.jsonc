@@ -1,9 +1,9 @@
 {
-  // Configuración base para Cloudflare Workers.
-  // `npm run build` genera dist/server/wrangler.json (con main y assets correctos)
-  // y .wrangler/deploy/config.json, que hace que `npx wrangler deploy` use ese archivo.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "will-design-3d",
-  "compatibility_date": "2026-01-01",
-  "compatibility_flags": ["nodejs_compat"]
+  "compatibility_date": "2026-08-04",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  }
 }

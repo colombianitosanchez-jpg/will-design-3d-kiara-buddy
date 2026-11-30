@@ -422,6 +422,11 @@ export function Quoter({ initialServiceSlug }: { initialServiceSlug?: string } =
   const [lastWhatsappUrl, setLastWhatsappUrl] = useState<string | null>(null);
   const [pricePulse, setPricePulse] = useState(false);
   const [kiaraImgFailed, setKiaraImgFailed] = useState(false);
+  const fallbackKiaraAsset = kiaraAsset.url.startsWith("/__l5e/") ? "" : kiaraAsset.url;
+  const kiaraImg =
+    content?.kiara_image_url?.trim() ||
+    content?.about_kiara_image_url?.trim() ||
+    fallbackKiaraAsset;
   const inputRef = useRef<HTMLInputElement>(null);
 
   const service = useMemo(
@@ -709,7 +714,7 @@ export function Quoter({ initialServiceSlug }: { initialServiceSlug?: string } =
           </div>
 
           <div className="flex items-start gap-3">
-            {kiaraImgFailed ? (
+            {!kiaraImg || kiaraImgFailed ? (
               <div
                 aria-hidden="true"
                 className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--brand-orange)_18%,white)] text-xl ring-2 ring-[var(--brand-orange)]"
@@ -718,7 +723,7 @@ export function Quoter({ initialServiceSlug }: { initialServiceSlug?: string } =
               </div>
             ) : (
               <img
-                src={kiaraAsset.url}
+                src={kiaraImg}
                 alt="Kiara, la mascota de Will Design 3D"
                 width={56}
                 height={56}
@@ -794,7 +799,7 @@ export function Quoter({ initialServiceSlug }: { initialServiceSlug?: string } =
             </div>
 
             <div className="mt-4 flex items-start gap-3">
-              {kiaraImgFailed ? (
+              {!kiaraImg || kiaraImgFailed ? (
                 <div
                   aria-hidden="true"
                   className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--brand-orange)_18%,white)] text-xl ring-2 ring-[var(--brand-orange)]"
@@ -803,7 +808,7 @@ export function Quoter({ initialServiceSlug }: { initialServiceSlug?: string } =
                 </div>
               ) : (
                 <img
-                  src={kiaraAsset.url}
+                  src={kiaraImg}
                   alt="Kiara, la mascota de Will Design 3D"
                   width={56}
                   height={56}

@@ -1,7 +1,7 @@
 import { ProductMedia } from "@/components/ProductMedia";
 import { resolveProductShareImage, productShareLink, productShareUrl } from "@/lib/product-share";
 import { StockIndicator } from "@/components/StockIndicator";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-router";
 import { ShareButton } from "@/components/ShareButton";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -31,6 +31,7 @@ import { buildButtonWhatsappText } from "@/lib/product-buttons";
 import { lazy, Suspense } from "react";
 import { file3dWaNote, type Dims3D } from "@/lib/file3d-types";
 import { getCanonicalBaseUrl, getSeo } from "@/lib/seo";
+import { safeEnsureQueryResult } from "@/lib/ssr-resilience";
 
 const FileDropzone3D = lazy(() =>
   import("@/components/FileDropzone3D").then((m) => ({ default: m.FileDropzone3D }))
@@ -44,19 +45,31 @@ export const Route = createFileRoute("/tienda/$slug")({
   }),
   loaderDeps: ({ search }) => ({ v: search.v }),
   loader: async ({ params, context, deps }) => {
-    const [product, siteContent] = await Promise.all([
-      context.queryClient.ensureQueryData(productBySlugQuery(params.slug)),
-      context.queryClient.ensureQueryData(siteContentQuery()).catch(() => null),
-    ]);
-    if (!product) throw notFound();
-    context.queryClient.prefetchQuery(productsQuery());
-    return { product, variantId: deps.v ?? null, canonicalOrigin: getCanonicalBaseUrl(siteContent) };
+    const productRes = await safeEnsureQueryResult(
+      context.queryClient,
+      productBySlugQuery(params.slug),
+      null,
+      `product_${params.slug}`,
+    );
+    if (!productRes.degraded && !productRes.data) throw notFound();
+    if (!productRes.degraded) {
+      context.queryClient.prefetchQuery(productsQuery());
+    }
+    return {
+      product: productRes.data,
+      variantId: deps.v ?? null,
+      degraded: productRes.degraded,
+    };
   },
   head: ({ params, loaderData }) => {
-    if (!loaderData) {
+    if (!loaderData?.product) {
       return {
         meta: [
-          { title: "Producto no encontrado — Will Design 3D" },
+          {
+            title: loaderData?.degraded
+              ? "Catálogo temporalmente no disponible — Will Design 3D"
+              : "Producto no encontrado — Will Design 3D",
+          },
           { name: "robots", content: "noindex" },
         ],
       };
@@ -66,7 +79,7 @@ export const Route = createFileRoute("/tienda/$slug")({
     const p = v
       ? { ...resolveVariantProduct(base0, v), name: `${base0.name} — ${v.name}`, image_url: v.image_url ?? base0.image_url, price_cop: v.price_cop ?? base0.price_cop, stock: v.stock ?? base0.stock }
       : base0;
-    const url = `${loaderData.canonicalOrigin}/tienda/${params.slug}${v ? `?v=${encodeURIComponent(v.id)}` : ""}`;
+    const url = `https://will-design-3d.lovable.app/tienda/${params.slug}${v ? `?v=${encodeURIComponent(v.id)}` : ""}`;
     const base = (p.short || p.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
     const rawDesc = (
       base.length >= 50
@@ -161,8 +174,45 @@ const GRADIENTS: Record<string, string> = {
     "linear-gradient(135deg, color-mix(in oklab, var(--brand-wine) 30%, white), color-mix(in oklab, var(--brand-wine) 70%, white))",
 };
 
+function ProductUnavailable() {
+  const router = useRouter();
+  return (
+    <div className="mx-auto max-w-2xl px-4 py-24 text-center sm:px-6">
+      <h1 className="text-2xl font-black sm:text-3xl">No pudimos cargar este producto</h1>
+      <p className="mt-3 text-sm text-muted-foreground">
+        La conexión con el catálogo no respondió a tiempo. Puedes intentar de nuevo o volver a la tienda.
+      </p>
+      <div className="mt-6 flex flex-wrap justify-center gap-3">
+        <button type="button" onClick={() => router.invalidate()} className="btn-primary text-sm">
+          Reintentar
+        </button>
+        <Link to="/tienda" className="btn-outline text-sm">
+          Volver a la tienda
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 function ProductPage() {
-  const { product, variantId: initialVariantId } = Route.useLoaderData() as { product: Product; variantId: string | null };
+  const { product, variantId: initialVariantId } = Route.useLoaderData() as {
+    product: Product | null;
+    variantId: string | null;
+    degraded?: boolean;
+  };
+  if (!product) {
+    return <ProductUnavailable />;
+  }
+  return <ProductPageContent product={product} initialVariantId={initialVariantId} />;
+}
+
+function ProductPageContent({
+  product,
+  initialVariantId,
+}: {
+  product: Product;
+  initialVariantId: string | null;
+}) {
   const { data: allProducts = [] } = useQuery(productsQuery());
   const related = allProducts
     .filter((p) => p.category?.slug === product.category?.slug && p.slug !== product.slug)

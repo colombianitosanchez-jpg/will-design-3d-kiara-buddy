@@ -12,20 +12,7 @@ export type ButtonWhatsAppConfig = {
 export const PUBLIC_SITE_ORIGIN = DEFAULT_SITE_URL;
 
 export function resolvePublicSiteOrigin(siteContent?: Record<string, string> | null): string {
-  const hasConfiguredDomain = Boolean(
-    siteContent?.site_canonical_domain?.trim() || siteContent?.site_url?.trim(),
-  );
-  if (hasConfiguredDomain) {
-    return getCanonicalBaseUrl(siteContent);
-  }
-  if (
-    typeof window !== "undefined" &&
-    window.location?.origin &&
-    /^https?:\/\//i.test(window.location.origin)
-  ) {
-    return window.location.origin.replace(/\/+$/, "");
-  }
-  return PUBLIC_SITE_ORIGIN;
+  return getCanonicalBaseUrl(siteContent);
 }
 
 export const WHATSAPP_REF_ALIASES: Record<string, string> = {

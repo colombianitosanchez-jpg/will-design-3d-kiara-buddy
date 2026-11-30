@@ -9,7 +9,7 @@ import { openExternalUrl } from "@/lib/whatsapp";
 import { siteServicesQuery } from "@/routes/servicios";
 
 export function SiteFooter() {
-  const [year, setYear] = useState(2025);
+  const [year, setYear] = useState(2026);
 
   useEffect(() => {
     setYear(new Date().getFullYear());
