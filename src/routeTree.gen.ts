@@ -57,6 +57,7 @@ import { Route as RSlugRouteImport } from './routes/r.$slug'
 import { Route as TSlugRouteImport } from './routes/t.$slug'
 import { Route as TiendaIndexRouteImport } from './routes/tienda.index'
 import { Route as TiendaSlugRouteImport } from './routes/tienda.$slug'
+import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicWompiWebhookRouteImport } from './routes/api/public/wompi-webhook'
 import { Route as ApiPublicHooksPaymentWebhookRouteImport } from './routes/api/public/hooks/payment-webhook'
 import { Route as ApiPublicHooksProcessNotificationsRouteImport } from './routes/api/public/hooks/process-notifications'
@@ -301,6 +302,11 @@ const TiendaSlugRoute = TiendaSlugRouteImport.update({
   path: '/$slug',
   getParentRoute: () => TiendaRoute,
 } as any)
+const ApiPublicHealthRoute = ApiPublicHealthRouteImport.update({
+  id: '/api/public/health',
+  path: '/api/public/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicWompiWebhookRoute = ApiPublicWompiWebhookRouteImport.update({
   id: '/api/public/wompi-webhook',
   path: '/api/public/wompi-webhook',
@@ -368,6 +374,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/panel/': typeof PanelIndexRoute
   '/tienda/': typeof TiendaIndexRoute
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/wompi-webhook': typeof ApiPublicWompiWebhookRoute
   '/api/public/hooks/payment-webhook': typeof ApiPublicHooksPaymentWebhookRoute
   '/api/public/hooks/process-notifications': typeof ApiPublicHooksProcessNotificationsRoute
@@ -418,6 +425,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/panel': typeof PanelIndexRoute
   '/tienda': typeof TiendaIndexRoute
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/wompi-webhook': typeof ApiPublicWompiWebhookRoute
   '/api/public/hooks/payment-webhook': typeof ApiPublicHooksPaymentWebhookRoute
   '/api/public/hooks/process-notifications': typeof ApiPublicHooksProcessNotificationsRoute
@@ -472,6 +480,7 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/panel/': typeof PanelIndexRoute
   '/tienda/': typeof TiendaIndexRoute
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/wompi-webhook': typeof ApiPublicWompiWebhookRoute
   '/api/public/hooks/payment-webhook': typeof ApiPublicHooksPaymentWebhookRoute
   '/api/public/hooks/process-notifications': typeof ApiPublicHooksProcessNotificationsRoute
@@ -527,6 +536,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/panel/'
     | '/tienda/'
+    | '/api/public/health'
     | '/api/public/wompi-webhook'
     | '/api/public/hooks/payment-webhook'
     | '/api/public/hooks/process-notifications'
@@ -577,6 +587,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/panel'
     | '/tienda'
+    | '/api/public/health'
     | '/api/public/wompi-webhook'
     | '/api/public/hooks/payment-webhook'
     | '/api/public/hooks/process-notifications'
@@ -630,6 +641,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/panel/'
     | '/tienda/'
+    | '/api/public/health'
     | '/api/public/wompi-webhook'
     | '/api/public/hooks/payment-webhook'
     | '/api/public/hooks/process-notifications'
@@ -659,6 +671,7 @@ export interface RootRouteChildren {
   PedidoTokenRoute: typeof PedidoTokenRoute
   RSlugRoute: typeof RSlugRoute
   TSlugRoute: typeof TSlugRoute
+  ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicWompiWebhookRoute: typeof ApiPublicWompiWebhookRoute
   ApiPublicHooksPaymentWebhookRoute: typeof ApiPublicHooksPaymentWebhookRoute
   ApiPublicHooksProcessNotificationsRoute: typeof ApiPublicHooksProcessNotificationsRoute
@@ -1002,6 +1015,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TiendaSlugRouteImport
       parentRoute: typeof TiendaRoute
     }
+    '/api/public/health': {
+      id: '/api/public/health'
+      path: '/api/public/health'
+      fullPath: '/api/public/health'
+      preLoaderRoute: typeof ApiPublicHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/wompi-webhook': {
       id: '/api/public/wompi-webhook'
       path: '/api/public/wompi-webhook'
@@ -1125,6 +1145,7 @@ const rootRouteChildren: RootRouteChildren = {
   PedidoTokenRoute: PedidoTokenRoute,
   RSlugRoute: RSlugRoute,
   TSlugRoute: TSlugRoute,
+  ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicWompiWebhookRoute: ApiPublicWompiWebhookRoute,
   ApiPublicHooksPaymentWebhookRoute: ApiPublicHooksPaymentWebhookRoute,
   ApiPublicHooksProcessNotificationsRoute:
