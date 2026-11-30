@@ -57,7 +57,7 @@ export const getNotificationAdminData = createServerFn({ method: "GET" })
     const role = await assertTeamRole(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const [{ data: initialSettings }, { data: q }] = await Promise.all([
+    const [{ data: initialSettings, error: settingsErr }, { data: q, error: queueErr }] = await Promise.all([
       supabaseAdmin
         .from("notification_settings")
         .select("*")
@@ -70,10 +70,12 @@ export const getNotificationAdminData = createServerFn({ method: "GET" })
         .order("scheduled_for", { ascending: false })
         .limit(50),
     ]);
+    if (settingsErr) throw new Error(`Error al leer notification_settings: ${settingsErr.message}`);
+    if (queueErr) throw new Error(`Error al leer notifications_queue: ${queueErr.message}`);
     let s = initialSettings;
 
     if (!s) {
-      const { data: created } = await supabaseAdmin
+      const { data: created, error: createErr } = await supabaseAdmin
         .from("notification_settings")
         .insert({
           is_enabled: true,
@@ -81,6 +83,9 @@ export const getNotificationAdminData = createServerFn({ method: "GET" })
         })
         .select("*")
         .single();
+      if (createErr || !created) {
+        throw new Error(`No se pudo inicializar notification_settings: ${createErr?.message || "registro vacío"}`);
+      }
       s = created;
     }
 

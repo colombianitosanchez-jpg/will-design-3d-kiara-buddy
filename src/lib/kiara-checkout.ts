@@ -4,10 +4,10 @@ import { assertServiceOrderQuantity } from "./cart-quantity";
 import { coerceAnswersDetailed, computeQuote, quoteAnswerErrors, type QuoterService, type QuoterVars } from "./quoter-core";
 
 export const kiaraCustomerSchema = z.object({
-  customer_name: z.string().trim().min(2).max(120),
-  customer_email: z.string().trim().email().max(160),
+  customer_name: z.string().trim().min(2, "Por favor ingresa tu nombre completo.").max(120),
+  customer_email: z.string().trim().email("Ingresa un correo electrónico válido.").max(160),
   customer_phone: z.string().trim().max(40).refine((v) => Boolean(normalizeWhatsAppDigits(v)), "Ingresa un WhatsApp válido"),
-  shipping_address: z.string().trim().min(4).max(300),
+  shipping_address: z.string().trim().min(4, "Por favor ingresa la dirección de envío.").max(300),
   shipping_city: z.string().trim().max(120).optional().default(""),
   notes: z.string().trim().max(1000).optional().default(""),
 });

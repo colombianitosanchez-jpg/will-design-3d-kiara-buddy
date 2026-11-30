@@ -31,7 +31,7 @@ import { buildButtonWhatsappText } from "@/lib/product-buttons";
 import { lazy, Suspense } from "react";
 import { file3dWaNote, type Dims3D } from "@/lib/file3d-types";
 import { getCanonicalBaseUrl, getSeo } from "@/lib/seo";
-import { safeEnsureQueryResult } from "@/lib/ssr-resilience";
+import { safeEnsureQueryData, safeEnsureQueryResult } from "@/lib/ssr-resilience";
 
 const FileDropzone3D = lazy(() =>
   import("@/components/FileDropzone3D").then((m) => ({ default: m.FileDropzone3D }))
@@ -45,12 +45,15 @@ export const Route = createFileRoute("/tienda/$slug")({
   }),
   loaderDeps: ({ search }) => ({ v: search.v }),
   loader: async ({ params, context, deps }) => {
-    const productRes = await safeEnsureQueryResult(
-      context.queryClient,
-      productBySlugQuery(params.slug),
-      null,
-      `product_${params.slug}`,
-    );
+    const [productRes, siteContent] = await Promise.all([
+      safeEnsureQueryResult(
+        context.queryClient,
+        productBySlugQuery(params.slug),
+        null,
+        `product_${params.slug}`,
+      ),
+      safeEnsureQueryData(context.queryClient, siteContentQuery(), {}, "site_content"),
+    ]);
     if (!productRes.degraded && !productRes.data) throw notFound();
     if (!productRes.degraded) {
       context.queryClient.prefetchQuery(productsQuery());
@@ -59,6 +62,7 @@ export const Route = createFileRoute("/tienda/$slug")({
       product: productRes.data,
       variantId: deps.v ?? null,
       degraded: productRes.degraded,
+      siteContent,
     };
   },
   head: ({ params, loaderData }) => {
@@ -79,7 +83,8 @@ export const Route = createFileRoute("/tienda/$slug")({
     const p = v
       ? { ...resolveVariantProduct(base0, v), name: `${base0.name} — ${v.name}`, image_url: v.image_url ?? base0.image_url, price_cop: v.price_cop ?? base0.price_cop, stock: v.stock ?? base0.stock }
       : base0;
-    const url = `https://will-design-3d.lovable.app/tienda/${params.slug}${v ? `?v=${encodeURIComponent(v.id)}` : ""}`;
+    const siteContent = loaderData.siteContent;
+    const url = `${getCanonicalBaseUrl(siteContent)}/tienda/${params.slug}${v ? `?v=${encodeURIComponent(v.id)}` : ""}`;
     const base = (p.short || p.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
     const rawDesc = (
       base.length >= 50
@@ -95,7 +100,7 @@ export const Route = createFileRoute("/tienda/$slug")({
         description: rawDesc,
         image: rawImage && /^https:\/\//i.test(rawImage) ? rawImage : undefined,
       },
-      null
+      siteContent ?? null
     );
 
     return {

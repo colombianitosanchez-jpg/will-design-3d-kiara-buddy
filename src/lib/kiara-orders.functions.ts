@@ -19,7 +19,13 @@ const schema = kiaraCustomerSchema.extend({
  * reglas del cotizador configuradas en el panel.
  */
 export const confirmQuoteOrder = createServerFn({ method: "POST" })
-  .validator((data: unknown) => schema.parse(data))
+  .validator((data: unknown) => {
+    const parsed = schema.safeParse(data);
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues[0]?.message || "Verifica tus datos e intenta de nuevo.");
+    }
+    return parsed.data;
+  })
   .handler(async ({ data }) => {
     const { assertRateLimitFromRequest } = await import("@/lib/rate-limit.server");
     assertRateLimitFromRequest("orders:create");

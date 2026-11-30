@@ -351,6 +351,7 @@ describe("Arquitectura SEO y dominio canónico", () => {
   it("las rutas /pedido/$token, /cotizacion/$id, /servicios y __root emiten og:image y twitter:image", async () => {
     type HeadFn = (ctx: Record<string, unknown>) => {
       meta: Array<Record<string, string>>;
+      links?: Array<Record<string, string>>;
     };
     const find = (meta: Array<Record<string, string>>, key: string) =>
       meta.find((m) => m.property === key || m.name === key)?.content;
@@ -443,5 +444,30 @@ describe("Arquitectura SEO y dominio canónico", () => {
     });
     expect(find(serviciosFallback.meta, "og:image")).toBe("https://cdn.example.com/service-fdm.jpg");
     expect(find(serviciosFallback.meta, "og:image:secure_url")).toBe("https://cdn.example.com/service-fdm.jpg");
+
+    const { Route: TiendaSlugRoute } = await import("@/routes/tienda.$slug");
+    const productHead = (TiendaSlugRoute.options.head as unknown as HeadFn)({
+      params: { slug: "pla-plus" },
+      loaderData: {
+        siteContent: { site_canonical_domain: "https://will3d.co" },
+        variantId: "v-negro",
+        product: {
+          id: "p1",
+          slug: "pla-plus",
+          name: "PLA+",
+          short: "Filamento PLA+ de alta precisión para impresión 3D profesional.",
+          description: "",
+          price_cop: 84000,
+          stock: 10,
+          image_url: "https://cdn.example.com/pla.jpg",
+          images: [],
+          variants: [
+            { id: "v-negro", name: "Negro", price_cop: 86000, stock: 5, image_url: "https://cdn.example.com/pla-negro.jpg", images: [] },
+          ],
+        },
+      },
+    });
+    expect(find(productHead.meta, "og:url")).toBe("https://will3d.co/tienda/pla-plus?v=v-negro");
+    expect(productHead.links).toEqual([{ rel: "canonical", href: "https://will3d.co/tienda/pla-plus?v=v-negro" }]);
   });
 });

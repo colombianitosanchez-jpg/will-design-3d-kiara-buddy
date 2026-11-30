@@ -4,7 +4,8 @@ import { CheckCircle2, ExternalLink, Loader2, MessageCircle, Receipt, ShoppingCa
 import { Link } from "@tanstack/react-router";
 import type { KiaraOrderData, KiaraProductsData, KiaraServiceQuoteData } from "@/lib/kiara-chat";
 import { confirmQuoteOrder } from "@/lib/kiara-orders.functions";
-import { formatOrderCode } from "@/lib/notification-templates";
+import { formatOrderCode, normalizeWhatsAppDigits } from "@/lib/notification-templates";
+import { formatReadableOrderError } from "@/lib/order-validation";
 import { getContactInfo, waLink } from "@/lib/catalog";
 import { useSiteContent } from "@/hooks/use-site-content";
 import { openExternalUrl } from "@/lib/whatsapp";
@@ -41,6 +42,10 @@ export function KiaraQuoteCard({ quote }: { quote: KiaraServiceQuoteData }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!normalizeWhatsAppDigits(form.customer_phone)) {
+      setError("Ingresa un número de WhatsApp válido (mínimo 7 dígitos).");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -59,7 +64,7 @@ export function KiaraQuoteCard({ quote }: { quote: KiaraServiceQuoteData }) {
         orderCode: res.order_code || formatOrderCode(res.order_id),
       });
     } catch (e) {
-      setError((e as Error).message);
+      setError(formatReadableOrderError(e));
     } finally {
       setBusy(false);
     }
@@ -147,7 +152,7 @@ export function KiaraQuoteCard({ quote }: { quote: KiaraServiceQuoteData }) {
             [
               ["customer_name", "Nombre completo", "text", true],
               ["customer_email", "Correo", "email", true],
-              ["customer_phone", "WhatsApp", "tel", false],
+              ["customer_phone", "WhatsApp (ej: 300 123 4567)", "tel", true],
               ["shipping_address", "Dirección de envío", "text", true],
               ["shipping_city", "Ciudad", "text", false],
             ] as const

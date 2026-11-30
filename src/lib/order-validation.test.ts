@@ -215,4 +215,26 @@ describe("order-validation & captura rápida WhatsApp", () => {
     );
     expect(txt).toBe("Hola, quiero cotizar Impresión Resina");
   });
+
+  it("kiaraCustomerSchema exige WhatsApp válido y devuelve mensajes claros en español", async () => {
+    const { kiaraCustomerSchema } = await import("@/lib/kiara-checkout");
+    const missingPhone = kiaraCustomerSchema.safeParse({
+      customer_name: "Carlos Ruiz",
+      customer_email: "carlos@example.com",
+      customer_phone: "",
+      shipping_address: "Calle 80 # 15-20",
+    });
+    expect(missingPhone.success).toBe(false);
+    if (!missingPhone.success) {
+      expect(missingPhone.error.issues[0]?.message).toBe("Ingresa un WhatsApp válido");
+    }
+
+    const valid = kiaraCustomerSchema.safeParse({
+      customer_name: "Carlos Ruiz",
+      customer_email: "carlos@example.com",
+      customer_phone: "315 672 4474",
+      shipping_address: "Calle 80 # 15-20",
+    });
+    expect(valid.success).toBe(true);
+  });
 });
