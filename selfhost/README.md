@@ -36,6 +36,16 @@ y deja las reglas de seguridad iguales a las de la web actual. Puedes ejecutarlo
 
 ## Paso 2 · Copiar tus datos
 
+**Opción fácil (sin terminal):** si no puedes exportar desde Lovable, pide el archivo
+`04-cargar-todos-los-datos.sql` (lo genera `herramientas/generar-datos.py`). Ábrelo con el Bloc de notas,
+cópialo todo, pégalo en **SQL Editor → New query** y pulsa **Run**. Carga productos, contenido, pedidos y
+cotizaciones; se puede ejecutar dos veces sin duplicar. No incluye usuarios ni contraseñas (créalos de nuevo
+y usa `02-hacerme-super-admin.sql`) ni claves de Telegram o IA (vuelve a escribirlas en el panel).
+Este archivo trae datos de clientes: **no lo subas a GitHub**.
+
+**Opción con terminal (incluye usuarios y contraseñas):**
+
+
 1. Supabase → botón **Connect** (arriba) → **Session pooler** → copia la **URI** y cambia
    `[YOUR-PASSWORD]` por la contraseña de tu base de datos.
    (Usa *Session pooler*, no *Direct connection*: Codespaces no soporta la conexión directa.)
