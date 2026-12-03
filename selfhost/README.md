@@ -99,7 +99,7 @@ La web necesita servidor (pagos, Kiara, avisos), por eso se publica como **Worke
 | Nombre | Valor |
 | --- | --- |
 | `VITE_SUPABASE_URL` | `https://TUREF.supabase.co` |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | tu *publishable key* (o `anon`) |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | tu *publishable key* (o la `anon`; el nombre de la variable debe ser este, el código no lee `VITE_SUPABASE_ANON_KEY`) |
 | `VITE_SUPABASE_PROJECT_ID` | `TUREF` |
 | `VITE_SITE_URL` | tu dirección final, ej. `https://willdesign3d.com` (enlaces de WhatsApp, Telegram, SEO y pagos) |
 | `NODE_VERSION` | `22` |
@@ -116,6 +116,12 @@ La web necesita servidor (pagos, Kiara, avisos), por eso se publica como **Worke
 
    El bot de Telegram (token y chat) se guarda desde el panel y viaja con tus datos, no hace falta ponerlo aquí.
 5. Vuelve a desplegar (**Deployments → Retry/Redeploy**) para que tome las variables.
+
+> Si el build falla en segundos con `lockfile had changes, but lockfile is frozen`, el archivo
+> `bun.lock` quedó desalineado con `package.json`. Cloudflare instala con `bun install --frozen-lockfile`
+> porque detecta `bun.lock`. La solución es ejecutar `bun install` en el repositorio y subir el
+> `bun.lock` actualizado; no cambies el comando a `--no-frozen-lockfile`, porque cada build podría
+> instalar versiones distintas.
 
 > Importante: el repositorio trae un archivo `.env` con las llaves de Lovable. Si no pones las
 > *Build variables* del punto 3, la web compilada seguirá usando la base de datos de Lovable.
