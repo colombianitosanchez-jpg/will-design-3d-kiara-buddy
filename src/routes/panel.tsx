@@ -28,6 +28,7 @@ import {
   Unlock,
   GripVertical,
   Palette,
+  KeyRound,
 } from "lucide-react";
 import { isSuperOnlyPanelPath } from "@/lib/panel-access";
 import { useAuth } from "@/hooks/use-auth";
@@ -53,6 +54,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { saveSidebarOrder, sidebarOrderQuery, sortByOrder } from "@/lib/sidebar-order";
+import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 
 export const Route = createFileRoute("/panel")({
   ssr: false,
@@ -144,6 +146,7 @@ function PanelLayout() {
   const { data: settings } = useQuery({ ...sidebarOrderQuery(), enabled: hasPanelAccess });
   const [order, setOrder] = useState<string[] | null>(null);
   const [editMode, setEditMode] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   useEffect(() => {
     if (settings) setOrder(settings.sidebar_order);
@@ -264,8 +267,16 @@ function PanelLayout() {
             })
           )}
           <button
-            onClick={handleSignOut}
+            type="button"
+            onClick={() => setPasswordOpen(true)}
             className="mt-2 flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted"
+          >
+            <KeyRound className="h-4 w-4" />
+            Mi contraseña
+          </button>
+          <button
+            onClick={handleSignOut}
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted"
           >
             <LogOut className="h-4 w-4" />
             Cerrar sesión
@@ -342,6 +353,14 @@ function PanelLayout() {
               {editMode ? "Terminar de ordenar" : "Ordenar menú"}
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setPasswordOpen(true)}
+            className="mt-2 flex items-center gap-2 rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            Mi contraseña
+          </button>
         </div>
         {isRestrictedRoute ? (
           <div className="flex min-h-[60vh] items-center justify-center py-8">
@@ -367,6 +386,7 @@ function PanelLayout() {
         )}
       </div>
     </div>
+    <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
   </>
   );
 }

@@ -83,7 +83,21 @@ Supabase → **Authentication → URL Configuration**:
 - **Redirect URLs:** agrega esa misma dirección con `/**` al final.
 
 El correo de Supabase gratis solo envía unos pocos correos por hora (confirmaciones/recuperación).
-Si vas a registrar empleados seguido, configura tu propio SMTP en **Authentication → Emails**.
+Para usar **Brevo** en los correos de acceso:
+
+1. En Brevo abre **Senders & IPs** y verifica el correo o dominio que será el remitente.
+2. En **SMTP & API → SMTP**, genera una **clave SMTP** y copia también el usuario/login que muestra Brevo.
+3. En Supabase abre **Authentication → Emails → SMTP Settings** y activa **Custom SMTP**:
+   - **Host:** `smtp-relay.brevo.com`
+   - **Port:** `587`
+   - **Username:** el usuario/login SMTP de Brevo.
+   - **Password:** la clave SMTP de Brevo (no la contraseña de tu cuenta ni una API key normal).
+   - **Sender email:** exactamente un remitente verificado en Brevo.
+   - **Sender name:** `Will Design 3D`.
+4. Guarda y prueba desde **/recuperar-contrasena**. El enlace abre **/reset-password** en el mismo dominio.
+
+Desde **/panel/equipo**, un Super Admin puede crear cuentas activas y reenviar el correo para establecer
+la contraseña. Cada integrante puede cambiar la suya desde **Mi contraseña** en el panel.
 
 ## Paso 5 · Publicar la web en Cloudflare (Workers)
 

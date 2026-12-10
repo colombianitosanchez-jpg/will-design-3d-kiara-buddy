@@ -29,7 +29,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Trash2 } from "lucide-react";
+import { Mail, Trash2, UserPlus } from "lucide-react";
+import { getAuthErrorMessage } from "@/lib/auth-errors";
+import type { TeamMemberRecord } from "@/lib/team-security";
+import { CreateTeamMemberDialog } from "@/components/CreateTeamMemberDialog";
 
 export const Route = createFileRoute("/panel/equipo")({
   ssr: false,
@@ -45,13 +48,7 @@ export const Route = createFileRoute("/panel/equipo")({
   component: EquipoPage,
 });
 
-type Member = {
-  user_id: string;
-  email: string | null;
-  role: PanelRole;
-  is_active: boolean;
-  created_at: string | null;
-};
+type Member = TeamMemberRecord;
 
 const ROLES: { value: PanelRole; label: string }[] = [
   { value: "pending", label: "Pendiente" },
@@ -65,6 +62,8 @@ function EquipoPage() {
   const [loading, setLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState<Member | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [sendingResetFor, setSendingResetFor] = useState<string | null>(null);
 
   async function load() {
     const { data, error } = await supabase
@@ -128,13 +127,34 @@ function EquipoPage() {
     toast.success("Usuario eliminado del equipo");
   }
 
+  async function sendPasswordReset(member: Member) {
+    if (!member.email) return;
+    setSendingResetFor(member.user_id);
+    const { error } = await supabase.auth.resetPasswordForEmail(member.email, {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+    setSendingResetFor(null);
+    if (error) {
+      toast.error("No se pudo enviar el correo", { description: getAuthErrorMessage(error) });
+      return;
+    }
+    toast.success("Correo de recuperación enviado", {
+      description: `${member.email} recibirá un enlace para establecer una contraseña nueva.`,
+    });
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-black">Equipo y permisos</h1>
-        <p className="text-sm text-muted-foreground">
-          Asigna roles y activa el acceso al panel. Los cambios se guardan al instante.
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-black">Equipo y permisos</h1>
+          <p className="text-sm text-muted-foreground">
+            Asigna roles y activa el acceso al panel. Los cambios se guardan al instante.
+          </p>
+        </div>
+        <Button type="button" onClick={() => setCreateOpen(true)}>
+          <UserPlus /> Crear integrante
+        </Button>
       </div>
 
       <Card>
@@ -197,20 +217,33 @@ function EquipoPage() {
                         <Badge variant="secondary">En revisión</Badge>
                       )}
                     </TableCell>
-                    <TableCell className="text-right">
-                      {!isSelf && (
+                    <TableCell>
+                      <div className="flex justify-end gap-1">
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon"
-                          aria-label={`Eliminar a ${m.email ?? m.user_id.slice(0, 8)}`}
-                          title="Eliminar usuario del equipo"
-                          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => setDeleteTarget(m)}
+                          disabled={!m.email || sendingResetFor === m.user_id}
+                          aria-label={`Enviar recuperación a ${m.email ?? m.user_id.slice(0, 8)}`}
+                          title="Enviar correo para restablecer contraseña"
+                          onClick={() => void sendPasswordReset(m)}
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Mail className="h-4 w-4" />
                         </Button>
-                      )}
+                        {!isSelf && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Eliminar a ${m.email ?? m.user_id.slice(0, 8)}`}
+                            title="Eliminar usuario del equipo"
+                            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            onClick={() => setDeleteTarget(m)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 );
@@ -265,6 +298,16 @@ function EquipoPage() {
           </div>
         </DialogContent>
       </Dialog>
+      <CreateTeamMemberDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onCreated={(member) => {
+          setRows((current) => [
+            ...current.filter((row) => row.user_id !== member.user_id),
+            member,
+          ]);
+        }}
+      />
     </div>
   );
 }

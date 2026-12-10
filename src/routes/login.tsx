@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { getAuthErrorMessage } from "@/lib/auth-errors";
 
 export const Route = createFileRoute("/login")({
   ssr: false,
@@ -54,7 +55,7 @@ function LoginPage() {
         });
       }
     } catch (err) {
-      toast.error((err as Error).message);
+      toast.error(getAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -103,7 +104,7 @@ function LoginPage() {
             </Button>
           </form>
 
-          <div className="mt-6 flex items-center justify-between text-sm">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm">
             <button
               type="button"
               onClick={() => setMode(mode === "login" ? "signup" : "login")}
@@ -111,6 +112,9 @@ function LoginPage() {
             >
               {mode === "login" ? "Crear cuenta nueva" : "Ya tengo cuenta"}
             </button>
+            <Link to="/recuperar-contrasena" className="font-semibold hover:underline">
+              ¿Olvidaste tu contraseña?
+            </Link>
             <Link to="/" className="text-muted-foreground hover:underline">
               Volver al sitio
             </Link>

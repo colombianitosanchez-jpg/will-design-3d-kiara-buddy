@@ -1,4 +1,5 @@
 # Roadmap
+- [ ] Completar acceso del equipo: recuperación y cambio de contraseña, creación de cuentas por Super Admin, avisos por Brevo, pruebas de permisos y verificación real.
 - [x] Preparar hosting propio (carpeta selfhost/): estructura completa probada en base vacía y a medio migrar, copia de datos, copia de imágenes, compilación para Cloudflare verificada.
 - [ ] Ejecutar la migración en Supabase y Cloudflare: espera al propietario (exportar copia de Lovable y seguir selfhost/README.md).
 - [ ] Corregir captura de servicios sin botones personalizados, precios y validación de pedidos de Kiara, seguimiento y errores de guardado; comprobar pruebas y flujo real.

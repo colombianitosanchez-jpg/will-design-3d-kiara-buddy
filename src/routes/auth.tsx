@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { getAuthErrorMessage } from "@/lib/auth-errors";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -46,7 +47,7 @@ function AuthPage() {
         setMsg("Revisa tu correo para confirmar la cuenta (o inicia sesión si el email ya está activo).");
       }
     } catch (err) {
-      setMsg((err as Error).message);
+      setMsg(getAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -98,7 +99,7 @@ function AuthPage() {
           </button>
         </form>
 
-        <div className="mt-6 flex items-center justify-between text-sm">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm">
           <button
             type="button"
             onClick={() => setMode(mode === "login" ? "signup" : "login")}
@@ -106,6 +107,9 @@ function AuthPage() {
           >
             {mode === "login" ? "Crear cuenta nueva" : "Ya tengo cuenta"}
           </button>
+          <Link to="/recuperar-contrasena" className="font-semibold hover:underline">
+            ¿Olvidaste tu contraseña?
+          </Link>
           <Link to="/" className="text-muted-foreground hover:underline">Volver</Link>
         </div>
 
