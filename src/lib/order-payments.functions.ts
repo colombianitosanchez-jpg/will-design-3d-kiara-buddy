@@ -21,6 +21,7 @@ async function assertTeam(context: { supabase: unknown; userId: string }) {
   if (!data || !data.is_active || !["empleado", "super_admin"].includes(data.role)) {
     throw new Error("No tienes permiso para gestionar pagos");
   }
+  return data.role;
 }
 
 /** Confirma el pago: el pedido queda pagado y pasa automáticamente a empacando. */
@@ -28,7 +29,9 @@ export const confirmPayment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data: unknown) => z.object({ order_id: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
-    await assertTeam(context as never);
+    const role = await assertTeam(context as never);
+    // Solo el Super Admin confirma pagos manualmente: evita que un empleado apruebe pedidos propios sin cobro.
+    if (role !== "super_admin") throw new Error("Solo el Super Admin puede confirmar pagos");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: order, error } = await supabaseAdmin
       .from("orders")

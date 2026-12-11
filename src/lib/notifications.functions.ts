@@ -296,7 +296,7 @@ export const updateOrderStatusAdmin = createServerFn({ method: "POST" })
       .object({
         order_id: z.string().uuid(),
         status: z.enum(["pendiente", "empacando", "enviado", "entregado", "cancelado"]),
-        guia: z.string().trim().max(120).optional().default(""),
+        guia: z.string().trim().max(60).regex(/^[A-Za-z0-9 ._\-\/#]*$/, "La guía solo admite letras, números y - . / #").optional().default(""),
       })
       .parse(data),
   )

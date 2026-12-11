@@ -92,6 +92,13 @@
       "when": 1795308337068,
       "tag": "0012_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796956075412,
+      "tag": "0013_hide_kiara_prompts_from_staff",
+      "breakpoints": true
     }
   ]
 }

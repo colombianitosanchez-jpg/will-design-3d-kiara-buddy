@@ -16,6 +16,19 @@ const refSearchSchema = z.object({
   desc: z.string().optional(),
 });
 
+// Solo enlazamos imágenes alojadas en nuestro propio almacenamiento:
+// un ?img= arbitrario no debe convertir el sitio en un redireccionador.
+function isTrustedImageUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:") return false;
+    const storage = import.meta.env.VITE_SUPABASE_URL ? new URL(import.meta.env.VITE_SUPABASE_URL).host : "";
+    return storage !== "" && url.host === storage;
+  } catch {
+    return false;
+  }
+}
+
 export const Route = createFileRoute("/ref")({
   validateSearch: refSearchSchema,
   loaderDeps: ({ search }) => ({
@@ -144,7 +157,7 @@ function RefPreviewPage() {
                 className="w-full h-full object-contain p-2 transition-transform duration-300 group-hover:scale-105"
                 loading="eager"
               />
-              {/^https?:\/\//i.test(img) && (
+              {isTrustedImageUrl(img) && (
                 <a
                   href={img}
                   target="_blank"
