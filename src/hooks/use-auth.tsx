@@ -41,45 +41,60 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session]);
 
   const loadRole = useCallback(async (current: Session | null) => {
-    if (!current?.user) {
+    try {
+      if (!current?.user) {
+        setRole(null);
+        setIsActive(false);
+        return;
+      }
+      const { data } = await supabase
+        .from("user_roles")
+        .select("role, is_active")
+        .eq("user_id", current.user.id)
+        .maybeSingle();
+
+      if (!data) {
+        // First sign-in: register the account as pending (no access until approved).
+        await supabase.from("user_roles").insert({
+          user_id: current.user.id,
+          email: current.user.email ?? null,
+          role: "pending",
+          is_active: false,
+        } as never);
+        setRole("pending");
+        setIsActive(false);
+      } else {
+        setRole((data.role as PanelRole) ?? "pending");
+        setIsActive(Boolean((data as { is_active?: boolean }).is_active));
+      }
+    } catch (err) {
+      console.error("[useAuth] Error cargando rol:", err);
       setRole(null);
       setIsActive(false);
+    } finally {
       setInitialLoading(false);
       setLoading(false);
-      return;
     }
-    const { data } = await supabase
-      .from("user_roles")
-      .select("role, is_active")
-      .eq("user_id", current.user.id)
-      .maybeSingle();
-
-    if (!data) {
-      // First sign-in: register the account as pending (no access until approved).
-      await supabase.from("user_roles").insert({
-        user_id: current.user.id,
-        email: current.user.email ?? null,
-        role: "pending",
-        is_active: false,
-      } as never);
-      setRole("pending");
-      setIsActive(false);
-    } else {
-      setRole((data.role as PanelRole) ?? "pending");
-      setIsActive(Boolean((data as { is_active?: boolean }).is_active));
-    }
-    setInitialLoading(false);
-    setLoading(false);
   }, []);
 
   useEffect(() => {
     let mounted = true;
 
-    supabase.auth.getSession().then(({ data }: { data: { session: Session | null } }) => {
-      if (!mounted) return;
-      setSession(data.session);
-      void loadRole(data.session);
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }: { data: { session: Session | null } }) => {
+        if (!mounted) return;
+        setSession(data.session);
+        void loadRole(data.session);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setSession(null);
+        setRole(null);
+        setIsActive(false);
+        setInitialLoading(false);
+        setLoading(false);
+      });
 
     const { data: sub } = supabase.auth.onAuthStateChange((event: string, next: Session | null) => {
       if (!mounted) return;

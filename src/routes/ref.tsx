@@ -43,32 +43,50 @@ export const Route = createFileRoute("/ref")({
     const rawKey = deps.k?.trim() || "";
     const key = REVERSE_REF_ALIASES[rawKey] || rawKey;
 
-    if (/^(?:(?:s|stat|a|v|t)\d+|stat_[a-z0-9_]+)$/i.test(rawKey)) {
-      const { supabase } = await import("@/integrations/supabase/client");
-      const { data } = await supabase.from("site_content").select("key,value").in("key", ["hero_stats", "about_stats", "about_values_items", "about_workshop_items"]);
-      img = resolveStatShareImage(rawKey, Object.fromEntries((data || []).map((row: { key: string; value: string }) => [row.key, row.value]))) || "";
-    } else if (key && (key === "site_logo_url" || /^[a-z0-9_]+_image_url$/i.test(key))) {
-      const { supabase } = await import("@/integrations/supabase/client");
-      // Posibles claves equivalentes en site_content para garantizar retrocompatibilidad
-      const candidateKeys = [key];
-      if (key === "nosotros_whatsapp_image_url") candidateKeys.push("about_cta_whatsapp_image_url");
-      if (key === "about_cta_whatsapp_image_url") candidateKeys.push("nosotros_whatsapp_image_url");
-      if (key === "mision_whatsapp_image_url") candidateKeys.push("about_mission_cta_whatsapp_image_url");
-      if (key === "about_mission_cta_whatsapp_image_url") candidateKeys.push("mision_whatsapp_image_url");
-      if (key === "vision_whatsapp_image_url") candidateKeys.push("about_vision_cta_whatsapp_image_url");
-      if (key === "about_vision_cta_whatsapp_image_url") candidateKeys.push("vision_whatsapp_image_url");
-
-      for (const candidate of candidateKeys) {
+    try {
+      if (/^(?:(?:s|stat|a|v|t)\d+|stat_[a-z0-9_]+)$/i.test(rawKey)) {
+        const { supabase } = await import("@/integrations/supabase/client");
         const { data } = await supabase
           .from("site_content")
-          .select("value")
-          .eq("key", candidate)
-          .maybeSingle();
-        if (data?.value) {
-          img = String(data.value);
-          break;
+          .select("key,value")
+          .in("key", ["hero_stats", "about_stats", "about_values_items", "about_workshop_items"]);
+        img =
+          resolveStatShareImage(
+            rawKey,
+            Object.fromEntries(
+              (data || []).map((row: { key: string; value: string }) => [row.key, row.value]),
+            ),
+          ) || "";
+      } else if (key && (key === "site_logo_url" || /^[a-z0-9_]+_image_url$/i.test(key))) {
+        const { supabase } = await import("@/integrations/supabase/client");
+        // Posibles claves equivalentes en site_content para garantizar retrocompatibilidad
+        const candidateKeys = [key];
+        if (key === "nosotros_whatsapp_image_url") candidateKeys.push("about_cta_whatsapp_image_url");
+        if (key === "about_cta_whatsapp_image_url") candidateKeys.push("nosotros_whatsapp_image_url");
+        if (key === "mision_whatsapp_image_url") candidateKeys.push("about_mission_cta_whatsapp_image_url");
+        if (key === "about_mission_cta_whatsapp_image_url") candidateKeys.push("mision_whatsapp_image_url");
+        if (key === "vision_whatsapp_image_url") candidateKeys.push("about_vision_cta_whatsapp_image_url");
+        if (key === "about_vision_cta_whatsapp_image_url") candidateKeys.push("vision_whatsapp_image_url");
+
+        for (const candidate of candidateKeys) {
+          const { data } = await supabase
+            .from("site_content")
+            .select("value")
+            .eq("key", candidate)
+            .maybeSingle();
+          if (data?.value) {
+            img = String(data.value);
+            break;
+          }
         }
       }
+    } catch (err) {
+      console.warn("[SSR] Error resolviendo /ref:", err);
+      return {
+        img: "",
+        title: "Will Design 3D",
+        desc: "",
+      };
     }
     return {
       img: firstStaticShareImage([img]),

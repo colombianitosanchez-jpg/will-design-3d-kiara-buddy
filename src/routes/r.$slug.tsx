@@ -11,163 +11,181 @@ export const Route = createFileRoute("/r/$slug")({
     const rawSlug = (params.slug || "").trim();
     const lowerSlug = rawSlug.toLowerCase();
 
-    const { supabase } = await import("@/integrations/supabase/client");
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
 
-    if (/^(?:(?:s|stat|a|v|t)\d+|stat_[a-z0-9_]+)$/i.test(rawSlug)) {
-      const { data } = await supabase.from("site_content").select("key,value").in("key", ["hero_stats", "about_stats", "about_values_items", "about_workshop_items"]);
-      img = resolveStatShareImage(rawSlug, Object.fromEntries((data || []).map((row: { key: string; value: string }) => [row.key, row.value]))) || "";
-      return { img, title: "Will Design 3D", desc: "" };
-    }
-
-    // 2. Botones del Hero: formato heroN, hN (ej: hero1, hero2, hero3, h1, h2, h3, o "hero")
-    const heroBtnMatch = lowerSlug.match(/^(?:h|hero)(\d+)$/i);
-    const isHeroAlias = lowerSlug === "hero" || Boolean(heroBtnMatch);
-
-    if (!img && isHeroAlias) {
-      const targetIndex = heroBtnMatch ? parseInt(heroBtnMatch[1], 10) - 1 : 0;
-      if (targetIndex >= 0) {
+      if (/^(?:(?:s|stat|a|v|t)\d+|stat_[a-z0-9_]+)$/i.test(rawSlug)) {
         const { data } = await supabase
           .from("site_content")
-          .select("key, value")
-          .in("key", [
-            "hero_buttons",
-            "hero_cta_whatsapp_image_url",
-            "hero_secondary_cta_whatsapp_image_url",
-          ]);
+          .select("key,value")
+          .in("key", ["hero_stats", "about_stats", "about_values_items", "about_workshop_items"]);
+        img =
+          resolveStatShareImage(
+            rawSlug,
+            Object.fromEntries(
+              (data || []).map((row: { key: string; value: string }) => [row.key, row.value]),
+            ),
+          ) || "";
+        return { img, title: "Will Design 3D", desc: "" };
+      }
 
-        const contentMap: Record<string, string> = {};
-        for (const row of data || []) {
-          if (row.key && row.value) {
-            contentMap[row.key] = String(row.value);
-          }
-        }
+      // 2. Botones del Hero: formato heroN, hN (ej: hero1, hero2, hero3, h1, h2, h3, o "hero")
+      const heroBtnMatch = lowerSlug.match(/^(?:h|hero)(\d+)$/i);
+      const isHeroAlias = lowerSlug === "hero" || Boolean(heroBtnMatch);
 
-        // Primero verificar si hero_buttons existe en JSON
-        let hasModernButtons = false;
-        if (contentMap.hero_buttons) {
-          try {
-            const arr = JSON.parse(contentMap.hero_buttons);
-            hasModernButtons = Array.isArray(arr);
-            if (Array.isArray(arr) && targetIndex < arr.length) {
-              const btn = arr[targetIndex];
-              if (btn && typeof btn === "object" && btn.whatsapp_image_url) {
-                img = String(btn.whatsapp_image_url).trim();
-              }
+      if (!img && isHeroAlias) {
+        const targetIndex = heroBtnMatch ? parseInt(heroBtnMatch[1], 10) - 1 : 0;
+        if (targetIndex >= 0) {
+          const { data } = await supabase
+            .from("site_content")
+            .select("key, value")
+            .in("key", [
+              "hero_buttons",
+              "hero_cta_whatsapp_image_url",
+              "hero_secondary_cta_whatsapp_image_url",
+            ]);
+
+          const contentMap: Record<string, string> = {};
+          for (const row of data || []) {
+            if (row.key && row.value) {
+              contentMap[row.key] = String(row.value);
             }
-          } catch {
-            /* ignore */
           }
-        }
 
-        // Si no se resolvió por hero_buttons, usar fallback a claves legadas
-        if (!img && !hasModernButtons) {
-          if (targetIndex === 0 && contentMap.hero_cta_whatsapp_image_url) {
-            img = contentMap.hero_cta_whatsapp_image_url.trim();
-          } else if (targetIndex === 1 && contentMap.hero_secondary_cta_whatsapp_image_url) {
-            img = contentMap.hero_secondary_cta_whatsapp_image_url.trim();
-          }
-        }
-      }
-    }
-
-    if (isHeroAlias) return { img: firstStaticShareImage([img]), title: "Will Design 3D", desc: "" };
-
-    // 2b. Botones de Nosotros: formato nosotros, nosotrosN, nN (ej: nosotros, n2, n3)
-    const aboutBtnMatch = lowerSlug.match(/^(?:n|nosotros)(\d+)$/i);
-    const isAboutAlias = lowerSlug === "nosotros" || Boolean(aboutBtnMatch);
-
-    if (!img && isAboutAlias) {
-      const targetIndex = aboutBtnMatch ? parseInt(aboutBtnMatch[1], 10) - 1 : 0;
-      if (targetIndex >= 0) {
-        const { data } = await supabase
-          .from("site_content")
-          .select("key, value")
-          .in("key", [
-            "about_buttons",
-            "about_cta_whatsapp_image_url",
-            "nosotros_whatsapp_image_url",
-          ]);
-
-        const contentMap: Record<string, string> = {};
-        for (const row of data || []) {
-          if (row.key && row.value) {
-            contentMap[row.key] = String(row.value);
-          }
-        }
-
-        let hasModernButtons = false;
-        if (contentMap.about_buttons) {
-          try {
-            const arr = JSON.parse(contentMap.about_buttons);
-            hasModernButtons = Array.isArray(arr) && arr.length > 0;
-            if (Array.isArray(arr) && targetIndex < arr.length) {
-              const btn = arr[targetIndex];
-              if (btn && typeof btn === "object" && btn.whatsapp_image_url) {
-                img = String(btn.whatsapp_image_url).trim();
+          // Primero verificar si hero_buttons existe en JSON
+          let hasModernButtons = false;
+          if (contentMap.hero_buttons) {
+            try {
+              const arr = JSON.parse(contentMap.hero_buttons);
+              hasModernButtons = Array.isArray(arr);
+              if (Array.isArray(arr) && targetIndex < arr.length) {
+                const btn = arr[targetIndex];
+                if (btn && typeof btn === "object" && btn.whatsapp_image_url) {
+                  img = String(btn.whatsapp_image_url).trim();
+                }
               }
+            } catch {
+              /* ignore */
             }
-          } catch {
-            /* ignore */
+          }
+
+          // Si no se resolvió por hero_buttons, usar fallback a claves legadas
+          if (!img && !hasModernButtons) {
+            if (targetIndex === 0 && contentMap.hero_cta_whatsapp_image_url) {
+              img = contentMap.hero_cta_whatsapp_image_url.trim();
+            } else if (targetIndex === 1 && contentMap.hero_secondary_cta_whatsapp_image_url) {
+              img = contentMap.hero_secondary_cta_whatsapp_image_url.trim();
+            }
           }
         }
+      }
 
-        if (!img && !hasModernButtons && targetIndex === 0) {
-          img = (
-            contentMap.about_cta_whatsapp_image_url ||
-            contentMap.nosotros_whatsapp_image_url ||
-            ""
-          ).trim();
+      if (isHeroAlias) return { img: firstStaticShareImage([img]), title: "Will Design 3D", desc: "" };
+
+      // 2b. Botones de Nosotros: formato nosotros, nosotrosN, nN (ej: nosotros, n2, n3)
+      const aboutBtnMatch = lowerSlug.match(/^(?:n|nosotros)(\d+)$/i);
+      const isAboutAlias = lowerSlug === "nosotros" || Boolean(aboutBtnMatch);
+
+      if (!img && isAboutAlias) {
+        const targetIndex = aboutBtnMatch ? parseInt(aboutBtnMatch[1], 10) - 1 : 0;
+        if (targetIndex >= 0) {
+          const { data } = await supabase
+            .from("site_content")
+            .select("key, value")
+            .in("key", [
+              "about_buttons",
+              "about_cta_whatsapp_image_url",
+              "nosotros_whatsapp_image_url",
+            ]);
+
+          const contentMap: Record<string, string> = {};
+          for (const row of data || []) {
+            if (row.key && row.value) {
+              contentMap[row.key] = String(row.value);
+            }
+          }
+
+          let hasModernButtons = false;
+          if (contentMap.about_buttons) {
+            try {
+              const arr = JSON.parse(contentMap.about_buttons);
+              hasModernButtons = Array.isArray(arr) && arr.length > 0;
+              if (Array.isArray(arr) && targetIndex < arr.length) {
+                const btn = arr[targetIndex];
+                if (btn && typeof btn === "object" && btn.whatsapp_image_url) {
+                  img = String(btn.whatsapp_image_url).trim();
+                }
+              }
+            } catch {
+              /* ignore */
+            }
+          }
+
+          if (!img && !hasModernButtons && targetIndex === 0) {
+            img = (
+              contentMap.about_cta_whatsapp_image_url ||
+              contentMap.nosotros_whatsapp_image_url ||
+              ""
+            ).trim();
+          }
         }
       }
-    }
 
-    if (isAboutAlias) return { img: firstStaticShareImage([img]), title: "Will Design 3D", desc: "" };
+      if (isAboutAlias) return { img: firstStaticShareImage([img]), title: "Will Design 3D", desc: "" };
 
-    // 3. Si no se resolvió como estadística ni botón Hero/Nosotros, resolver por alias de botones o claves directas
-    if (!img) {
-      const key = REVERSE_REF_ALIASES[lowerSlug] || lowerSlug;
-      const candidateKeys = [key];
+      // 3. Si no se resolvió como estadística ni botón Hero/Nosotros, resolver por alias de botones o claves directas
+      if (!img) {
+        const key = REVERSE_REF_ALIASES[lowerSlug] || lowerSlug;
+        const candidateKeys = [key];
 
-      if (lowerSlug === "hero" || lowerSlug === "h1") {
-        candidateKeys.push("hero_cta_whatsapp_image_url");
-      }
-      if (lowerSlug === "hero2" || lowerSlug === "h2") {
-        candidateKeys.push("hero_secondary_cta_whatsapp_image_url");
-      }
-      if (lowerSlug === "nosotros") {
-        candidateKeys.push("about_cta_whatsapp_image_url", "nosotros_whatsapp_image_url");
-      }
-      if (lowerSlug === "mision") {
-        candidateKeys.push("about_mission_cta_whatsapp_image_url", "mision_whatsapp_image_url");
-      }
-      if (lowerSlug === "vision") {
-        candidateKeys.push("about_vision_cta_whatsapp_image_url", "vision_whatsapp_image_url");
-      }
-      if (lowerSlug === "valores") {
-        candidateKeys.push("about_values_cta_whatsapp_image_url");
-      }
-      if (lowerSlug === "kiara") {
-        candidateKeys.push("about_kiara_cta_whatsapp_image_url");
-      }
-      if (lowerSlug === "taller") {
-        candidateKeys.push("about_workshop_cta_whatsapp_image_url");
-      }
-      if (lowerSlug === "logo") {
-        candidateKeys.push("site_logo_url");
-      }
+        if (lowerSlug === "hero" || lowerSlug === "h1") {
+          candidateKeys.push("hero_cta_whatsapp_image_url");
+        }
+        if (lowerSlug === "hero2" || lowerSlug === "h2") {
+          candidateKeys.push("hero_secondary_cta_whatsapp_image_url");
+        }
+        if (lowerSlug === "nosotros") {
+          candidateKeys.push("about_cta_whatsapp_image_url", "nosotros_whatsapp_image_url");
+        }
+        if (lowerSlug === "mision") {
+          candidateKeys.push("about_mission_cta_whatsapp_image_url", "mision_whatsapp_image_url");
+        }
+        if (lowerSlug === "vision") {
+          candidateKeys.push("about_vision_cta_whatsapp_image_url", "vision_whatsapp_image_url");
+        }
+        if (lowerSlug === "valores") {
+          candidateKeys.push("about_values_cta_whatsapp_image_url");
+        }
+        if (lowerSlug === "kiara") {
+          candidateKeys.push("about_kiara_cta_whatsapp_image_url");
+        }
+        if (lowerSlug === "taller") {
+          candidateKeys.push("about_workshop_cta_whatsapp_image_url");
+        }
+        if (lowerSlug === "logo") {
+          candidateKeys.push("site_logo_url");
+        }
 
-      for (const candidate of candidateKeys) {
-        const { data } = await supabase
-          .from("site_content")
-          .select("value")
-          .eq("key", candidate)
-          .maybeSingle();
+        for (const candidate of candidateKeys) {
+          const { data } = await supabase
+            .from("site_content")
+            .select("value")
+            .eq("key", candidate)
+            .maybeSingle();
 
-        if (data?.value) {
-          img = String(data.value);
-          break;
+          if (data?.value) {
+            img = String(data.value);
+            break;
+          }
         }
       }
+    } catch (err) {
+      console.warn("[SSR] Error resolviendo /r/$slug:", err);
+      return {
+        img: "",
+        title: "Will Design 3D",
+        desc: "",
+      };
     }
 
     return {

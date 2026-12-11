@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dialog";
 import { Mail, Trash2, UserPlus } from "lucide-react";
 import { getAuthErrorMessage } from "@/lib/auth-errors";
+import { deleteTeamMember } from "@/lib/team.functions";
 import type { TeamMemberRecord } from "@/lib/team-security";
 import { CreateTeamMemberDialog } from "@/components/CreateTeamMemberDialog";
 
@@ -66,13 +67,18 @@ function EquipoPage() {
   const [sendingResetFor, setSendingResetFor] = useState<string | null>(null);
 
   async function load() {
-    const { data, error } = await supabase
-      .from("user_roles")
-      .select("user_id, email, role, is_active, created_at")
-      .order("created_at", { ascending: true });
-    if (error) toast.error(error.message);
-    setRows((data as unknown as Member[]) ?? []);
-    setLoading(false);
+    try {
+      const { data, error } = await supabase
+        .from("user_roles")
+        .select("user_id, email, role, is_active, created_at")
+        .order("created_at", { ascending: true });
+      if (error) toast.error(error.message);
+      setRows((data as unknown as Member[]) ?? []);
+    } catch (caught) {
+      toast.error(getAuthErrorMessage(caught));
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -113,18 +119,18 @@ function EquipoPage() {
   async function confirmRemoveMember() {
     if (!deleteTarget || deleteTarget.user_id === user?.id) return;
     setDeleting(true);
-    const { error } = await supabase
-      .from("user_roles")
-      .delete()
-      .eq("user_id", deleteTarget.user_id);
-    setDeleting(false);
-    if (error) {
-      toast.error("No se pudo eliminar al usuario", { description: error.message });
-      return;
+    try {
+      await deleteTeamMember({ data: { userId: deleteTarget.user_id } });
+      setRows((r) => r.filter((m) => m.user_id !== deleteTarget.user_id));
+      setDeleteTarget(null);
+      toast.success("Usuario eliminado del equipo y de autenticación");
+    } catch (caught) {
+      toast.error("No se pudo eliminar al usuario", {
+        description: getAuthErrorMessage(caught),
+      });
+    } finally {
+      setDeleting(false);
     }
-    setRows((r) => r.filter((m) => m.user_id !== deleteTarget.user_id));
-    setDeleteTarget(null);
-    toast.success("Usuario eliminado del equipo");
   }
 
   async function sendPasswordReset(member: Member) {

@@ -44,12 +44,19 @@ function LoginPage() {
         if (error) throw error;
         navigate({ to: "/panel", replace: true });
       } else {
-        const { error } = await supabase.auth.signUp({
-          email,
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
           password,
           options: { emailRedirectTo: `${window.location.origin}/panel` },
         });
         if (error) throw error;
+        if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          toast.error("Ese correo ya está registrado", {
+            description:
+              "Inicia sesión con tu contraseña o usa «¿Olvidaste tu contraseña?» para recuperarla.",
+          });
+          return;
+        }
         toast.success("Cuenta creada", {
           description: "Revisa tu correo si se requiere confirmación. Un administrador debe activar tu acceso.",
         });

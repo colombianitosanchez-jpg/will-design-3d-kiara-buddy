@@ -79,3 +79,46 @@ export const createTeamMember = createServerFn({ method: "POST" })
 
     return { member: member as TeamMemberRecord };
   });
+
+const deleteMemberSchema = z.object({
+  userId: z.string().uuid("Identificador de usuario inválido."),
+});
+
+export const deleteTeamMember = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => deleteMemberSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    if (data.userId === context.userId) {
+      throw new Error("No puedes eliminar tu propia cuenta de Super Admin.");
+    }
+
+    const { data: actor, error: actorError } = await context.supabase
+      .from("user_roles")
+      .select("role, is_active")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+
+    if (actorError) {
+      throw new Error("No se pudieron verificar tus permisos. Inténtalo de nuevo.");
+    }
+    if (!canManageTeam(actor?.role, Boolean(actor?.is_active))) {
+      throw new Error("Acceso denegado: solo un Super Admin activo puede eliminar cuentas.");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error: roleDeleteError } = await supabaseAdmin
+      .from("user_roles")
+      .delete()
+      .eq("user_id", data.userId);
+
+    if (roleDeleteError) {
+      throw new Error(`No se pudo eliminar el acceso del usuario: ${roleDeleteError.message}`);
+    }
+
+    const { error: authError } = await supabaseAdmin.auth.admin.deleteUser(data.userId);
+    if (authError && !/not found/i.test(authError.message)) {
+      throw new Error(`No se pudo eliminar el acceso de autenticación: ${authError.message}`);
+    }
+
+    return { success: true as const };
+  });
