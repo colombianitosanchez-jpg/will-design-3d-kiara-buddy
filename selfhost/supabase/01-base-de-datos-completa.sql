@@ -1912,7 +1912,7 @@ CREATE POLICY "quotes staff read" ON public.quotes AS PERMISSIVE FOR SELECT TO a
 CREATE POLICY "quotes staff update" ON public.quotes AS PERMISSIVE FOR UPDATE TO authenticated USING ((private.has_role(auth.uid(), 'admin'::app_role) OR private.has_role(auth.uid(), 'staff'::app_role))) WITH CHECK ((private.has_role(auth.uid(), 'admin'::app_role) OR private.has_role(auth.uid(), 'staff'::app_role)));
 CREATE POLICY "site_content admin write" ON public.site_content AS PERMISSIVE FOR ALL TO authenticated USING (private.has_role(auth.uid(), 'admin'::app_role)) WITH CHECK (private.has_role(auth.uid(), 'admin'::app_role));
 CREATE POLICY "site_content public read" ON public.site_content AS PERMISSIVE FOR SELECT TO anon, authenticated USING ((key <> ALL (ARRAY['kiara_prompt_public'::text, 'kiara_prompt_internal'::text])));
-CREATE POLICY "site_content team read" ON public.site_content AS PERMISSIVE FOR SELECT TO authenticated USING ((private.has_role(auth.uid(), 'admin'::app_role) OR private.has_role(auth.uid(), 'staff'::app_role)));
+CREATE POLICY "site_content team read" ON public.site_content AS PERMISSIVE FOR SELECT TO authenticated USING ((( SELECT private.has_role(( SELECT auth.uid() AS uid), 'admin'::app_role) AS has_role) OR (( SELECT private.has_role(( SELECT auth.uid() AS uid), 'staff'::app_role) AS has_role) AND (key <> ALL (ARRAY['kiara_prompt_public'::text, 'kiara_prompt_internal'::text])))));
 CREATE POLICY "site_services public read active" ON public.site_services AS PERMISSIVE FOR SELECT TO anon, authenticated USING ((is_active = true));
 CREATE POLICY "site_services super admin all" ON public.site_services AS PERMISSIVE FOR ALL TO authenticated USING (private.has_role(auth.uid(), 'admin'::app_role)) WITH CHECK (private.has_role(auth.uid(), 'admin'::app_role));
 CREATE POLICY "own role read" ON public.user_roles AS PERMISSIVE FOR SELECT TO authenticated USING ((user_id = auth.uid()));
@@ -2063,6 +2063,7 @@ REVOKE ALL ON FUNCTION public.verify_cron_secret(_secret text) FROM PUBLIC, anon
 GRANT EXECUTE ON FUNCTION public.verify_cron_secret(_secret text) TO service_role;
 
 -- ---------- Almacenamiento de archivos (buckets) ----------
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES ('database_export_29_11_26','database_export_29_11_26',false,NULL,NULL) ON CONFLICT (id) DO UPDATE SET public=EXCLUDED.public, file_size_limit=EXCLUDED.file_size_limit, allowed_mime_types=EXCLUDED.allowed_mime_types;
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES ('product-images','product-images',false,NULL,NULL) ON CONFLICT (id) DO UPDATE SET public=EXCLUDED.public, file_size_limit=EXCLUDED.file_size_limit, allowed_mime_types=EXCLUDED.allowed_mime_types;
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES ('quote-files','quote-files',false,NULL,NULL) ON CONFLICT (id) DO UPDATE SET public=EXCLUDED.public, file_size_limit=EXCLUDED.file_size_limit, allowed_mime_types=EXCLUDED.allowed_mime_types;
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES ('site-media','site-media',false,52428800,NULL) ON CONFLICT (id) DO UPDATE SET public=EXCLUDED.public, file_size_limit=EXCLUDED.file_size_limit, allowed_mime_types=EXCLUDED.allowed_mime_types;
