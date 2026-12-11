@@ -130,17 +130,22 @@ function EquipoPage() {
   async function sendPasswordReset(member: Member) {
     if (!member.email) return;
     setSendingResetFor(member.user_id);
-    const { error } = await supabase.auth.resetPasswordForEmail(member.email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
-    setSendingResetFor(null);
-    if (error) {
-      toast.error("No se pudo enviar el correo", { description: getAuthErrorMessage(error) });
-      return;
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(member.email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) {
+        toast.error("No se pudo enviar el correo", { description: getAuthErrorMessage(error) });
+        return;
+      }
+      toast.success("Correo de recuperación enviado", {
+        description: `${member.email} recibirá un enlace para establecer una contraseña nueva.`,
+      });
+    } catch (caught) {
+      toast.error("No se pudo enviar el correo", { description: getAuthErrorMessage(caught) });
+    } finally {
+      setSendingResetFor(null);
     }
-    toast.success("Correo de recuperación enviado", {
-      description: `${member.email} recibirá un enlace para establecer una contraseña nueva.`,
-    });
   }
 
   return (

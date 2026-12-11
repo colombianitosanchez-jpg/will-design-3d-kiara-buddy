@@ -78,26 +78,37 @@ así que también se copian a mano por ese mismo camino (son pocos).
 
 ## Paso 4 · Configurar el inicio de sesión en Supabase
 
-Supabase → **Authentication → URL Configuration**:
-- **Site URL:** tu dirección final (por ejemplo `https://willdesign3d.com` o la de `workers.dev`).
-- **Redirect URLs:** agrega esa misma dirección con `/**` al final.
+### URLs de redirección (Authentication → URL Configuration)
 
-El correo de Supabase gratis solo envía unos pocos correos por hora (confirmaciones/recuperación).
-Para usar **Brevo** en los correos de acceso:
+- **Site URL:** tu dirección final (por ejemplo `https://willdesign3d.com` o `https://will-design-3d.jaxxxc.workers.dev`).
+- **Redirect URLs:** agrega explícitamente:
+  - `https://<dominio>/reset-password`
+  - `https://<dominio>/**`
 
-1. En Brevo abre **Senders & IPs** y verifica el correo o dominio que será el remitente.
-2. En **SMTP & API → SMTP**, genera una **clave SMTP** y copia también el usuario/login que muestra Brevo.
-3. En Supabase abre **Authentication → Emails → SMTP Settings** y activa **Custom SMTP**:
+### Configuración de Brevo SMTP en Supabase
+
+El correo gratuito por defecto de Supabase tiene un límite muy bajo por hora. Para usar **Brevo** de forma confiable en registros, confirmaciones y recuperación de contraseñas:
+
+1. **Valida el remitente en Brevo:** abre **Senders, Domains & IPs → Senders** y verifica el correo (o dominio con SPF/DKIM) que usarás como remitente.
+2. **Obtén tu clave SMTP (no la clave de tu cuenta web):** entra en **Transactional → Settings → SMTP** (o **SMTP & API → SMTP**), copia tu **SMTP Login / Usuario** y genera una **SMTP Key**.
+3. **Configura Custom SMTP en Supabase:** ve a **Authentication → Emails → SMTP Settings**, activa **Custom SMTP** y completa:
    - **Host:** `smtp-relay.brevo.com`
-   - **Port:** `587`
-   - **Username:** el usuario/login SMTP de Brevo.
-   - **Password:** la clave SMTP de Brevo (no la contraseña de tu cuenta ni una API key normal).
-   - **Sender email:** exactamente un remitente verificado en Brevo.
+   - **Port:** `587` (**TLS / STARTTLS:** Activado)
+   - **Username:** el correo/identificador SMTP de Brevo (tal como figura en la pantalla SMTP de Brevo).
+   - **Password:** la **clave SMTP** generada en Brevo (*Transactional → Settings → SMTP*), **nunca** la contraseña con la que inicias sesión en la web de Brevo.
+   - **Sender email:** debe coincidir obligatoriamente con un remitente validado en Brevo (**Senders & IPs**).
    - **Sender name:** `Will Design 3D`.
-4. Guarda y prueba desde **/recuperar-contrasena**. El enlace abre **/reset-password** en el mismo dominio.
+4. **Plantillas de correo en Supabase (Authentication → Email Templates):**
+   - Abre **Reset Password** (y **Confirm Signup** si usas confirmación por correo) y verifica que el botón/enlace apunte exactamente a `{{ .ConfirmationURL }}`.
+5. **Prueba y diagnóstico rápido:**
+   - Prueba desde `/recuperar-contrasena` o desde `/panel/equipo` (*Enviar correo de restablecimiento*). El enlace abre `/reset-password` en el mismo dominio (compatible tanto con flujo hash `#type=recovery` como con PKCE `?code=`).
+   - Si aparece error al enviar, revisa **Supabase → Logs → Auth Logs** (código SMTP) y **Brevo → Transactional → Logs**:
+     - `535 Authentication failed`: estás usando la contraseña web de Brevo o un usuario SMTP incorrecto en lugar de la SMTP Key.
+     - `550` / *Invalid sender*: el *Sender email* en Supabase no coincide con un remitente verificado en Brevo.
+     - Cuenta pausada: las cuentas nuevas de Brevo a veces requieren validar el servicio **Transactional / SMTP** antes del primer envío.
 
-Desde **/panel/equipo**, un Super Admin puede crear cuentas activas y reenviar el correo para establecer
-la contraseña. Cada integrante puede cambiar la suya desde **Mi contraseña** en el panel.
+Desde **/panel/equipo**, un Super Admin puede crear cuentas activas (*Crear integrante*) y reenviar el correo para establecer contraseña. Cada integrante puede cambiar la suya desde **Mi contraseña** en el panel.
+
 
 ## Paso 5 · Publicar la web en Cloudflare (Workers)
 

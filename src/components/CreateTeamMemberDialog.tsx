@@ -1,13 +1,10 @@
 import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getAuthErrorMessage } from "@/lib/auth-errors";
 import { createTeamMember } from "@/lib/team.functions";
-import {
-  getNewPasswordIssue,
-  type TeamMemberRecord,
-  type TeamRole,
-} from "@/lib/team-security";
+import { getNewPasswordIssue, type TeamMemberRecord, type TeamRole } from "@/lib/team-security";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -74,13 +71,20 @@ export function CreateTeamMemberDialog({
       onCreated(member);
 
       if (sendSetupEmail) {
-        const { error: emailError } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-          redirectTo: `${window.location.origin}/reset-password`,
-        });
+        let emailError: unknown = null;
+        try {
+          const { error: resetError } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+            redirectTo: `${window.location.origin}/reset-password`,
+          });
+          emailError = resetError;
+        } catch (thrown) {
+          emailError = thrown;
+        }
+
         if (emailError) {
           toast.warning("Cuenta creada, pero el correo no salió", {
-            description: getAuthErrorMessage(emailError),
-            duration: 9000,
+            description: `${getAuthErrorMessage(emailError)} La cuenta quedó activa: comparte la contraseña temporal manualmente o reintenta el envío más tarde desde Equipo.`,
+            duration: 10000,
           });
         } else {
           toast.success("Cuenta creada y activada", {
@@ -111,7 +115,8 @@ export function CreateTeamMemberDialog({
         <DialogHeader>
           <DialogTitle className="text-xl font-black">Crear integrante</DialogTitle>
           <DialogDescription>
-            La cuenta quedará confirmada y activa. El correo opcional permite reemplazar la clave temporal.
+            La cuenta quedará confirmada y activa. El correo opcional permite reemplazar la clave
+            temporal.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
@@ -139,33 +144,38 @@ export function CreateTeamMemberDialog({
               </SelectContent>
             </Select>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="temporary-password">Clave temporal</Label>
-              <Input
-                id="temporary-password"
-                type="password"
-                required
-                minLength={8}
-                maxLength={72}
-                autoComplete="new-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
+          <div className="space-y-1.5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="temporary-password">Clave temporal</Label>
+                <Input
+                  id="temporary-password"
+                  type="password"
+                  required
+                  minLength={8}
+                  maxLength={72}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="temporary-password-confirmation">Repetir clave</Label>
+                <Input
+                  id="temporary-password-confirmation"
+                  type="password"
+                  required
+                  minLength={8}
+                  maxLength={72}
+                  autoComplete="new-password"
+                  value={confirmation}
+                  onChange={(event) => setConfirmation(event.target.value)}
+                />
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="temporary-password-confirmation">Repetir clave</Label>
-              <Input
-                id="temporary-password-confirmation"
-                type="password"
-                required
-                minLength={8}
-                maxLength={72}
-                autoComplete="new-password"
-                value={confirmation}
-                onChange={(event) => setConfirmation(event.target.value)}
-              />
-            </div>
+            <p className="text-xs text-muted-foreground">
+              Entre 8 y 72 caracteres, combinando letras y números.
+            </p>
           </div>
           <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-sm">
             <input
@@ -196,6 +206,7 @@ export function CreateTeamMemberDialog({
               Cancelar
             </Button>
             <Button type="submit" disabled={saving}>
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               {saving ? "Creando…" : "Crear y activar"}
             </Button>
           </DialogFooter>

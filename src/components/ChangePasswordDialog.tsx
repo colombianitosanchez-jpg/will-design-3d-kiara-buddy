@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getAuthErrorMessage } from "@/lib/auth-errors";
@@ -37,13 +38,13 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const issue = getNewPasswordIssue(password, confirmation);
-    if (issue) {
-      setError(issue);
-      return;
-    }
     if (!currentPassword) {
       setError("Escribe tu contraseña actual.");
+      return;
+    }
+    const issue = getNewPasswordIssue(password, confirmation, currentPassword);
+    if (issue) {
+      setError(issue);
       return;
     }
 
@@ -104,7 +105,9 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
               value={password}
               onChange={(event) => setPassword(event.target.value)}
             />
-            <p className="text-xs text-muted-foreground">Entre 8 y 72 caracteres.</p>
+            <p className="text-xs text-muted-foreground">
+              Entre 8 y 72 caracteres, combinando letras y números.
+            </p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="confirm-new-password">Repite la contraseña nueva</Label>
@@ -134,6 +137,7 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
               Cancelar
             </Button>
             <Button type="submit" disabled={saving}>
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               {saving ? "Guardando…" : "Guardar contraseña"}
             </Button>
           </DialogFooter>
