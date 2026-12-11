@@ -30,6 +30,7 @@ import { getActiveTheme, applyThemeToDocument, buildThemeGlobalCss } from "../li
 import { getCanonicalBaseUrl, getRobotsContent, getSeo } from "../lib/seo";
 import { toAbsoluteUrl } from "../lib/whatsapp-buttons";
 import { AmbientBackdrop } from "../components/AmbientBackdrop";
+import { safeEnsureQueryData } from "../lib/ssr-resilience";
 
 function ThemeApplier() {
   const loaderData = Route.useLoaderData();
@@ -115,10 +116,15 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   loader: async ({ context }) => {
     const [siteContent, menuItems, categories, siteServices] = await Promise.all([
-      context.queryClient.ensureQueryData(siteContentQuery()),
-      context.queryClient.ensureQueryData(menuItemsQuery()),
-      context.queryClient.ensureQueryData(categoriesQuery()),
-      context.queryClient.ensureQueryData(siteServicesQuery()),
+      safeEnsureQueryData(
+        context.queryClient,
+        siteContentQuery(),
+        {} as Record<string, string>,
+        "root_site_content",
+      ),
+      safeEnsureQueryData(context.queryClient, menuItemsQuery(), [], "root_menu_items"),
+      safeEnsureQueryData(context.queryClient, categoriesQuery(), [], "root_categories"),
+      safeEnsureQueryData(context.queryClient, siteServicesQuery(), [], "root_site_services"),
     ]);
     return { siteContent, menuItems, categories, siteServices };
   },
