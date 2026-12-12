@@ -1,5 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { publicPaymentQrUrl } from "@/lib/payment-qr";
+import { getCanonicalBaseUrl } from "@/lib/seo";
 
 export type TrackedOrder = {
   reference: string;
@@ -47,6 +49,7 @@ export const getOrderByToken = createServerFn({ method: "GET" })
             .from("payment_methods")
             .select("instructions, type, qr_image_url, config")
             .eq("id", order.payment_method_id)
+            .eq("is_active", true)
             .maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
@@ -67,7 +70,9 @@ export const getOrderByToken = createServerFn({ method: "GET" })
       payment_method_name: order.payment_method_name,
       payment_method_type: pm?.type ?? null,
       payment_instructions: pm?.instructions ?? "",
-      qr_image_url: pm?.qr_image_url ?? null,
+      qr_image_url: order.payment_method_id
+        ? publicPaymentQrUrl(order.payment_method_id, pm?.qr_image_url, process.env["SUPABASE_URL"] || import.meta.env.VITE_SUPABASE_URL, getCanonicalBaseUrl(null))
+        : null,
       payment_url: pm?.config?.payment_url ?? null,
       allowed_zones: pm?.config?.allowed_zones ?? null,
       payment_reference: order.payment_reference,

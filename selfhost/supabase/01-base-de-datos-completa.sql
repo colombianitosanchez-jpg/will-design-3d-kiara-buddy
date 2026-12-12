@@ -50,7 +50,7 @@ END $$;
 DO $$ DECLARE r record; BEGIN
   FOR r IN SELECT p.oid::regprocedure AS sig, n.nspname||'.'||p.proname AS nm FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
     WHERE n.nspname IN ('public','private') AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid=p.oid AND d.deptype='e')
-      AND n.nspname||'.'||p.proname NOT IN ('private.enqueue_order_notification','private.enqueue_payment_notification','private.enqueue_quote_notification','private.has_role','private.is_super_admin','private.orders_payment_autostatus','public.apply_product_move','public.category_descendants','public.next_working_slot','public.set_updated_at','public.undo_product_move','public.validate_quote_status','public.validate_quoter_price_source','public.verify_cron_secret') LOOP
+      AND n.nspname||'.'||p.proname NOT IN ('private.enqueue_order_notification','private.enqueue_payment_notification','private.enqueue_quote_notification','private.guard_order_payment_fields','private.has_role','private.is_super_admin','private.orders_payment_autostatus','public.apply_product_move','public.category_descendants','public.next_working_slot','public.set_updated_at','public.undo_product_move','public.validate_quote_status','public.validate_quoter_price_source','public.verify_cron_secret') LOOP
     EXECUTE 'DROP FUNCTION IF EXISTS '||r.sig||' CASCADE';
   END LOOP;
 END $$;
@@ -175,6 +175,41 @@ BEGIN
   INSERT INTO public.notifications_queue (customer_phone, message, event, status, scheduled_for)
   VALUES (COALESCE(NEW.customer_phone, ''), msg, 'cotizacion_nueva', 'pending', slot);
 
+  RETURN NEW;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION private.guard_order_payment_fields()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+BEGIN
+  IF COALESCE(auth.role(), '') = 'service_role'
+     OR (auth.uid() IS NOT NULL AND private.is_super_admin(auth.uid()))
+     OR (session_user IN ('postgres', 'supabase_admin') AND auth.uid() IS NULL AND COALESCE(auth.role(), '') = '') THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.payment_status IS DISTINCT FROM 'esperando_pago'::public.payment_status
+       OR NEW.payment_reference IS NOT NULL OR NEW.payment_reported_at IS NOT NULL
+       OR NEW.payment_confirmed_at IS NOT NULL OR NEW.payment_note IS NOT NULL THEN
+      RAISE EXCEPTION 'Solo el Super Admin puede gestionar pagos' USING ERRCODE = '42501';
+    END IF;
+  ELSE
+    IF NEW.payment_status IS DISTINCT FROM OLD.payment_status
+       OR NEW.payment_reference IS DISTINCT FROM OLD.payment_reference
+       OR NEW.payment_reported_at IS DISTINCT FROM OLD.payment_reported_at
+       OR NEW.payment_confirmed_at IS DISTINCT FROM OLD.payment_confirmed_at
+       OR NEW.payment_note IS DISTINCT FROM OLD.payment_note
+       OR NEW.total_cop IS DISTINCT FROM OLD.total_cop
+       OR NEW.payment_method_id IS DISTINCT FROM OLD.payment_method_id
+       OR NEW.payment_method_name IS DISTINCT FROM OLD.payment_method_name
+       OR NEW.public_token IS DISTINCT FROM OLD.public_token THEN
+      RAISE EXCEPTION 'Solo el Super Admin puede gestionar pagos' USING ERRCODE = '42501';
+    END IF;
+  END IF;
   RETURN NEW;
 END;
 $function$;
@@ -1763,6 +1798,8 @@ DROP TRIGGER IF EXISTS "notification_settings_updated_at" ON public.notification
 CREATE TRIGGER notification_settings_updated_at BEFORE UPDATE ON public.notification_settings FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 DROP TRIGGER IF EXISTS "notifications_queue_updated_at" ON public.notifications_queue;
 CREATE TRIGGER notifications_queue_updated_at BEFORE UPDATE ON public.notifications_queue FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+DROP TRIGGER IF EXISTS "orders_00_guard_payment_fields" ON public.orders;
+CREATE TRIGGER orders_00_guard_payment_fields BEFORE INSERT OR UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION private.guard_order_payment_fields();
 DROP TRIGGER IF EXISTS "orders_notify_on_payment" ON public.orders;
 CREATE TRIGGER orders_notify_on_payment AFTER UPDATE OF payment_status ON public.orders FOR EACH ROW EXECUTE FUNCTION private.enqueue_payment_notification();
 DROP TRIGGER IF EXISTS "orders_notify_on_status" ON public.orders;
@@ -2041,6 +2078,7 @@ REVOKE ALL ON FUNCTION private.enqueue_order_notification() FROM PUBLIC, anon, a
 GRANT EXECUTE ON FUNCTION private.enqueue_order_notification() TO service_role;
 REVOKE ALL ON FUNCTION private.enqueue_quote_notification() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION private.enqueue_quote_notification() TO service_role;
+REVOKE ALL ON FUNCTION private.guard_order_payment_fields() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.has_role(_user_id uuid, _role app_role) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION private.has_role(_user_id uuid, _role app_role) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION private.is_super_admin(_user_id uuid) FROM PUBLIC, anon, authenticated;

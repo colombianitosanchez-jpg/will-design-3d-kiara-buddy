@@ -63,6 +63,7 @@ import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicWompiWebhookRouteImport } from './routes/api/public/wompi-webhook'
 import { Route as ApiPublicHooksPaymentWebhookRouteImport } from './routes/api/public/hooks/payment-webhook'
 import { Route as ApiPublicHooksProcessNotificationsRouteImport } from './routes/api/public/hooks/process-notifications'
+import { Route as ApiPublicPaymentQrIdRouteImport } from './routes/api/public/payment-qr.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -336,6 +337,11 @@ const ApiPublicHooksProcessNotificationsRoute =
     path: '/api/public/hooks/process-notifications',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicPaymentQrIdRoute = ApiPublicPaymentQrIdRouteImport.update({
+  id: '/api/public/payment-qr/$id',
+  path: '/api/public/payment-qr/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -392,6 +398,7 @@ export interface FileRoutesByFullPath {
   '/api/public/wompi-webhook': typeof ApiPublicWompiWebhookRoute
   '/api/public/hooks/payment-webhook': typeof ApiPublicHooksPaymentWebhookRoute
   '/api/public/hooks/process-notifications': typeof ApiPublicHooksProcessNotificationsRoute
+  '/api/public/payment-qr/$id': typeof ApiPublicPaymentQrIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -445,6 +452,7 @@ export interface FileRoutesByTo {
   '/api/public/wompi-webhook': typeof ApiPublicWompiWebhookRoute
   '/api/public/hooks/payment-webhook': typeof ApiPublicHooksPaymentWebhookRoute
   '/api/public/hooks/process-notifications': typeof ApiPublicHooksProcessNotificationsRoute
+  '/api/public/payment-qr/$id': typeof ApiPublicPaymentQrIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -502,6 +510,7 @@ export interface FileRoutesById {
   '/api/public/wompi-webhook': typeof ApiPublicWompiWebhookRoute
   '/api/public/hooks/payment-webhook': typeof ApiPublicHooksPaymentWebhookRoute
   '/api/public/hooks/process-notifications': typeof ApiPublicHooksProcessNotificationsRoute
+  '/api/public/payment-qr/$id': typeof ApiPublicPaymentQrIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -560,6 +569,7 @@ export interface FileRouteTypes {
     | '/api/public/wompi-webhook'
     | '/api/public/hooks/payment-webhook'
     | '/api/public/hooks/process-notifications'
+    | '/api/public/payment-qr/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -613,6 +623,7 @@ export interface FileRouteTypes {
     | '/api/public/wompi-webhook'
     | '/api/public/hooks/payment-webhook'
     | '/api/public/hooks/process-notifications'
+    | '/api/public/payment-qr/$id'
   id:
     | '__root__'
     | '/'
@@ -669,6 +680,7 @@ export interface FileRouteTypes {
     | '/api/public/wompi-webhook'
     | '/api/public/hooks/payment-webhook'
     | '/api/public/hooks/process-notifications'
+    | '/api/public/payment-qr/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -701,6 +713,7 @@ export interface RootRouteChildren {
   ApiPublicWompiWebhookRoute: typeof ApiPublicWompiWebhookRoute
   ApiPublicHooksPaymentWebhookRoute: typeof ApiPublicHooksPaymentWebhookRoute
   ApiPublicHooksProcessNotificationsRoute: typeof ApiPublicHooksProcessNotificationsRoute
+  ApiPublicPaymentQrIdRoute: typeof ApiPublicPaymentQrIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1083,6 +1096,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksProcessNotificationsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/payment-qr/$id': {
+      id: '/api/public/payment-qr/$id'
+      path: '/api/public/payment-qr/$id'
+      fullPath: '/api/public/payment-qr/$id'
+      preLoaderRoute: typeof ApiPublicPaymentQrIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -1192,6 +1212,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksPaymentWebhookRoute: ApiPublicHooksPaymentWebhookRoute,
   ApiPublicHooksProcessNotificationsRoute:
     ApiPublicHooksProcessNotificationsRoute,
+  ApiPublicPaymentQrIdRoute: ApiPublicPaymentQrIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Corregir permisos directos de pago, QR revocables y validación compartida de guías; pruebas y estructura de hosting propio actualizadas.
+- [ ] Proteger el reporte de comprobantes: espera decisión del propietario entre verificación por código de correo o cuenta obligatoria, para no cambiar unilateralmente las compras sin cuenta.
 - [ ] Completar acceso del equipo: recuperación y cambio de contraseña, creación de cuentas por Super Admin, avisos por Brevo, pruebas de permisos y verificación real.
 - [x] Preparar hosting propio (carpeta selfhost/): estructura completa probada en base vacía y a medio migrar, copia de datos, copia de imágenes, compilación para Cloudflare verificada.
 - [ ] Ejecutar la migración en Supabase y Cloudflare: espera al propietario (exportar copia de Lovable y seguir selfhost/README.md).

@@ -4,6 +4,7 @@ import {
   normalizeWhatsAppDigits,
 } from "@/lib/notification-templates";
 import { notifyTelegramStatusChange } from "@/lib/telegram.server";
+import { shippingGuideSchema } from "@/lib/shipping-guide";
 
 export async function sendCustomerWhatsAppApi(params: {
   endpoint: string;
@@ -91,6 +92,7 @@ export async function updateOrderStatusAndNotify(params: {
   status: "pendiente" | "empacando" | "enviado" | "entregado" | "cancelado";
   guia?: string;
 }): Promise<{ ok: true; whatsappDispatched: boolean }> {
+  const guia = shippingGuideSchema.parse(params.guia);
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
   const { data: updated, error } = await supabaseAdmin
@@ -109,7 +111,7 @@ export async function updateOrderStatusAndNotify(params: {
     customerName: updated.customer_name,
     status: params.status,
     totalCop: updated.total_cop,
-    guia: params.guia,
+    guia,
   });
 
   let whatsappDispatched = false;
@@ -134,7 +136,7 @@ export async function updateOrderStatusAndNotify(params: {
           orderId: updated.id,
           status: params.status,
           totalCop: updated.total_cop,
-          guia: params.guia,
+          guia,
         });
 
         // El trigger Postgres inserta una fila en notifications_queue al actualizar orders.status.

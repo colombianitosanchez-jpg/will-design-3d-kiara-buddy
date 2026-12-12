@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
 import { Loader2, ChevronDown, ChevronRight, MessageCircle, Send } from "lucide-react";
 import { confirmPayment, rejectPayment } from "@/lib/order-payments.functions";
 import {
@@ -378,6 +379,7 @@ function QuotesTab() {
 }
 
 function OrdersTab() {
+  const { isSuperAdmin } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [templates, setTemplates] = useState<Record<string, string>>(DEFAULT_ORDER_TEMPLATES);
@@ -626,13 +628,13 @@ function OrdersTab() {
                         )}
                         {o.payment_status !== "pagado" && (
                           <div className="mt-3 flex flex-wrap gap-2">
-                            <button
+                            {isSuperAdmin && <button
                               type="button"
                               onClick={() => onConfirmPayment(o.id)}
                               className="cursor-pointer rounded-full bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
                             >
                               Confirmar pago
-                            </button>
+                            </button>}
                             <button
                               type="button"
                               onClick={() => {

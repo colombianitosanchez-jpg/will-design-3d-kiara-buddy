@@ -29,3 +29,6 @@
 - Self-hosting lives in `selfhost/`; `selfhost/supabase/01-base-de-datos-completa.sql` is generated from the live catalog by `selfhost/herramientas/generar-esquema.py`, so regenerate it after every schema migration (the `supabase/migrations` + `drizzle/migrations` history is incomplete and cannot rebuild the database).
 - Cloudflare deploys use the Nitro `cloudflare-module` output in `dist/` (root `wrangler.jsonc` holds only name/date/flags); `npx wrangler deploy` follows `.wrangler/deploy/config.json` written by the build.
 - Build every absolute site link from `getCanonicalBaseUrl`/`DEFAULT_SITE_URL` (`src/lib/site-url.ts`, overridable with `VITE_SITE_URL`), never a hardcoded domain, so self-hosted copies link to their own domain.
+- Enforce protected order payment fields with `private.guard_order_payment_fields` before automatic status triggers; UI restrictions alone do not protect direct database writes.
+- Serve owned payment QR images through the active-method endpoint without caching, rotate retired objects, and use only short-lived admin previews so disabling a method revokes old payment links.
+- Validate shipping guides before writes and notifications, allowing employees only numeric identifiers and Super Admin bounded alphanumeric codes; staff must not author business-message text.

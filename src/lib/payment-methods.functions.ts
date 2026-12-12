@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import { publicPaymentQrUrl } from "@/lib/payment-qr";
+import { getCanonicalBaseUrl } from "@/lib/seo";
 import {
   paymentMethodUpsertSchema,
   sanitizePublicPaymentConfig,
@@ -85,6 +87,7 @@ export const listPublicPaymentMethods = createServerFn({ method: "GET" }).handle
   if (error) return [] as PublicPaymentMethod[];
   return (data ?? []).map((m) => ({
     ...m,
+    qr_image_url: publicPaymentQrUrl(m.id, m.qr_image_url, url, getCanonicalBaseUrl(null)),
     config: sanitizePublicPaymentConfig((m.config ?? {}) as Record<string, unknown>),
   })) as PublicPaymentMethod[];
 });
@@ -102,15 +105,19 @@ export const listAdminPaymentMethods = createServerFn({ method: "GET" })
       )
       .order("display_order", { ascending: true });
     if (error) throw new Error(error.message);
-    return (data ?? []).map((m) => {
+    return Promise.all((data ?? []).map(async (m) => {
       const creds = (m.credentials ?? {}) as Record<string, unknown>;
       const { credentials: _drop, ...rest } = m as typeof m & { credentials?: unknown };
+      const { paymentQrPath } = await import("@/lib/payment-qr");
+      const path = paymentQrPath(m.qr_image_url, process.env["SUPABASE_URL"] || import.meta.env.VITE_SUPABASE_URL);
+      const signed = path ? await supabaseAdmin.storage.from("site-media").createSignedUrl(path, 300) : null;
       return {
         ...rest,
+        qr_image_url: path ? signed?.data?.signedUrl ?? null : m.qr_image_url,
         config: sanitizePublicPaymentConfig((m.config ?? {}) as Record<string, unknown>),
         has_credentials: Object.keys(creds).length > 0,
       } as AdminPaymentMethod;
-    });
+    }));
   });
 
 /** Crea o actualiza un método de pago (solo Super Admin). */
@@ -137,6 +144,13 @@ export const savePaymentMethod = createServerFn({ method: "POST" })
     };
 
     if (data.id) {
+      const { data: previous, error: previousError } = await supabaseAdmin
+        .from("payment_methods").select("qr_image_url").eq("id", data.id).single();
+      if (previousError) throw new Error("No pudimos cargar el método de pago.");
+      const { rotatePaymentQr, removePaymentQr } = await import("@/lib/payment-qr.server");
+      if (!data.is_active && base.qr_image_url) {
+        base.qr_image_url = await rotatePaymentQr(base.qr_image_url);
+      }
       let mergedCreds: Record<string, string> | undefined;
       if (Object.keys(creds).length) {
         const { data: existing } = await supabaseAdmin
@@ -152,6 +166,12 @@ export const savePaymentMethod = createServerFn({ method: "POST" })
         .update(mergedCreds ? { ...base, credentials: mergedCreds } : base)
         .eq("id", data.id);
       if (error) throw new Error(error.message);
+      const { paymentQrPath } = await import("@/lib/payment-qr");
+      const backendUrl = process.env["SUPABASE_URL"] || import.meta.env.VITE_SUPABASE_URL;
+      const previousPath = paymentQrPath(previous.qr_image_url, backendUrl);
+      if (previousPath && previousPath !== paymentQrPath(base.qr_image_url, backendUrl)) {
+        await removePaymentQr(previous.qr_image_url);
+      }
       return { ok: true as const, id: data.id };
     }
 
@@ -172,11 +192,17 @@ export const togglePaymentMethod = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: previous, error: previousError } = await supabaseAdmin
+      .from("payment_methods").select("qr_image_url").eq("id", data.id).single();
+    if (previousError) throw new Error("No pudimos cargar el método de pago.");
+    const { rotatePaymentQr, removePaymentQr } = await import("@/lib/payment-qr.server");
+    const qr = data.is_active ? previous.qr_image_url : await rotatePaymentQr(previous.qr_image_url);
     const { error } = await supabaseAdmin
       .from("payment_methods")
-      .update({ is_active: data.is_active })
+      .update({ is_active: data.is_active, qr_image_url: qr })
       .eq("id", data.id);
     if (error) throw new Error(error.message);
+    if (qr !== previous.qr_image_url) await removePaymentQr(previous.qr_image_url);
     return { ok: true as const };
   });
 
@@ -205,6 +231,11 @@ export const deletePaymentMethod = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: previous, error: previousError } = await supabaseAdmin
+      .from("payment_methods").select("qr_image_url").eq("id", data.id).single();
+    if (previousError) throw new Error("No pudimos cargar el método de pago.");
+    const { removePaymentQr } = await import("@/lib/payment-qr.server");
+    await removePaymentQr(previous.qr_image_url, data.id);
     const { error } = await supabaseAdmin.from("payment_methods").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true as const };

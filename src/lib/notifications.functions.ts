@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { DEFAULT_ORDER_TEMPLATES } from "@/lib/notification-templates";
+import { authorizeShippingGuide, shippingGuideSchema } from "@/lib/shipping-guide";
 
 export type NotificationSettingsDTO = {
   id: string;
@@ -296,16 +297,17 @@ export const updateOrderStatusAdmin = createServerFn({ method: "POST" })
       .object({
         order_id: z.string().uuid(),
         status: z.enum(["pendiente", "empacando", "enviado", "entregado", "cancelado"]),
-        guia: z.string().trim().max(60).regex(/^[A-Za-z0-9 ._\-\/#]*$/, "La guía solo admite letras, números y - . / #").optional().default(""),
+        guia: shippingGuideSchema,
       })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
-    await assertTeamRole(context as never);
+    const role = await assertTeamRole(context as never);
+    const guia = authorizeShippingGuide(role, data.guia);
     const { updateOrderStatusAndNotify } = await import("@/lib/notifications.server");
     return await updateOrderStatusAndNotify({
       orderId: data.order_id,
       status: data.status,
-      guia: data.guia,
+      guia,
     });
   });

@@ -157,7 +157,7 @@ async function uploadQrImage(file: File): Promise<string> {
   if (up.error) throw up.error;
   const signed = await supabase.storage
     .from(QR_BUCKET)
-    .createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
+    .createSignedUrl(path, 300);
   if (signed.error) throw signed.error;
   return signed.data.signedUrl;
 }
