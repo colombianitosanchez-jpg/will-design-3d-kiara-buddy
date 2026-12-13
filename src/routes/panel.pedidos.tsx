@@ -17,6 +17,7 @@ import {
   formatOrderCode,
 } from "@/lib/notification-templates";
 import { openExternalUrl } from "@/lib/whatsapp";
+import { fetchQuoteFile, saveQuoteFile } from "@/lib/quote-file-download";
 import {
   Dialog,
   DialogContent,
@@ -188,11 +189,12 @@ function QuotesTab() {
 
   async function download(q: Quote) {
     if (!q.file_path) return;
-    const { data, error } = await supabase.storage
-      .from("quote-files")
-      .createSignedUrl(q.file_path, 10, { download: q.file_name ?? true });
-    if (error || !data) return toast.error("No se pudo generar el enlace: " + error?.message);
-    openExternalUrl(data.signedUrl);
+    try {
+      const file = await fetchQuoteFile(q.file_path);
+      await saveQuoteFile(file, q.file_name || "archivo-cotizacion");
+    } catch {
+      toast.error("No se pudo descargar el archivo. Comprueba que conservas acceso al equipo.");
+    }
   }
 
   function contactQuoteWhatsApp(q: Quote) {

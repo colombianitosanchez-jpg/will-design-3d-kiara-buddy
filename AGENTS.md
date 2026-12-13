@@ -33,3 +33,4 @@
 - Serve owned payment QR images through the active-method endpoint without caching, rotate retired objects, and use only short-lived admin previews so disabling a method revokes old payment links.
 - Validate shipping guides before writes and notifications, allowing employees only numeric identifiers and Super Admin bounded alphanumeric codes; staff must not author business-message text.
 - Customers report payments through `reportPaymentSchema`/`matchesOrderContact`/`canReportPayment` (`src/lib/payment-report.ts`): the tracking link alone is not buyer proof, and a voucher under review is never replaced.
+- Download quote attachments through authenticated storage requests with `cache: no-store`, never signed bearer URLs, so active membership is checked for every download.

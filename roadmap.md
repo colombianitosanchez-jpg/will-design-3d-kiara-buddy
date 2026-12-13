@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Revisar los dos avisos seleccionados: descarga autenticada sin enlaces firmados; tarifas autorizadas del Super Admin verificadas. Pasaron 27 pruebas y descarga/rechazo simulados en navegador.
 - [x] Corregir permisos directos de pago, QR revocables y validación compartida de guías; pruebas y estructura de hosting propio actualizadas.
 - [ ] Proteger el reporte de comprobantes: espera decisión del propietario entre verificación por código de correo o cuenta obligatoria, para no cambiar unilateralmente las compras sin cuenta.
 - [ ] Completar acceso del equipo: recuperación y cambio de contraseña, creación de cuentas por Super Admin, avisos por Brevo, pruebas de permisos y verificación real.
