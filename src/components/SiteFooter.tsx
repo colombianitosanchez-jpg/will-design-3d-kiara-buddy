@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { ShareButton } from "@/components/ShareButton";
 import { SOCIAL_PLATFORM_LABELS, SocialPlatformIcon } from "@/components/SocialPlatformIcon";
 import { siteContentQuery, categoriesQuery, getContactInfo, waLink, type Category } from "@/lib/catalog";
-import { parseContactChannels, resolveSiteSocialLinks } from "@/lib/contact-config";
+import { parseContactChannels, resolveFooterSocialLinks } from "@/lib/contact-config";
 import { menuItemsQuery, selectFooterMenuLinks, type MenuNodeData } from "@/lib/menu";
 import { openExternalUrl } from "@/lib/whatsapp";
 import { siteServicesQuery } from "@/routes/servicios";
@@ -52,7 +52,7 @@ export function SiteFooter() {
 
   const contact = getContactInfo(content);
   const contactChannels = parseContactChannels(content?.contact_channels, content);
-  const socialLinks = resolveSiteSocialLinks(content);
+  const socialLinks = resolveFooterSocialLinks(content);
   const logoUrl = content?.site_logo_url?.trim();
   const businessName = content?.site_business_name?.trim() || "Will Design 3D";
   const footerDesc = content?.site_description?.trim() || "";

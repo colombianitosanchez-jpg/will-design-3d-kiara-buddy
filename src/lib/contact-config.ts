@@ -297,6 +297,137 @@ export function resolveSiteSocialLinks(content?: Record<string, string> | null):
   return parseSocialLinks(raw, content);
 }
 
+export type HeaderSocialRule = {
+  id: string;
+  showInHeader: boolean;
+  showInFooter: boolean;
+};
+
+export type HeaderSocialConfig = {
+  rules: Record<string, HeaderSocialRule>;
+  headerOrder: string[];
+  customized: boolean;
+};
+
+export function parseHeaderSocialConfig(raw?: string | null): HeaderSocialConfig {
+  if (!raw || typeof raw !== "string" || !raw.trim()) {
+    return { rules: {}, headerOrder: [], customized: false };
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { rules: {}, headerOrder: [], customized: false };
+    }
+    const obj = parsed as Record<string, unknown>;
+    const rawRules =
+      obj.rules && typeof obj.rules === "object" && !Array.isArray(obj.rules)
+        ? (obj.rules as Record<string, unknown>)
+        : {};
+    const rules: Record<string, HeaderSocialRule> = {};
+    for (const [id, entry] of Object.entries(rawRules)) {
+      if (!id || !entry || typeof entry !== "object") continue;
+      const r = entry as Record<string, unknown>;
+      rules[id] = {
+        id,
+        showInHeader: r.showInHeader !== false,
+        showInFooter: r.showInFooter !== false,
+      };
+    }
+    const headerOrder = Array.isArray(obj.headerOrder)
+      ? Array.from(
+          new Set(
+            obj.headerOrder.filter((id): id is string => typeof id === "string" && Boolean(id.trim())),
+          ),
+        )
+      : [];
+    return {
+      rules,
+      headerOrder,
+      customized: Boolean(obj.customized ?? (Object.keys(rules).length > 0 || headerOrder.length > 0)),
+    };
+  } catch {
+    return { rules: {}, headerOrder: [], customized: false };
+  }
+}
+
+export function serializeHeaderSocialConfig(config: HeaderSocialConfig): string {
+  const cleanRules: Record<string, { showInHeader: boolean; showInFooter: boolean }> = {};
+  for (const [id, rule] of Object.entries(config.rules)) {
+    if (!id.trim()) continue;
+    cleanRules[id] = {
+      showInHeader: rule.showInHeader !== false,
+      showInFooter: rule.showInFooter !== false,
+    };
+  }
+  const cleanOrder = Array.from(
+    new Set(config.headerOrder.filter((id) => typeof id === "string" && Boolean(id.trim()))),
+  );
+  return JSON.stringify({
+    customized: true,
+    headerOrder: cleanOrder,
+    rules: cleanRules,
+  });
+}
+
+export function orderSocialLinksForHeader(
+  links: ContactSocialLink[],
+  config: HeaderSocialConfig,
+): ContactSocialLink[] {
+  if (!config.headerOrder.length) return links;
+  const orderIndex = new Map(config.headerOrder.map((id, idx) => [id, idx]));
+  return [...links].sort((a, b) => {
+    const ia = orderIndex.get(a.id);
+    const ib = orderIndex.get(b.id);
+    if (ia !== undefined && ib !== undefined) return ia - ib;
+    if (ia !== undefined) return -1;
+    if (ib !== undefined) return 1;
+    return 0;
+  });
+}
+
+export function resolveHeaderSocialLinks(
+  content?: Record<string, string> | null,
+): ContactSocialLink[] {
+  const all = resolveSiteSocialLinks(content);
+  const config = parseHeaderSocialConfig(content?.header_social_config);
+  if (!config.customized) {
+    return all.slice(0, 3);
+  }
+  const ordered = orderSocialLinksForHeader(all, config);
+  return ordered.filter((link) => config.rules[link.id]?.showInHeader !== false);
+}
+
+export function resolveFooterSocialLinks(
+  content?: Record<string, string> | null,
+): ContactSocialLink[] {
+  const all = resolveSiteSocialLinks(content);
+  const config = parseHeaderSocialConfig(content?.header_social_config);
+  if (!config.customized) {
+    return all;
+  }
+  return all.filter((link) => config.rules[link.id]?.showInFooter !== false);
+}
+
+export type SocialPlacementSummary = "both" | "header_only" | "footer_only" | "hidden";
+
+export function getSocialPlacementSummary(
+  socialId: string,
+  indexInAll: number,
+  content?: Record<string, string> | null,
+): SocialPlacementSummary {
+  const config = parseHeaderSocialConfig(content?.header_social_config);
+  if (!config.customized) {
+    return indexInAll < 3 ? "both" : "footer_only";
+  }
+  const rule = config.rules[socialId];
+  const inHeader = rule ? rule.showInHeader !== false : true;
+  const inFooter = rule ? rule.showInFooter !== false : true;
+  if (inHeader && inFooter) return "both";
+  if (inHeader) return "header_only";
+  if (inFooter) return "footer_only";
+  return "hidden";
+}
+
 export function resolvePrimaryWhatsappChannel(
   channels: ContactChannel[],
   legacyWhatsapp?: string | null,

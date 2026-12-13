@@ -1,11 +1,18 @@
 import { useState } from "react";
 import { Link, useMatches } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Menu, MessageCircle, ChevronDown, ShoppingCart } from "lucide-react";
+import { Menu, MessageCircle, ChevronDown } from "lucide-react";
 import { siteContentQuery, getContactInfo, waLink } from "@/lib/catalog";
-import { resolveSiteSocialLinks, type ContactSocialLink } from "@/lib/contact-config";
+import {
+  orderSocialLinksForHeader,
+  parseHeaderSocialConfig,
+  resolveHeaderSocialLinks,
+  resolveSiteSocialLinks,
+  type ContactSocialLink,
+} from "@/lib/contact-config";
+import { parseHeaderActionButtons } from "@/lib/header-buttons";
+import { HeaderActionButtonView } from "@/components/HeaderActionButtonView";
 import { openExternalUrl } from "@/lib/whatsapp";
-import { useCart } from "@/lib/cart";
 import { ShareButton, DEFAULT_SHARE_TEXT } from "@/components/ShareButton";
 import { SOCIAL_PLATFORM_LABELS, SocialPlatformIcon } from "@/components/SocialPlatformIcon";
 import { menuItemsQuery, menuHref, menuLeafHref, type MenuNodeData } from "@/lib/menu";
@@ -195,49 +202,7 @@ function MobileNode({
 }
 
 
-function CartLink({ className }: { className?: string }) {
-  const { count: cartCount } = useCart();
-  return (
-    <Link
-      to="/carrito"
-      aria-label={`Carrito (${cartCount})`}
-      className={`relative rounded-full border border-border p-2 hover:bg-muted ${className ?? ""}`}
-    >
-      <ShoppingCart className="h-5 w-5" />
-      {cartCount > 0 && (
-        <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--brand-orange)] px-1 text-[10px] font-bold text-white">
-          {cartCount}
-        </span>
-      )}
-    </Link>
-  );
-}
 
-function WhatsAppLink({
-  url,
-  className,
-}: {
-  url: string;
-  className?: string;
-}) {
-  return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={(e) => {
-        if (typeof window !== "undefined" && window.self !== window.top) {
-          e.preventDefault();
-          openExternalUrl(url);
-        }
-      }}
-      className={`btn-primary text-sm ${className ?? ""}`}
-    >
-      <MessageCircle className="h-4 w-4" />
-      WhatsApp
-    </a>
-  );
-}
 
 function MobileNav({
   roots,
@@ -341,7 +306,10 @@ function MobileNav({
 }
 
 export function SiteHeader() {
-  const matches = useMatches() as any[];
+  const matches = useMatches() as Array<{
+    routeId?: string;
+    loaderData?: { siteContent?: Record<string, string>; menuItems?: MenuNodeData[] };
+  }>;
   const rootLoaderData = matches.find((m) => m.routeId === "__root__")?.loaderData;
   const { data: content } = useQuery({
     ...siteContentQuery(),
@@ -352,8 +320,21 @@ export function SiteHeader() {
     initialData: rootLoaderData?.menuItems,
   });
   const contact = getContactInfo(content);
-  const socialLinks = resolveSiteSocialLinks(content);
-  const desktopSocialLinks = socialLinks.slice(0, 3);
+  const allSocialLinks = resolveSiteSocialLinks(content);
+  const socialConfig = parseHeaderSocialConfig(content?.header_social_config);
+  const desktopSocialLinks = resolveHeaderSocialLinks(content);
+  const mobileSocialLinks = socialConfig.customized
+    ? orderSocialLinksForHeader(
+        allSocialLinks.filter((link) => {
+          const rule = socialConfig.rules[link.id];
+          return !rule || rule.showInHeader !== false || rule.showInFooter !== false;
+        }),
+        socialConfig,
+      )
+    : allSocialLinks;
+  const headerActionButtons = parseHeaderActionButtons(content?.header_action_buttons).filter(
+    (b) => b.visible,
+  );
   const logoUrl = content?.site_logo_url?.trim();
   const businessName = content?.site_business_name?.trim() || "Will Design 3D";
   const subtitle = content?.site_subtitle?.trim() || "";
@@ -430,42 +411,34 @@ export function SiteHeader() {
             </div>
           )}
 
-          <ShareButton
-            title={businessName}
-            text={DEFAULT_SHARE_TEXT}
-            className="ml-1 shrink-0 rounded-full border border-border text-foreground/80 hover:bg-muted"
-          />
-          <CartLink className="ml-1 shrink-0" />
-          <WhatsAppLink url={WHATSAPP_URL} className="ml-2 shrink-0 whitespace-nowrap" />
+          {headerActionButtons.length > 0 && (
+            <div className="flex shrink-0 items-center gap-2">
+              {headerActionButtons.map((btn) => (
+                <HeaderActionButtonView
+                  key={btn.id}
+                  button={btn}
+                  content={content}
+                  businessName={businessName}
+                />
+              ))}
+            </div>
+          )}
         </nav>
 
         <div className="flex items-center gap-2 lg:hidden">
-          <ShareButton
-            title={businessName}
-            text={DEFAULT_SHARE_TEXT}
-            className="rounded-full border border-border"
-          />
-          <CartLink />
-          <a
-            href={WHATSAPP_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="WhatsApp"
-            onClick={(e) => {
-              if (typeof window !== "undefined" && window.self !== window.top) {
-                e.preventDefault();
-                openExternalUrl(WHATSAPP_URL);
-              }
-            }}
-            className="btn-primary inline-flex h-9 w-9 items-center justify-center rounded-full p-0 sm:hidden"
-          >
-            <MessageCircle className="h-4 w-4" />
-          </a>
-          <WhatsAppLink url={WHATSAPP_URL} className="hidden sm:flex" />
+          {headerActionButtons.map((btn) => (
+            <HeaderActionButtonView
+              key={btn.id}
+              button={btn}
+              content={content}
+              businessName={businessName}
+              hideLabelOnXs
+            />
+          ))}
           <MobileNav
             roots={roots}
             whatsappUrl={WHATSAPP_URL}
-            socialLinks={socialLinks}
+            socialLinks={mobileSocialLinks}
             businessName={businessName}
           />
         </div>

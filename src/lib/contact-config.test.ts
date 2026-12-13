@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONTACT_BLOCKS_ORDER,
+  getSocialPlacementSummary,
   parseContactBlocksOrder,
   parseContactChannels,
   parseSocialLinks,
+  resolveFooterSocialLinks,
+  resolveHeaderSocialLinks,
   resolvePrimaryWhatsappChannel,
   resolveSiteSocialLinks,
   serializeContactBlocksOrder,
   serializeContactChannels,
+  serializeHeaderSocialConfig,
   serializeSocialLinks,
 } from "./contact-config";
 
@@ -205,6 +209,65 @@ describe("contact-config", () => {
         label: "@will_design2020",
         url: "https://www.instagram.com/will_design2020/",
       },
+    ]);
+  });
+
+  it("resolveHeaderSocialLinks y resolveFooterSocialLinks permiten visibilidad independiente y orden sin límite de 3", () => {
+    const contact_social_links = serializeSocialLinks([
+      { id: "ig", platform: "instagram", label: "IG", url: "https://instagram.com/a" },
+      { id: "fb", platform: "facebook", label: "FB", url: "https://facebook.com/b" },
+      { id: "tt", platform: "tiktok", label: "TT", url: "https://tiktok.com/@c" },
+      { id: "yt", platform: "youtube", label: "YT", url: "https://youtube.com/@d" },
+    ]);
+
+    // Sin header_social_config mantiene compatibilidad de hasta 3 arriba y todas en el pie
+    expect(resolveHeaderSocialLinks({ contact_social_links }).map((s) => s.id)).toEqual([
+      "ig",
+      "fb",
+      "tt",
+    ]);
+    expect(resolveFooterSocialLinks({ contact_social_links }).map((s) => s.id)).toEqual([
+      "ig",
+      "fb",
+      "tt",
+      "yt",
+    ]);
+
+    // Con header_social_config: YT solo arriba, FB solo en pie, IG y TT en ambos, orden reordenado
+    const header_social_config = serializeHeaderSocialConfig({
+      customized: true,
+      headerOrder: ["yt", "ig", "tt", "fb"],
+      rules: {
+        ig: { id: "ig", showInHeader: true, showInFooter: true },
+        fb: { id: "fb", showInHeader: false, showInFooter: true },
+        tt: { id: "tt", showInHeader: true, showInFooter: true },
+        yt: { id: "yt", showInHeader: true, showInFooter: false },
+      },
+    });
+
+    const content = { contact_social_links, header_social_config };
+    expect(resolveHeaderSocialLinks(content).map((s) => s.id)).toEqual(["yt", "ig", "tt"]);
+    expect(resolveFooterSocialLinks(content).map((s) => s.id)).toEqual(["ig", "fb", "tt"]);
+    expect(getSocialPlacementSummary("ig", 0, content)).toBe("both");
+    expect(getSocialPlacementSummary("fb", 1, content)).toBe("footer_only");
+    expect(getSocialPlacementSummary("yt", 3, content)).toBe("header_only");
+
+    // Si todas se activan arriba, no hay límite fijo de 3
+    const allHeader = serializeHeaderSocialConfig({
+      customized: true,
+      headerOrder: ["ig", "fb", "tt", "yt"],
+      rules: {
+        ig: { id: "ig", showInHeader: true, showInFooter: true },
+        fb: { id: "fb", showInHeader: true, showInFooter: true },
+        tt: { id: "tt", showInHeader: true, showInFooter: true },
+        yt: { id: "yt", showInHeader: true, showInFooter: true },
+      },
+    });
+    expect(resolveHeaderSocialLinks({ contact_social_links, header_social_config: allHeader }).map((s) => s.id)).toEqual([
+      "ig",
+      "fb",
+      "tt",
+      "yt",
     ]);
   });
 });

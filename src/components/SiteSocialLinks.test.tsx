@@ -235,5 +235,83 @@ describe("Renderizado público de redes sociales", () => {
     expect(headerHtml).toContain("https://wa.me/573004150204");
     expect(headerHtml).not.toContain("https://wa.me/573156724474");
   });
+
+  it("SiteHeader y SiteFooter respetan visibilidad independiente de redes y botones personalizados con fondo animado sin conflicto con tema", async () => {
+    const { SiteFooter } = await import("@/components/SiteFooter");
+    const { SiteHeader } = await import("@/components/SiteHeader");
+
+    const customContent: Record<string, string> = {
+      ...mockSiteContent,
+      active_theme_id: "cyberpunk",
+      header_social_config: JSON.stringify({
+        customized: true,
+        headerOrder: ["social-yt", "legacy-instagram", "social-tt", "social-fb"],
+        rules: {
+          "legacy-instagram": { showInHeader: true, showInFooter: true },
+          "social-fb": { showInHeader: false, showInFooter: true },
+          "social-tt": { showInHeader: true, showInFooter: true },
+          "social-yt": { showInHeader: true, showInFooter: false },
+        },
+      }),
+      header_action_buttons: JSON.stringify([
+        {
+          id: "header_share",
+          kind: "share",
+          visible: false,
+          display_style: "circle",
+          label: "Compartir",
+        },
+        {
+          id: "header_cart",
+          kind: "cart",
+          visible: true,
+          display_style: "circle",
+          label: "Carrito",
+        },
+        {
+          id: "header_custom_cta",
+          kind: "cotizador",
+          visible: true,
+          display_style: "pill",
+          label: "Cotiza Ya",
+          appearance_mode: "custom",
+          custom_hex: "#16a34a",
+          media_url: "https://cdn.example.com/fondo-animado.webp",
+          icon_url: "https://cdn.example.com/icono-animado.gif",
+          icon_position: "left",
+        },
+      ]),
+    };
+
+    const qcHeader = new QueryClient();
+    qcHeader.setQueryData(["site_content"], customContent);
+    const headerHtml = renderToString(
+      <QueryClientProvider client={qcHeader}>
+        <SiteHeader />
+      </QueryClientProvider>,
+    );
+
+    // YouTube visible arriba, Facebook oculto arriba
+    expect(headerHtml).toContain("https://youtube.com/@willdesign3d");
+    expect(headerHtml).not.toContain("https://share.google/libEY9KYSQgYirKkF");
+    // Botón Compartir oculto, Carrito visible, botón personalizado con fondo e ícono propio
+    expect(headerHtml).not.toContain('aria-label="Compartir"');
+    expect(headerHtml).toContain('href="/carrito"');
+    expect(headerHtml).toContain("Cotiza Ya");
+    expect(headerHtml).toContain("https://cdn.example.com/fondo-animado.webp");
+    expect(headerHtml).toContain("https://cdn.example.com/icono-animado.gif");
+
+    const qcFooter = new QueryClient();
+    qcFooter.setQueryData(["site_content"], customContent);
+    const footerHtml = renderToString(
+      <QueryClientProvider client={qcFooter}>
+        <SiteFooter />
+      </QueryClientProvider>,
+    );
+
+    // Facebook visible en el pie, YouTube oculto en el pie
+    expect(footerHtml).toContain("https://share.google/libEY9KYSQgYirKkF");
+    expect(footerHtml).not.toContain("https://youtube.com/@willdesign3d");
+  });
 });
 

@@ -8,10 +8,14 @@ export function MediaDropZone({
   value,
   onChange,
   forWhatsapp = false,
+  accept = "image/*,video/*,.gif,.webp,.svg,.avif,.json,application/json",
+  formatHint = "Soporta: JPG, PNG, WEBP, GIF, MP4, WebM, SVG o Lottie JSON (Máx 50MB)",
 }: {
   value?: string;
   onChange: (url: string, detectedType?: "imageFill" | "videoFill") => void;
   forWhatsapp?: boolean;
+  accept?: string;
+  formatHint?: string;
 }) {
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -41,7 +45,7 @@ export function MediaDropZone({
       if (signed.error) throw signed.error;
 
       const url = signed.data.signedUrl;
-      const isVid = file.type.includes("video") || /\.(mp4|webm|quicktime)$/i.test(file.name);
+      const isVid = file.type.includes("video") || /\.(mp4|webm|quicktime|mov)$/i.test(file.name);
       onChange(url, isVid ? "videoFill" : "imageFill");
       toast.success("Archivo subido con éxito");
     } catch (e) {
@@ -60,7 +64,8 @@ export function MediaDropZone({
     }
   }
 
-  const isVideo = value && /\.(mp4|webm|quicktime)($|\?)/i.test(value);
+  const isVideo = value && /\.(mp4|webm|quicktime|mov)($|\?)/i.test(value);
+  const isLottie = value && /\.json($|\?)/i.test(value);
 
   return (
     <div className="space-y-2">
@@ -84,6 +89,10 @@ export function MediaDropZone({
           <div className="relative w-full aspect-video max-h-36 overflow-hidden rounded-xl border border-border bg-black/50">
             {isVideo ? (
               <video src={value} autoPlay loop muted playsInline className="h-full w-full object-cover" />
+            ) : isLottie ? (
+              <div className="flex h-full w-full items-center justify-center bg-muted/70 text-xs font-bold text-foreground">
+                Animación Lottie (.json) cargada
+              </div>
             ) : (
               <img src={value} alt="Preview" className="h-full w-full object-cover" />
             )}
@@ -113,12 +122,12 @@ export function MediaDropZone({
               {uploading ? "Subiendo archivo..." : "Arrastra un archivo aquí o haz clic para buscar"}
             </span>
             <span className="text-[10px] text-muted-foreground mt-1">
-              Soporta: PNG, JPG, WEBP, GIF, MP4, WebM (Máx 50MB)
+              {formatHint}
             </span>
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*,video/*,.gif,.webp"
+              accept={accept}
               className="hidden"
               disabled={uploading}
               onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}

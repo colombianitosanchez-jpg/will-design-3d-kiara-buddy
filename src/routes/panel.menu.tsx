@@ -52,6 +52,7 @@ import {
   type Category,
 } from "@/lib/catalog";
 import { applySiblingOrder, resolveSiblingReorder } from "@/lib/tree-reorder";
+import { HeaderControlsEditor } from "@/components/panel/HeaderControlsEditor";
 
 export const Route = createFileRoute("/panel/menu")({
   ssr: false,
@@ -343,6 +344,8 @@ function MenuAdmin() {
           </div>
         )}
       </div>
+
+      <HeaderControlsEditor />
 
       {editing && (
         <MenuModal

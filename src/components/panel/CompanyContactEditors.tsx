@@ -46,6 +46,7 @@ import {
   SocialPlatformIcon,
 } from "@/components/SocialPlatformIcon";
 import {
+  getSocialPlacementSummary,
   parseContactBlocksOrder,
   parseContactChannels,
   parseSocialLinks,
@@ -56,6 +57,7 @@ import {
   type ContactChannelType,
   type ContactSocialLink,
   type SocialPlatform,
+  type SocialPlacementSummary,
 } from "@/lib/contact-config";
 
 const BLOCK_META: Record<
@@ -481,12 +483,21 @@ export function ContactChannelsEditor({
   );
 }
 
+const PLACEMENT_LABELS: Record<SocialPlacementSummary, string> = {
+  both: "Arriba y pie",
+  header_only: "Solo arriba",
+  footer_only: "Solo pie",
+  hidden: "Oculta en barras",
+};
+
 function SortableSocialRow({
   social,
+  placement,
   onUpdate,
   onDelete,
 }: {
   social: ContactSocialLink;
+  placement: SocialPlacementSummary;
   onUpdate: (id: string, patch: Partial<ContactSocialLink>) => void;
   onDelete: (id: string) => void;
 }) {
@@ -550,6 +561,13 @@ function SortableSocialRow({
             className="h-9 text-xs font-semibold"
           />
         </div>
+
+        <span
+          className="rounded-md border border-border bg-muted/50 px-2 py-1 text-[10px] font-semibold text-muted-foreground whitespace-nowrap"
+          title="Configura dónde aparece en Menú de navegación"
+        >
+          {PLACEMENT_LABELS[placement]}
+        </span>
 
         <Button
           type="button"
@@ -661,10 +679,11 @@ export function ContactSocialLinksEditor({
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={links.map((s) => s.id)} strategy={verticalListSortingStrategy}>
             <div className="space-y-3">
-              {links.map((s) => (
+              {links.map((s, idx) => (
                 <SortableSocialRow
                   key={s.id}
                   social={s}
+                  placement={getSocialPlacementSummary(s.id, idx, values)}
                   onUpdate={handleUpdate}
                   onDelete={handleDelete}
                 />
