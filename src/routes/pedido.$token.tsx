@@ -69,6 +69,7 @@ function SeguimientoPage() {
   const [order, setOrder] = useState<TrackedOrder | null>(null);
   const [loading, setLoading] = useState(true);
   const [reference, setReference] = useState("");
+  const [contact, setContact] = useState("");
   const [sending, setSending] = useState(false);
 
   const load = useCallback(async () => {
@@ -89,7 +90,7 @@ function SeguimientoPage() {
     e.preventDefault();
     setSending(true);
     try {
-      await report({ data: { token, payment_reference: reference } });
+      await report({ data: { token, payment_reference: reference, contact } });
       toast.success("¡Gracias! Estamos verificando tu pago.");
       setReference("");
       await load();
@@ -317,12 +318,27 @@ function SeguimientoPage() {
               ? "Revisa el mensaje de arriba y envíanos otra vez el número de comprobante o referencia correcta. Lo verificamos de nuevo."
               : "Escribe el número de comprobante o referencia de la transacción para que verifiquemos tu pago."}
           </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Para confirmar que eres quien compró, escribe también el WhatsApp o correo que dejaste en el pedido.
+          </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Input
               required
               value={reference}
               onChange={(e) => setReference(e.target.value)}
               placeholder="Ej. M1234567 · 15/09 3:40 pm"
+              maxLength={60}
+              aria-label="Número de comprobante o referencia"
+              className="min-w-[220px] flex-1"
+            />
+            <Input
+              required
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
+              placeholder="WhatsApp o correo de tu compra"
+              maxLength={160}
+              autoComplete="tel"
+              aria-label="WhatsApp o correo que usaste en la compra"
               className="min-w-[220px] flex-1"
             />
             <Button type="submit" disabled={sending}>

@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { canReportPayment, matchesOrderContact, reportPaymentSchema, REPORTABLE_PAYMENT_STATUSES } from "@/lib/payment-report";
 import { publicPaymentQrUrl } from "@/lib/payment-qr";
 import { getCanonicalBaseUrl } from "@/lib/seo";
 
@@ -82,31 +83,32 @@ export const getOrderByToken = createServerFn({ method: "GET" })
     };
   });
 
-/** El cliente reporta que ya pagó, indicando la referencia del comprobante. */
+/**
+ * El cliente reporta que ya pagó. El enlace de seguimiento no basta: debe confirmar
+ * el WhatsApp o correo de la compra, y no puede reemplazar un comprobante en revisión.
+ */
 export const reportPayment = createServerFn({ method: "POST" })
-  .validator((data: unknown) =>
-    z
-      .object({
-        token: z.string().uuid(),
-        payment_reference: z.string().trim().min(3).max(120),
-      })
-      .parse(data),
-  )
+  .validator((data: unknown) => reportPaymentSchema.parse(data))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: order, error: findErr } = await supabaseAdmin
       .from("orders")
-      .select("id, customer_name, total_cop, payment_method_name, payment_status")
+      .select("id, customer_name, customer_email, customer_phone, total_cop, payment_method_name, payment_status, status")
       .eq("public_token", data.token)
       .maybeSingle();
-    if (findErr) throw new Error(findErr.message);
+    if (findErr) throw new Error("No pudimos registrar tu pago. Intenta de nuevo.");
     if (!order) throw new Error("No encontramos ese pedido");
-    if (order.payment_status === "pagado") {
-      throw new Error("Este pedido ya está pagado");
+    if (order.payment_status === "pagado") throw new Error("Este pedido ya está pagado");
+    if (!canReportPayment(order)) {
+      throw new Error("Ya recibimos un comprobante para este pedido. Si necesitas corregirlo, escríbenos por WhatsApp.");
+    }
+    if (!matchesOrderContact(data.contact, order)) {
+      throw new Error("El WhatsApp o correo no coincide con el que usaste en la compra.");
     }
 
-    const { error } = await supabaseAdmin
+    // Condicional: dos envíos simultáneos no pueden pisarse entre sí.
+    const { data: updated, error } = await supabaseAdmin
       .from("orders")
       .update({
         payment_status: "comprobante_enviado",
@@ -114,8 +116,13 @@ export const reportPayment = createServerFn({ method: "POST" })
         payment_reported_at: new Date().toISOString(),
         payment_note: null,
       })
-      .eq("id", order.id);
-    if (error) throw new Error(error.message);
+      .eq("id", order.id)
+      .in("payment_status", [...REPORTABLE_PAYMENT_STATUSES])
+      .select("id");
+    if (error) throw new Error("No pudimos registrar tu pago. Intenta de nuevo.");
+    if (!updated || updated.length === 0) {
+      throw new Error("Ya recibimos un comprobante para este pedido.");
+    }
 
     try {
       const { notifyTelegramVoucher } = await import("@/lib/telegram.server");

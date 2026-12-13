@@ -32,3 +32,4 @@
 - Enforce protected order payment fields with `private.guard_order_payment_fields` before automatic status triggers; UI restrictions alone do not protect direct database writes.
 - Serve owned payment QR images through the active-method endpoint without caching, rotate retired objects, and use only short-lived admin previews so disabling a method revokes old payment links.
 - Validate shipping guides before writes and notifications, allowing employees only numeric identifiers and Super Admin bounded alphanumeric codes; staff must not author business-message text.
+- Customers report payments through `reportPaymentSchema`/`matchesOrderContact`/`canReportPayment` (`src/lib/payment-report.ts`): the tracking link alone is not buyer proof, and a voucher under review is never replaced.
