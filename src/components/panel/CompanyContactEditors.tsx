@@ -50,8 +50,7 @@ import {
   parseContactChannels,
   parseSocialLinks,
   serializeContactBlocksOrder,
-  serializeContactChannels,
-  serializeSocialLinks,
+  hasSocialUrl,
   type ContactBlockKey,
   type ContactChannel,
   type ContactChannelType,
@@ -343,7 +342,7 @@ export function ContactChannelsEditor({
   onPatch: (patch: Record<string, string>) => void;
   embedded?: boolean;
 }) {
-  const channels = parseContactChannels(values.contact_channels, values);
+  const channels = parseContactChannels(values.contact_channels, values, { draft: true });
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }),
@@ -351,9 +350,12 @@ export function ContactChannelsEditor({
   );
 
   function commitChannels(next: ContactChannel[]) {
-    const primaryWa =
-      next.find((c) => c.type === "whatsapp" && c.isPrimaryOrder) ??
-      next.find((c) => c.type === "whatsapp");
+    // Only a complete number may replace the main WhatsApp the store uses for orders;
+    // a row that is still being typed must never blank it.
+    const usableWa = next.filter(
+      (c) => c.type === "whatsapp" && c.value.replace(/\D/g, "").length >= 7,
+    );
+    const primaryWa = usableWa.find((c) => c.isPrimaryOrder) ?? usableWa[0];
     const firstEmail = next.find((c) => c.type === "email" && c.value.trim());
 
     onPatch({
@@ -398,16 +400,7 @@ export function ContactChannelsEditor({
 
   function handleDelete(id: string) {
     const remaining = channels.filter((c) => c.id !== id);
-    if (remaining.length === 0) {
-      onPatch({
-        contact_channels: "[]",
-      });
-      return;
-    }
-    const serialized = serializeContactChannels(remaining);
-    onPatch({
-      contact_channels: serialized,
-    });
+    onPatch({ contact_channels: JSON.stringify(remaining) });
   }
 
   function handleDragEnd(event: DragEndEvent) {
@@ -581,7 +574,7 @@ export function ContactSocialLinksEditor({
   onPatch: (patch: Record<string, string>) => void;
   embedded?: boolean;
 }) {
-  const links = parseSocialLinks(values.contact_social_links, values);
+  const links = parseSocialLinks(values.contact_social_links, values, { draft: true });
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }),
@@ -589,7 +582,7 @@ export function ContactSocialLinksEditor({
   );
 
   function commitLinks(next: ContactSocialLink[]) {
-    const firstIg = next.find((s) => s.platform === "instagram" && s.url.trim());
+    const firstIg = next.find((s) => s.platform === "instagram" && hasSocialUrl(s.url));
     onPatch({
       contact_social_links: JSON.stringify(next),
       ...(firstIg
@@ -618,7 +611,7 @@ export function ContactSocialLinksEditor({
   function handleDelete(id: string) {
     const remaining = links.filter((s) => s.id !== id);
     onPatch({
-      contact_social_links: remaining.length === 0 ? "[]" : serializeSocialLinks(remaining),
+      contact_social_links: JSON.stringify(remaining),
     });
   }
 

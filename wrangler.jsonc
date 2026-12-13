@@ -6,10 +6,11 @@
   "observability": {
     "enabled": true
   },
-   // ...
+  // Public runtime values for the self-hosted Worker. Keeping them here stops
+  // each deploy from wiping them; SUPABASE_SERVICE_ROLE_KEY stays a dashboard Secret.
+  "keep_vars": true,
   "vars": {
-    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable__ZgWZ0SkBMy5u2OKScLYBw_lJT9QVdW",
-    "SUPABASE_URL": "https://srjaskuupcgqmgouvzms.supabase.co"
-  },
-  // ...
+    "SUPABASE_URL": "https://srjaskuupcgqmgouvzms.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable__ZgWZ0SkBMy5u2OKScLYBw_lJT9QVdW"
+  }
 }

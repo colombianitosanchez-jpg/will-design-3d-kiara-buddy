@@ -137,4 +137,33 @@ describe("contact-config", () => {
       },
     ]);
   });
+
+  it("el modo borrador del panel conserva filas nuevas sin completar y el sitio público las oculta", () => {
+    const raw = JSON.stringify([
+      { id: "main", type: "whatsapp", label: "WhatsApp", value: "573156724474", displayValue: "+57 315 672 4474", isPrimaryOrder: true },
+      { id: "nuevo", type: "whatsapp", label: "WhatsApp Taller ", value: "", displayValue: "", isPrimaryOrder: false },
+    ]);
+
+    const draft = parseContactChannels(raw, null, { draft: true });
+    expect(draft.map((c) => c.id)).toEqual(["main", "nuevo"]);
+    expect(draft[1]).toMatchObject({ label: "WhatsApp Taller ", value: "", displayValue: "" });
+
+    const publicChannels = parseContactChannels(raw);
+    expect(publicChannels.map((c) => c.id)).toEqual(["main"]);
+    expect(resolvePrimaryWhatsappChannel(draft, "")).toEqual({
+      number: "573156724474",
+      display: "+57 315 672 4474",
+    });
+  });
+
+  it("una red social recién agregada sigue en el panel y no se publica hasta tener dirección", () => {
+    const raw = JSON.stringify([
+      { id: "ig", platform: "instagram", label: "@will_design2020", url: "https://instagram.com/will_design2020" },
+      { id: "nueva", platform: "tiktok", label: "@willdesign3d", url: "https://" },
+      { id: "vacia", platform: "youtube", label: "", url: "" },
+    ]);
+
+    expect(parseSocialLinks(raw, null, { draft: true }).map((s) => s.id)).toEqual(["ig", "nueva", "vacia"]);
+    expect(parseSocialLinks(raw).map((s) => s.id)).toEqual(["ig"]);
+  });
 });

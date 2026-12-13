@@ -124,10 +124,19 @@ function buildLegacyChannels(legacyContent?: Record<string, string> | null): Con
   return channels;
 }
 
+/**
+ * `draft: true` is for the panel editor: it keeps rows that are still being
+ * filled in (empty number, half-typed text) exactly as typed. Public pages
+ * call it without the option and only get complete, normalized channels.
+ */
+export type ContactParseOptions = { draft?: boolean };
+
 export function parseContactChannels(
   raw?: string | null,
   legacyContent?: Record<string, string> | null,
+  options?: ContactParseOptions,
 ): ContactChannel[] {
+  const draft = Boolean(options?.draft);
   if (!raw || typeof raw !== "string" || !raw.trim()) {
     return buildLegacyChannels(legacyContent);
   }
@@ -146,12 +155,24 @@ export function parseContactChannels(
         typeRaw === "whatsapp" || typeRaw === "phone" || typeRaw === "email"
           ? typeRaw
           : "whatsapp";
+      const id = typeof obj.id === "string" && obj.id.trim() ? obj.id.trim() : `ch-${i + 1}`;
+      if (draft) {
+        valid.push({
+          id,
+          type,
+          label: typeof obj.label === "string" ? obj.label : "",
+          value: typeof obj.value === "string" ? obj.value : "",
+          displayValue: typeof obj.displayValue === "string" ? obj.displayValue : "",
+          isPrimaryOrder: type === "whatsapp" && Boolean(obj.isPrimaryOrder),
+        });
+        continue;
+      }
       const label = typeof obj.label === "string" ? obj.label.trim() : "";
       const value = typeof obj.value === "string" ? obj.value.trim() : "";
       const displayValue = typeof obj.displayValue === "string" ? obj.displayValue.trim() : "";
       if (!value && !displayValue) continue;
       valid.push({
-        id: typeof obj.id === "string" && obj.id.trim() ? obj.id.trim() : `ch-${i + 1}`,
+        id,
         type,
         label:
           label ||
@@ -200,10 +221,17 @@ function buildLegacySocialLinks(legacyContent?: Record<string, string> | null): 
   ];
 }
 
+/** True when the text has a real address after an optional http(s):// prefix. */
+export function hasSocialUrl(url?: string | null): boolean {
+  return Boolean((url ?? "").trim().replace(/^https?:\/\//i, "").trim());
+}
+
 export function parseSocialLinks(
   raw?: string | null,
   legacyContent?: Record<string, string> | null,
+  options?: ContactParseOptions,
 ): ContactSocialLink[] {
+  const draft = Boolean(options?.draft);
   if (!raw || typeof raw !== "string" || !raw.trim()) {
     return buildLegacySocialLinks(legacyContent);
   }
@@ -221,11 +249,21 @@ export function parseSocialLinks(
       const platform: SocialPlatform = VALID_SOCIAL_PLATFORMS.has(platRaw as SocialPlatform)
         ? (platRaw as SocialPlatform)
         : "custom";
+      const id = typeof obj.id === "string" && obj.id.trim() ? obj.id.trim() : `social-${i + 1}`;
+      if (draft) {
+        valid.push({
+          id,
+          platform,
+          label: typeof obj.label === "string" ? obj.label : "",
+          url: typeof obj.url === "string" ? obj.url : "",
+        });
+        continue;
+      }
       const url = typeof obj.url === "string" ? obj.url.trim() : "";
       const label = typeof obj.label === "string" ? obj.label.trim() : "";
-      if (!url) continue;
+      if (!hasSocialUrl(url)) continue;
       valid.push({
-        id: typeof obj.id === "string" && obj.id.trim() ? obj.id.trim() : `social-${i + 1}`,
+        id,
         platform,
         label: label || url.replace(/^https?:\/\/(www\.)?/i, "").split("/")[0] || "Red social",
         url: /^https?:\/\//i.test(url) ? url : `https://${url}`,
@@ -242,7 +280,7 @@ export function parseSocialLinks(
 
 export function serializeSocialLinks(links: ContactSocialLink[]): string {
   const clean = links
-    .filter((l) => Boolean(l.url?.trim()))
+    .filter((l) => hasSocialUrl(l.url))
     .map((l, idx) => ({
       id: l.id?.trim() || `social-${idx + 1}`,
       platform: VALID_SOCIAL_PLATFORMS.has(l.platform) ? l.platform : "custom",
