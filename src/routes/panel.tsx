@@ -14,7 +14,6 @@ import {
   ListTree,
   Tags,
   Bot,
-  BookOpen,
   Calculator,
   CreditCard,
   Wrench,

@@ -9,8 +9,7 @@ import {
   Plus,
   Save,
   Trash2,
-  ArrowUp,
-  ArrowDown,
+  GripVertical,
   Zap,
   KeyRound,
   X,
@@ -21,8 +20,25 @@ import {
   SlidersHorizontal,
   FileText,
   Database,
-  Check,
 } from "lucide-react";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
 import { getDefaultKiaraTab } from "@/lib/panel-access";
@@ -434,14 +450,33 @@ function TabProveedorLlm() {
     }
   }
 
-  async function move(index: number, dir: -1 | 1) {
-    const next = [...rows];
-    const target = index + dir;
-    if (target < 0 || target >= next.length) return;
-    [next[index], next[target]] = [next[target], next[index]];
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  async function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = rows.findIndex((r) => r.id === active.id);
+    const newIndex = rows.findIndex((r) => r.id === over.id);
+    if (oldIndex < 0 || newIndex < 0) return;
+
+    const previous = rows;
+    const next = arrayMove(rows, oldIndex, newIndex).map((r, idx) => ({
+      ...r,
+      priority: idx + 1,
+    }));
     setRows(next);
-    await reorder({ data: { ids: next.map((r) => r.id) } });
-    await load();
+    try {
+      await reorder({ data: { ids: next.map((r) => r.id) } });
+      toast.success("Prioridad de proveedores actualizada");
+      await load();
+    } catch (e) {
+      setRows(previous);
+      toast.error("No se pudo reordenar: " + (e as Error).message);
+    }
   }
 
   if (loading) {
@@ -459,7 +494,7 @@ function TabProveedorLlm() {
           <div>
             <CardTitle>Proveedores de Inteligencia Artificial (LLM)</CardTitle>
             <CardDescription className="max-w-2xl">
-              Kiara responde con el proveedor de prioridad 1. Si falla o se agota la cuota (429), salta automáticamente al siguiente.
+              Kiara responde con el proveedor de prioridad 1. Arrastra las filas para reordenar el respaldo automático si falla o se agota la cuota (429).
             </CardDescription>
           </div>
           <Button
@@ -472,146 +507,79 @@ function TabProveedorLlm() {
         <CardContent>
           {msg && <p className="mb-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">{msg}</p>}
 
-          <div className="overflow-hidden rounded-2xl border border-border bg-card">
+          <div className="overflow-x-auto rounded-2xl border border-border bg-card">
             {rows.length === 0 ? (
               <div className="p-8 text-center text-sm text-muted-foreground">
                 Aún no hay proveedores configurados. Añade el primero (OpenAI, DeepSeek, Groq, OpenRouter).
               </div>
             ) : (
-              <table className="w-full text-sm">
-                <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-3">Prio</th>
-                    <th className="px-4 py-3">Proveedor</th>
-                    <th className="px-4 py-3">Modelo</th>
-                    <th className="px-4 py-3">Clave API</th>
-                    <th className="px-4 py-3">Estado</th>
-                    <th className="px-4 py-3 text-right">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r, i) => (
-                    <tr key={r.id} className="border-t border-border align-middle">
-                      <td className="px-4 py-3 font-black text-center">{r.priority}</td>
-                      <td className="px-4 py-3">
-                        <p className="font-bold">{r.name}</p>
-                        <p className="break-all text-xs text-muted-foreground">{r.base_url}</p>
-                        {results[r.id] && (
-                          <p className="mt-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                            {results[r.id]}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs">{r.model}</td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${
-                            r.has_key ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-muted text-muted-foreground"
-                          }`}
-                        >
-                          <KeyRound className="h-3 w-3" />
-                          {r.has_key ? "Guardada" : "Sin clave"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <button
-                          onClick={async () => {
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th className="w-10 px-3 py-3"></th>
+                      <th className="px-4 py-3">Prio</th>
+                      <th className="px-4 py-3">Proveedor</th>
+                      <th className="px-4 py-3">Modelo</th>
+                      <th className="px-4 py-3">Clave API</th>
+                      <th className="px-4 py-3">Estado</th>
+                      <th className="px-4 py-3 text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
+                    <tbody>
+                      {rows.map((r) => (
+                        <SortableLlmProviderRow
+                          key={r.id}
+                          row={r}
+                          resultMsg={results[r.id]}
+                          testing={testing === r.id}
+                          onToggleActive={async () => {
                             await toggle({ data: { id: r.id, is_active: !r.is_active } });
                             await load();
                           }}
-                          className={`relative h-6 w-11 rounded-full transition ${
-                            r.is_active ? "bg-[var(--brand-teal)]" : "bg-muted-foreground/30"
-                          }`}
-                          aria-label="Activar o desactivar"
-                        >
-                          <span
-                            className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition ${
-                              r.is_active ? "left-[1.4rem]" : "left-0.5"
-                            }`}
-                          />
-                        </button>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center justify-end gap-1">
-                          <button
-                            onClick={() => move(i, -1)}
-                            disabled={i === 0}
-                            className="rounded-lg border border-border p-1.5 hover:bg-muted disabled:opacity-40"
-                            title="Subir prioridad"
-                          >
-                            <ArrowUp className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            onClick={() => move(i, 1)}
-                            disabled={i === rows.length - 1}
-                            className="rounded-lg border border-border p-1.5 hover:bg-muted disabled:opacity-40"
-                            title="Bajar prioridad"
-                          >
-                            <ArrowDown className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            onClick={async () => {
-                              setTesting(r.id);
-                              try {
-                                const res = await test({ data: { id: r.id } });
-                                setResults((p) => ({
-                                  ...p,
-                                  [r.id]: res.ok
-                                    ? `OK · ${res.ms} ms`
-                                    : `Falló: ${res.message}`,
-                                }));
-                              } catch (e) {
-                                setResults((p) => ({ ...p, [r.id]: "Error: " + (e as Error).message }));
-                              } finally {
-                                setTesting(null);
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1.5 text-xs font-bold hover:bg-muted"
-                          >
-                            {testing === r.id ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Zap className="h-3.5 w-3.5" />
-                            )}
-                            Probar
-                          </button>
-                          <button
-                            onClick={() =>
-                              setDraft({
-                                id: r.id,
-                                name: r.name,
-                                base_url: r.base_url,
-                                model: r.model,
-                                api_key: "",
-                                priority: r.priority,
-                                is_active: r.is_active,
-                                has_key: r.has_key,
-                                temperature: r.temperature,
-                                system_prompt: r.system_prompt ?? "",
-                                max_tokens: r.max_tokens ? String(r.max_tokens) : "",
-                              })
+                          onTest={async () => {
+                            setTesting(r.id);
+                            try {
+                              const res = await test({ data: { id: r.id } });
+                              setResults((p) => ({
+                                ...p,
+                                [r.id]: res.ok
+                                  ? `OK · ${res.ms} ms`
+                                  : `Falló: ${res.message}`,
+                              }));
+                            } catch (e) {
+                              setResults((p) => ({ ...p, [r.id]: "Error: " + (e as Error).message }));
+                            } finally {
+                              setTesting(null);
                             }
-                            className="rounded-lg border border-border px-2 py-1.5 text-xs font-bold hover:bg-muted"
-                          >
-                            Editar
-                          </button>
-                          <button
-                            onClick={async () => {
-                              if (!confirm(`¿Eliminar el proveedor "${r.name}"?`)) return;
-                              await del({ data: { id: r.id } });
-                              await load();
-                            }}
-                            className="rounded-lg border border-border p-1.5 text-red-600 hover:bg-muted"
-                            title="Eliminar"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                          }}
+                          onEdit={() =>
+                            setDraft({
+                              id: r.id,
+                              name: r.name,
+                              base_url: r.base_url,
+                              model: r.model,
+                              api_key: "",
+                              priority: r.priority,
+                              is_active: r.is_active,
+                              has_key: r.has_key,
+                              temperature: r.temperature,
+                              system_prompt: r.system_prompt ?? "",
+                              max_tokens: r.max_tokens ? String(r.max_tokens) : "",
+                            })
+                          }
+                          onDelete={async () => {
+                            if (!confirm(`¿Eliminar el proveedor "${r.name}"?`)) return;
+                            await del({ data: { id: r.id } });
+                            await load();
+                          }}
+                        />
+                      ))}
+                    </tbody>
+                  </SortableContext>
+                </table>
+              </DndContext>
             )}
           </div>
         </CardContent>
@@ -765,6 +733,120 @@ function TabProveedorLlm() {
         </div>
       )}
     </div>
+  );
+}
+
+function SortableLlmProviderRow({
+  row: r,
+  resultMsg,
+  testing,
+  onToggleActive,
+  onTest,
+  onEdit,
+  onDelete,
+}: {
+  row: LlmProviderRow;
+  resultMsg?: string;
+  testing: boolean;
+  onToggleActive: () => void;
+  onTest: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: r.id,
+  });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.6 : 1,
+  };
+
+  return (
+    <tr ref={setNodeRef} style={style} className="border-t border-border bg-card align-middle">
+      <td className="px-3 py-3 text-center">
+        <button
+          type="button"
+          {...attributes}
+          {...listeners}
+          aria-label={`Arrastrar proveedor ${r.name}`}
+          className="cursor-grab touch-none rounded-xl p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing"
+          title="Arrastrar para cambiar prioridad"
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+      </td>
+      <td className="px-4 py-3 font-black text-center">{r.priority}</td>
+      <td className="px-4 py-3">
+        <p className="font-bold">{r.name}</p>
+        <p className="break-all text-xs text-muted-foreground">{r.base_url}</p>
+        {resultMsg && (
+          <p className="mt-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+            {resultMsg}
+          </p>
+        )}
+      </td>
+      <td className="px-4 py-3 font-mono text-xs">{r.model}</td>
+      <td className="px-4 py-3">
+        <span
+          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${
+            r.has_key
+              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+              : "bg-muted text-muted-foreground"
+          }`}
+        >
+          <KeyRound className="h-3 w-3" />
+          {r.has_key ? "Guardada" : "Sin clave"}
+        </span>
+      </td>
+      <td className="px-4 py-3">
+        <button
+          type="button"
+          onClick={onToggleActive}
+          className={`relative h-6 w-11 rounded-full transition ${
+            r.is_active ? "bg-[var(--brand-teal)]" : "bg-muted-foreground/30"
+          }`}
+          aria-label="Activar o desactivar"
+        >
+          <span
+            className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition ${
+              r.is_active ? "left-[1.4rem]" : "left-0.5"
+            }`}
+          />
+        </button>
+      </td>
+      <td className="px-4 py-3">
+        <div className="flex flex-wrap items-center justify-end gap-1">
+          <button
+            type="button"
+            onClick={onTest}
+            className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1.5 text-xs font-bold hover:bg-muted"
+          >
+            {testing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Zap className="h-3.5 w-3.5" />
+            )}
+            Probar
+          </button>
+          <button
+            type="button"
+            onClick={onEdit}
+            className="rounded-lg border border-border px-2 py-1.5 text-xs font-bold hover:bg-muted"
+          >
+            Editar
+          </button>
+          <button
+            type="button"
+            onClick={onDelete}
+            className="rounded-lg border border-border p-1.5 text-red-600 hover:bg-muted"
+            title="Eliminar"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </td>
+    </tr>
   );
 }
 

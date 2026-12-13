@@ -45,10 +45,10 @@ export const SITE_PAGES = [
   { value: "/", label: "Inicio" },
   { value: "/tienda", label: "Tienda (todo el catálogo)" },
   { value: "/servicios", label: "Servicios" },
+  { value: "/cotizador", label: "Cotizador de proyectos" },
   { value: "/galeria", label: "Galería" },
   { value: "/nosotros", label: "Nosotros" },
   { value: "/contacto", label: "Contacto" },
-  { value: "/contacto#cotizador", label: "Cotizador de proyectos" },
 ];
 
 export const SERVICE_ANCHORS = [
@@ -61,6 +61,32 @@ export const SERVICE_ANCHORS = [
   { value: "cursos-3d-impresion", label: "Curso: Impresión 3D" },
   { value: "cursos-3d-mantenimiento", label: "Curso: Mantenimiento de impresoras" },
 ];
+
+export type ServiceAnchorSource = {
+  slug?: string | null;
+  title?: string | null;
+  is_active?: boolean | null;
+};
+
+/** Combina servicios activos de `site_services` con los anclajes base sin duplicar slugs. */
+export function mergeServiceAnchors(
+  dbServices: ServiceAnchorSource[] = [],
+): { value: string; label: string }[] {
+  const byValue = new Map<string, string>();
+  for (const s of dbServices) {
+    if (s.is_active === false) continue;
+    const slug = (s.slug ?? "").trim();
+    const title = (s.title ?? "").trim();
+    if (!slug || !title) continue;
+    if (!byValue.has(slug)) byValue.set(slug, title);
+  }
+  for (const fallback of SERVICE_ANCHORS) {
+    if (!byValue.has(fallback.value)) {
+      byValue.set(fallback.value, fallback.label);
+    }
+  }
+  return Array.from(byValue.entries()).map(([value, label]) => ({ value, label }));
+}
 
 export async function fetchMenuItems(): Promise<MenuNodeData[]> {
   const { data, error } = await supabase
@@ -144,10 +170,16 @@ export function menuHref(node: MenuItemRow): string | null {
     }
     case "service":
       return node.service_anchor ? `/servicios#${node.service_anchor}` : "/servicios";
-    case "page":
-      return node.site_page || "/";
-    case "url":
-      return node.custom_url || null;
+    case "page": {
+      const page = node.site_page?.trim();
+      if (!page) return "/";
+      return page === "/contacto#cotizador" ? "/cotizador" : page;
+    }
+    case "url": {
+      const custom = node.custom_url?.trim();
+      if (!custom) return null;
+      return custom === "/contacto#cotizador" ? "/cotizador" : custom;
+    }
     default:
       return legacyHref(node);
   }
@@ -191,7 +223,7 @@ function legacyHref(node: MenuItemRow): string | null {
     case "servicio_anchor":
       return `/servicios#${v}`;
     case "personalizado":
-      return v;
+      return v === "/contacto#cotizador" ? "/cotizador" : v;
     default:
       return null;
   }
@@ -205,6 +237,49 @@ export function menuLeafHref(node: MenuItemRow): string {
   return menuHref(node) ?? (node.slug ? storeHref({ categoria: node.slug }) : "/tienda");
 }
 
+export type FooterMenuLink = {
+  id: string;
+  label: string;
+  href: string;
+  external: boolean;
+};
+
+/**
+ * Extrae enlaces activos de `/panel/menu` para sincronizar el pie de página
+ * evitando duplicar rutas ya mostradas en las columnas de Servicios o Tienda.
+ */
+export function selectFooterMenuLinks(
+  nodes: MenuNodeData[],
+  existingHrefs: Iterable<string> = [],
+  limit = 8,
+): FooterMenuLink[] {
+  const seen = new Set<string>();
+  for (const href of existingHrefs) {
+    if (href) seen.add(href);
+  }
+
+  const out: FooterMenuLink[] = [];
+  const collect = (list: MenuNodeData[]) => {
+    for (const node of list) {
+      if (out.length >= limit) return;
+      const href = menuHref(node);
+      if (href && !seen.has(href)) {
+        seen.add(href);
+        out.push({
+          id: node.id,
+          label: node.label,
+          href,
+          external: /^https?:\/\//i.test(href),
+        });
+      }
+      if (node.children.length > 0) {
+        collect(node.children);
+      }
+    }
+  };
+  collect(nodes);
+  return out;
+}
 
 export const menuItemsQuery = () =>
   queryOptions({ queryKey: ["menu_items"], queryFn: fetchMenuItems, staleTime: 60_000 });

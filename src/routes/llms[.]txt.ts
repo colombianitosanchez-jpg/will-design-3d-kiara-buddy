@@ -21,6 +21,8 @@ export const Route = createFileRoute("/llms.txt")({
             "contact_whatsapp_display",
             "contact_instagram_handle",
             "contact_instagram_url",
+            "contact_social_links",
+            "social_links",
             "contact_email",
           ]),
           fetchActiveServicesServer(),

@@ -136,6 +136,19 @@ describe("Arquitectura SEO y dominio canónico", () => {
     expect(md).toContain("- [Filamento PLA+](https://mi3d.com/tienda/pla-plus): $84.000 COP. Alta resistencia y precisión.");
     expect(md).toContain("- [Servicio Especial](https://mi3d.com/tienda/servicio-especial): Bajo cotización. Fabricación a medida.");
     expect(md).toContain("- Tienda Virtual: https://mi3d.com/tienda");
+
+    const dynamicMd = buildLlmsTxt({
+      siteContent: {
+        contact_social_links: JSON.stringify([
+          { id: "ig", platform: "instagram", label: "@will_design2020", url: "https://www.instagram.com/will_design2020/" },
+          { id: "fb", platform: "facebook", label: "Will Design", url: "https://share.google/libEY9KYSQgYirKkF" },
+          { id: "tt", platform: "tiktok", label: "willdesign2020", url: "https://www.tiktok.com/@willdesign202" },
+        ]),
+      },
+    });
+    expect(dynamicMd).toContain("- **Instagram:** @will_design2020 (https://www.instagram.com/will_design2020/)");
+    expect(dynamicMd).toContain("- **Facebook:** Will Design (https://share.google/libEY9KYSQgYirKkF)");
+    expect(dynamicMd).toContain("- **TikTok:** willdesign2020 (https://www.tiktok.com/@willdesign202)");
   });
 
   it("las rutas públicas emiten canonical, og:url, JSON-LD y meta robots dinámicos", async () => {
@@ -157,11 +170,25 @@ describe("Arquitectura SEO y dominio canónico", () => {
 
     const { Route: RootRoute } = await import("@/routes/__root");
     const rootHead = (RootRoute.options.head as unknown as HeadCaller)({
-      loaderData: { siteContent: customContent },
+      loaderData: {
+        siteContent: {
+          ...customContent,
+          contact_social_links: JSON.stringify([
+            { id: "ig", platform: "instagram", label: "@will_design2020", url: "https://www.instagram.com/will_design2020/" },
+            { id: "fb", platform: "facebook", label: "Will Design", url: "https://share.google/libEY9KYSQgYirKkF" },
+            { id: "tt", platform: "tiktok", label: "willdesign2020", url: "https://www.tiktok.com/@willdesign202" },
+          ]),
+        },
+      },
     });
     expect(rootHead.meta.find((m) => m.name === "robots")?.content).toBe("noindex, nofollow");
     const rootJsonLd = JSON.parse(rootHead.scripts?.[0]?.children || "{}");
     expect(rootJsonLd["@graph"][0]["@id"]).toBe("https://custom.will3d.co/#organization");
+    expect(rootJsonLd["@graph"][0].sameAs).toEqual([
+      "https://www.instagram.com/will_design2020/",
+      "https://share.google/libEY9KYSQgYirKkF",
+      "https://www.tiktok.com/@willdesign202",
+    ]);
     expect(rootJsonLd["@graph"][1].url).toBe("https://custom.will3d.co/");
 
     const { Route: ContactoRoute } = await import("@/routes/contacto");

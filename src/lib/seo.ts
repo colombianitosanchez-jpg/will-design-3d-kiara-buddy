@@ -1,5 +1,6 @@
 import { firstStaticShareImage } from "./share-image";
 import { productPlainText, productSummary } from "./product-description";
+import { resolveSiteSocialLinks, type SocialPlatform } from "./contact-config";
 
 import { DEFAULT_SITE_URL } from "./site-url";
 
@@ -136,19 +137,35 @@ export function buildLlmsTxt(input: {
       ? `${waDisplay} (${waNumber})`
       : waDisplay || waNumber || "Consultar en el sitio web";
 
-  const igHandle = siteContent.contact_instagram_handle?.trim() || "";
-  const igUrl = siteContent.contact_instagram_url?.trim() || "";
-  const igLine =
-    igHandle && igUrl
-      ? `${igHandle} (${igUrl})`
-      : igHandle || igUrl || "https://www.instagram.com/will_design2020";
+  const platformLabels: Record<SocialPlatform, string> = {
+    instagram: "Instagram",
+    tiktok: "TikTok",
+    youtube: "YouTube",
+    facebook: "Facebook",
+    x: "X (Twitter)",
+    linkedin: "LinkedIn",
+    pinterest: "Pinterest",
+    custom: "Red social",
+  };
+  const socialLinks = resolveSiteSocialLinks(siteContent);
+  const socialLines = socialLinks.length
+    ? socialLinks.map((link) => {
+        const platformName = platformLabels[link.platform] || "Red social";
+        const label = link.label.trim();
+        const value =
+          label && label.toLowerCase() !== platformName.toLowerCase()
+            ? `${label} (${link.url})`
+            : link.url;
+        return `- **${platformName}:** ${value}`;
+      })
+    : [`- **Instagram:** https://www.instagram.com/will_design2020`];
 
   const email = siteContent.contact_email?.trim() || "";
 
   const companyLines = [
     `- **Ubicación:** ${location}`,
     `- **WhatsApp:** ${waLine}`,
-    `- **Instagram:** ${igLine}`,
+    ...socialLines,
     ...(email ? [`- **Correo:** ${email}`] : []),
     `- **Sitio Web:** ${baseUrl}`,
   ];

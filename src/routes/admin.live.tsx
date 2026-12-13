@@ -8,7 +8,7 @@ export const Route = createFileRoute("/admin/live")({
   ssr: false,
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
-    if (!data.user) throw redirect({ to: "/auth" });
+    if (!data.user) throw redirect({ to: "/login" });
   },
   head: () => ({
     meta: [
@@ -28,10 +28,10 @@ function AdminLive() {
       if (!userData.user) return setStatus("denied");
       const { data } = await supabase
         .from("user_roles")
-        .select("role")
+        .select("role, is_active")
         .eq("user_id", userData.user.id);
-      const rows = (data ?? []) as { role: string }[];
-      const allowed = rows.some((r) => r.role === "admin" || r.role === "staff");
+      const rows = (data ?? []) as { role: string; is_active?: boolean | null }[];
+      const allowed = rows.some((r) => r.is_active === true && r.role === "super_admin");
       setStatus(allowed ? "ok" : "denied");
     })();
   }, []);
@@ -50,11 +50,11 @@ function AdminLive() {
         <div className="max-w-md rounded-3xl border border-border bg-card p-6 text-center shadow-xl">
           <h1 className="text-lg font-black">Acceso restringido</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Necesitas una cuenta con rol de administrador o staff para gestionar
+            Necesitas una cuenta activa con rol de Super Administrador para gestionar
             la transmisión en vivo.
           </p>
           <Link
-            to="/auth"
+            to="/login"
             className="btn-primary mt-4 inline-flex justify-center"
           >
             Iniciar sesión

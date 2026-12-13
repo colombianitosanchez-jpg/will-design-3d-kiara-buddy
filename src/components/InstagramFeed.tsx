@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Instagram, ImageIcon, X, Film, Maximize2, ExternalLink } from "lucide-react";
 import { siteContentQuery, getContactInfo } from "@/lib/catalog";
+import { resolveSiteSocialLinks } from "@/lib/contact-config";
+import { SOCIAL_PLATFORM_LABELS, SocialPlatformIcon } from "@/components/SocialPlatformIcon";
 import { ProductMedia, isVideoUrl } from "@/components/ProductMedia";
 
 // Fallback si aún no hay nada configurado en Panel → Contenido.
@@ -178,7 +180,8 @@ export function InstagramFeed() {
   const liveChip = content?.portfolio_live_chip || "Portafolio en vivo";
   const liveTitle = content?.portfolio_live_title || "Directo desde nuestro Instagram";
   const rawLiveSub = content?.portfolio_live_subtitle || "Las últimas publicaciones de @{handle} — se actualizan automáticamente.";
-  const liveSubtitle = rawLiveSub.replace("@{handle}", `@${handle}`).replace("@handle", `@${handle}`);
+  const handleMention = handle ? `@${handle}` : "nuestro Instagram";
+  const liveSubtitle = rawLiveSub.replace("@{handle}", handleMention).replace("@handle", handleMention);
 
   const manualBlock = showManual ? (
     <ManualGallery key="manual" photos={photos} handle={handle} content={content} />
@@ -196,9 +199,12 @@ export function InstagramFeed() {
             {liveSubtitle}
           </p>
         </div>
-        <a href={instagramUrl} target="_blank" rel="noreferrer" className="btn-outline">
-          <Instagram className="h-4 w-4" />@{handle}
-        </a>
+        {instagramUrl && (
+          <a href={instagramUrl} target="_blank" rel="noopener noreferrer" className="btn-outline">
+            <Instagram className="h-4 w-4" />
+            {handle ? `@${handle}` : "Instagram"}
+          </a>
+        )}
       </div>
       <div className="mt-10 min-h-[240px]">
         {scriptStatus === "ready" && (
@@ -412,6 +418,7 @@ function PhotoGallery({ photos, handle }: { photos: PortfolioPhoto[]; handle: st
 function PortfolioTeaser({ instagramUrl, handle, content }: { instagramUrl: string; handle: string; content?: any }) {
   const title = content?.portfolio_empty_title || "Estamos preparando la galería";
   const subtitle = content?.portfolio_empty_subtitle || "Mientras tanto, mira nuestros proyectos más recientes de impresión 3D de gran formato directamente en Instagram.";
+  const socialLinks = resolveSiteSocialLinks(content);
 
   return (
     <div className="rounded-3xl border border-border bg-card p-8 text-center shadow-sm">
@@ -428,12 +435,32 @@ function PortfolioTeaser({ instagramUrl, handle, content }: { instagramUrl: stri
       <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
         {subtitle}
       </p>
-      <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-        <a href={instagramUrl} target="_blank" rel="noreferrer" className="btn-primary text-sm">
-          <Instagram className="h-4 w-4" />
-          Ver @{handle}
-        </a>
-      </div>
+      {(instagramUrl || socialLinks.length > 0) && (
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+          {instagramUrl ? (
+            <a href={instagramUrl} target="_blank" rel="noopener noreferrer" className="btn-primary text-sm">
+              <Instagram className="h-4 w-4" />
+              {handle ? `Ver @${handle}` : "Ver Instagram"}
+            </a>
+          ) : (
+            socialLinks.map((link) => {
+              const label = link.label || SOCIAL_PLATFORM_LABELS[link.platform] || link.platform;
+              return (
+                <a
+                  key={link.id}
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-primary text-sm"
+                >
+                  <SocialPlatformIcon platform={link.platform} className="h-4 w-4" />
+                  {label}
+                </a>
+              );
+            })
+          )}
+        </div>
+      )}
     </div>
   );
 }

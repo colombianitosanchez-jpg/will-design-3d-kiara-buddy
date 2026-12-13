@@ -5,10 +5,25 @@ import { MessageCircle, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { ShareButton } from "@/components/ShareButton";
 import { SOCIAL_PLATFORM_LABELS, SocialPlatformIcon } from "@/components/SocialPlatformIcon";
-import { siteContentQuery, categoriesQuery, getContactInfo, waLink } from "@/lib/catalog";
+import { siteContentQuery, categoriesQuery, getContactInfo, waLink, type Category } from "@/lib/catalog";
 import { resolveSiteSocialLinks } from "@/lib/contact-config";
+import { menuItemsQuery, selectFooterMenuLinks, type MenuNodeData } from "@/lib/menu";
 import { openExternalUrl } from "@/lib/whatsapp";
 import { siteServicesQuery } from "@/routes/servicios";
+
+type FooterServiceItem = {
+  id?: string;
+  slug?: string | null;
+  title?: string | null;
+  is_active?: boolean | null;
+};
+
+type RootLoaderData = {
+  siteContent?: Record<string, string>;
+  siteServices?: FooterServiceItem[];
+  categories?: Category[];
+  menuItems?: MenuNodeData[];
+};
 
 export function SiteFooter() {
   const [year, setYear] = useState(2026);
@@ -16,7 +31,7 @@ export function SiteFooter() {
   useEffect(() => {
     setYear(new Date().getFullYear());
   }, []);
-  const matches = useMatches() as any[];
+  const matches = useMatches() as Array<{ routeId?: string; loaderData?: RootLoaderData }>;
   const rootLoaderData = matches.find((m) => m.routeId === "__root__")?.loaderData;
   const { data: content } = useQuery({
     ...siteContentQuery(),
@@ -30,6 +45,10 @@ export function SiteFooter() {
     ...categoriesQuery(),
     initialData: rootLoaderData?.categories,
   });
+  const { data: menuItems = [] } = useQuery({
+    ...menuItemsQuery(),
+    initialData: rootLoaderData?.menuItems,
+  });
 
   const contact = getContactInfo(content);
   const socialLinks = resolveSiteSocialLinks(content);
@@ -37,15 +56,22 @@ export function SiteFooter() {
   const businessName = content?.site_business_name?.trim() || "Will Design 3D";
   const footerDesc = content?.site_description?.trim() || "";
 
-  const publishedServices = dbServices.filter((s: any) => s.is_active !== false).slice(0, 6);
+  const publishedServices = (dbServices as FooterServiceItem[])
+    .filter((s) => s.is_active !== false)
+    .slice(0, 6);
   const publishedCategories = allCategories
     .filter((c) => c.is_active && !c.parent_id)
     .sort((a, b) => a.sort_order - b.sort_order)
     .slice(0, 6);
 
+  const footerMenuLinks = selectFooterMenuLinks(menuItems, [
+    ...publishedServices.map((s) => (s.slug ? `/servicios#${s.slug}` : "/servicios")),
+    ...publishedCategories.map((c) => `/tienda?categoria=${encodeURIComponent(c.slug)}`),
+  ]);
+
   return (
     <footer className="mt-16 border-t border-border bg-card">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-4">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-2 lg:grid-flow-col lg:auto-cols-fr">
         <div>
           <div className="flex items-center gap-3">
             {logoUrl && (
@@ -79,7 +105,7 @@ export function SiteFooter() {
               Servicios
             </p>
             <ul className="mt-3 space-y-2 text-sm">
-              {publishedServices.map((s: any) => (
+              {publishedServices.map((s) => (
                 <li key={s.id || s.slug}>
                   <Link
                     to="/servicios"
@@ -109,6 +135,27 @@ export function SiteFooter() {
                   >
                     {c.name}
                   </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {footerMenuLinks.length > 0 && (
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Explorar
+            </p>
+            <ul className="mt-3 space-y-2 text-sm">
+              {footerMenuLinks.map((item) => (
+                <li key={item.id}>
+                  <a
+                    href={item.href}
+                    {...(item.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                    className="hover:underline"
+                  >
+                    {item.label}
+                  </a>
                 </li>
               ))}
             </ul>

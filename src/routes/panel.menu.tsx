@@ -36,11 +36,12 @@ import {
   menuHref,
   menuTargetLabel,
   MENU_SELECT,
-  SERVICE_ANCHORS,
+  mergeServiceAnchors,
   SITE_PAGES,
   type MenuItemRow,
   type MenuNodeData,
   type MenuTargetKind,
+  type ServiceAnchorSource,
 } from "@/lib/menu";
 import {
   buildCategoryTree,
@@ -89,6 +90,7 @@ function MenuAdmin() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [attributes, setAttributes] = useState<Attribute[]>([]);
+  const [services, setServices] = useState<ServiceAnchorSource[]>([]);
   const [productCounts, setProductCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Partial<Row> | null>(null);
@@ -107,7 +109,7 @@ function MenuAdmin() {
 
   async function load(silent = false) {
     if (!silent) setLoading(true);
-    const [m, c, b, a, p] = await Promise.all([
+    const [m, c, b, a, p, s] = await Promise.all([
       supabase
         .from("menu_items")
         .select(`${MENU_SELECT},is_active`)
@@ -124,12 +126,18 @@ function MenuAdmin() {
         )
         .order("sort_order"),
       supabase.from("products").select("category_id,brand_id").eq("active", true),
+      supabase
+        .from("site_services")
+        .select("slug,title,is_active")
+        .eq("is_active", true)
+        .order("sort_order"),
     ]);
     if (m.error) alert(m.error.message);
     setRows((m.data as unknown as Row[]) ?? []);
     setCategories((c.data as Category[]) ?? []);
     setBrands((b.data as Brand[]) ?? []);
     setAttributes((a.data as unknown as Attribute[]) ?? []);
+    setServices((s.data as ServiceAnchorSource[] | null) ?? []);
     const counts: Record<string, number> = {};
     ((p.data as { category_id: string | null }[] | null) ?? []).forEach((r) => {
       if (r.category_id) counts[r.category_id] = (counts[r.category_id] ?? 0) + 1;
@@ -343,6 +351,7 @@ function MenuAdmin() {
           categories={categories}
           brands={brands}
           attributes={attributes}
+          services={services}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
@@ -468,6 +477,7 @@ function MenuModal({
   categories,
   brands,
   attributes,
+  services,
   onClose,
   onSaved,
 }: {
@@ -476,6 +486,7 @@ function MenuModal({
   categories: Category[];
   brands: Brand[];
   attributes: Attribute[];
+  services: ServiceAnchorSource[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -500,6 +511,7 @@ function MenuModal({
     () => flattenCategoryTree(buildCategoryTree(categories)),
     [categories],
   );
+  const serviceOptions = useMemo(() => mergeServiceAnchors(services), [services]);
   const kind = (form.target_kind ?? "group") as MenuTargetKind;
   const attributeValueOptions = attributes.flatMap((a) =>
     a.values.map((v) => ({ id: v.id, label: `${a.name}: ${v.label}` })),
@@ -702,7 +714,7 @@ function MenuModal({
               className={inputCls}
             >
               <option value="">— Selecciona —</option>
-              {SERVICE_ANCHORS.map((s) => (
+              {serviceOptions.map((s) => (
                 <option key={s.value} value={s.value}>
                   {s.label}
                 </option>
