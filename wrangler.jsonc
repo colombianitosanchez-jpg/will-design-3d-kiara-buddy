@@ -6,8 +6,7 @@
   "observability": {
     "enabled": true
   },
- {
-  // ...
+   // ...
   "vars": {
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable__ZgWZ0SkBMy5u2OKScLYBw_lJT9QVdW",
     "SUPABASE_URL": "https://srjaskuupcgqmgouvzms.supabase.co"
