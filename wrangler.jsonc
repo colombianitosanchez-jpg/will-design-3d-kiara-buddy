@@ -5,5 +5,10 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": {
     "enabled": true
+  },
+  "vars": {
+    "SUPABASE_URL": "https://srjaskuupcgqmgouvzms.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable__ZgWZ0SkBMy5u2OKScLYBw_lJT9QVdW"
   }
 }
+
