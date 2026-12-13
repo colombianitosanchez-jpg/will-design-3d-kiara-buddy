@@ -290,6 +290,13 @@ export function serializeSocialLinks(links: ContactSocialLink[]): string {
   return JSON.stringify(clean);
 }
 
+export function resolveSiteSocialLinks(content?: Record<string, string> | null): ContactSocialLink[] {
+  const raw = content?.contact_social_links?.trim()
+    ? content.contact_social_links
+    : content?.social_links;
+  return parseSocialLinks(raw, content);
+}
+
 export function resolvePrimaryWhatsappChannel(
   channels: ContactChannel[],
   legacyWhatsapp?: string | null,

@@ -4,8 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { parseProductButtons, type ProductButton } from "@/lib/product-buttons";
 import {
   parseContactChannels,
-  parseSocialLinks,
   resolvePrimaryWhatsappChannel,
+  resolveSiteSocialLinks,
 } from "@/lib/contact-config";
 
 
@@ -369,7 +369,7 @@ export function getContactInfo(content: Record<string, string> | undefined) {
   const channels = parseContactChannels(content?.contact_channels, content);
   const primaryWa = resolvePrimaryWhatsappChannel(channels, g("contact_whatsapp", ""));
   const firstEmail = channels.find((c) => c.type === "email" && c.value.trim());
-  const socialLinks = parseSocialLinks(content?.contact_social_links, content);
+  const socialLinks = resolveSiteSocialLinks(content);
   const firstInstagram = socialLinks.find((s) => s.platform === "instagram");
 
   const resolvedWhatsapp = primaryWa.number || g("contact_whatsapp", "");
@@ -381,9 +381,9 @@ export function getContactInfo(content: Record<string, string> | undefined) {
   return {
     whatsapp: resolvedWhatsapp,
     whatsapp_display: resolvedWhatsappDisplay,
-    email: g("contact_email", "") || firstEmail?.value || "",
-    instagram_url: g("contact_instagram_url", "") || firstInstagram?.url || "",
-    instagram_handle: g("contact_instagram_handle", "") || firstInstagram?.label || "",
+    email: firstEmail?.value || g("contact_email", ""),
+    instagram_url: firstInstagram?.url || g("contact_instagram_url", ""),
+    instagram_handle: firstInstagram?.label || g("contact_instagram_handle", ""),
     location_text: g("contact_location_text", ""),
     location_short: g("contact_location_short", ""),
     map_embed_url: g("contact_map_embed_url", ""),

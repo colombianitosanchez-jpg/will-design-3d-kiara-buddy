@@ -5,6 +5,7 @@ import {
   parseContactChannels,
   parseSocialLinks,
   resolvePrimaryWhatsappChannel,
+  resolveSiteSocialLinks,
   serializeContactBlocksOrder,
   serializeContactChannels,
   serializeSocialLinks,
@@ -165,5 +166,45 @@ describe("contact-config", () => {
 
     expect(parseSocialLinks(raw, null, { draft: true }).map((s) => s.id)).toEqual(["ig", "nueva", "vacia"]);
     expect(parseSocialLinks(raw).map((s) => s.id)).toEqual(["ig"]);
+  });
+
+  it("resolveSiteSocialLinks prioriza contact_social_links, acepta social_links y recurre a Instagram legado", () => {
+    const dynamic = serializeSocialLinks([
+      { id: "ig", platform: "instagram", label: "@will_design2020", url: "https://instagram.com/will_design2020" },
+      { id: "tt", platform: "tiktok", label: "TikTok", url: "https://tiktok.com/@willdesign3d" },
+      { id: "yt", platform: "youtube", label: "YouTube", url: "https://youtube.com/@willdesign3d" },
+      { id: "fb", platform: "facebook", label: "Facebook", url: "https://facebook.com/willdesign3d" },
+    ]);
+
+    expect(
+      resolveSiteSocialLinks({
+        contact_social_links: dynamic,
+        social_links: JSON.stringify([
+          { id: "old", platform: "x", label: "X", url: "https://x.com/old" },
+        ]),
+      }).map((s) => s.id),
+    ).toEqual(["ig", "tt", "yt", "fb"]);
+
+    expect(
+      resolveSiteSocialLinks({
+        social_links: JSON.stringify([
+          { id: "fb", platform: "facebook", label: "Facebook", url: "https://facebook.com/willdesign3d" },
+        ]),
+      }).map((s) => s.id),
+    ).toEqual(["fb"]);
+
+    expect(
+      resolveSiteSocialLinks({
+        contact_instagram_url: "https://www.instagram.com/will_design2020/",
+        contact_instagram_handle: "@will_design2020",
+      }),
+    ).toEqual([
+      {
+        id: "legacy-instagram",
+        platform: "instagram",
+        label: "@will_design2020",
+        url: "https://www.instagram.com/will_design2020/",
+      },
+    ]);
   });
 });

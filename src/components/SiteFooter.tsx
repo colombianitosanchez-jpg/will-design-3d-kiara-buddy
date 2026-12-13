@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
 import { Link, useMatches } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Instagram, MessageCircle, MapPin } from "lucide-react";
+import { MessageCircle, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { ShareButton } from "@/components/ShareButton";
+import { SOCIAL_PLATFORM_LABELS, SocialPlatformIcon } from "@/components/SocialPlatformIcon";
 import { siteContentQuery, categoriesQuery, getContactInfo, waLink } from "@/lib/catalog";
+import { resolveSiteSocialLinks } from "@/lib/contact-config";
 import { openExternalUrl } from "@/lib/whatsapp";
 import { siteServicesQuery } from "@/routes/servicios";
 
@@ -30,6 +32,7 @@ export function SiteFooter() {
   });
 
   const contact = getContactInfo(content);
+  const socialLinks = resolveSiteSocialLinks(content);
   const logoUrl = content?.site_logo_url?.trim();
   const businessName = content?.site_business_name?.trim() || "Will Design 3D";
   const footerDesc = content?.site_description?.trim() || "";
@@ -117,47 +120,61 @@ export function SiteFooter() {
             Contacto
           </p>
           <ul className="mt-3 space-y-3 text-sm">
-            <li>
-              <a
-                href={waLink(contact.whatsapp) || "#"}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => {
-                  const url = waLink(contact.whatsapp);
-                  if (!url) {
-                    e.preventDefault();
-                    toast.error("Configura WhatsApp en /panel/marca");
-                    return;
-                  }
-                  if (typeof window !== "undefined" && window.self !== window.top) {
-                    e.preventDefault();
-                    openExternalUrl(url);
-                  }
-                }}
-                className="inline-flex items-center gap-2 font-semibold hover:underline"
-              >
-                <MessageCircle className="h-4 w-4 text-[var(--brand-orange)]" />
-                {contact.whatsapp_display}
-              </a>
-            </li>
-            <li>
-              <a
-                href={contact.instagram_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 font-semibold hover:underline"
-              >
-                <Instagram className="h-4 w-4 text-[var(--brand-teal-deep)]" />
-                {contact.instagram_handle}
-              </a>
-            </li>
-            <li className="inline-flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-[var(--brand-wine)]" />
-              {contact.location_short}
-            </li>
+            {(contact.whatsapp || contact.whatsapp_display) && (
+              <li>
+                <a
+                  href={waLink(contact.whatsapp) || "#"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`WhatsApp ${contact.whatsapp_display || contact.whatsapp}`}
+                  onClick={(e) => {
+                    const url = waLink(contact.whatsapp);
+                    if (!url) {
+                      e.preventDefault();
+                      toast.error("Configura WhatsApp en /panel/marca");
+                      return;
+                    }
+                    if (typeof window !== "undefined" && window.self !== window.top) {
+                      e.preventDefault();
+                      openExternalUrl(url);
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 font-semibold hover:underline"
+                >
+                  <MessageCircle className="h-4 w-4 shrink-0 text-[var(--brand-orange)]" aria-hidden="true" />
+                  <span>{contact.whatsapp_display || contact.whatsapp}</span>
+                </a>
+              </li>
+            )}
+            {socialLinks.map((link) => {
+              const label = link.label || SOCIAL_PLATFORM_LABELS[link.platform] || link.platform;
+              return (
+                <li key={link.id}>
+                  <a
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={label}
+                    className="inline-flex items-center gap-2 font-semibold hover:underline"
+                  >
+                    <SocialPlatformIcon
+                      platform={link.platform}
+                      className="h-4 w-4 shrink-0 text-[var(--brand-teal-deep)]"
+                    />
+                    <span className="truncate">{label}</span>
+                  </a>
+                </li>
+              );
+            })}
+            {contact.location_short && (
+              <li className="inline-flex items-center gap-2">
+                <MapPin className="h-4 w-4 shrink-0 text-[var(--brand-wine)]" aria-hidden="true" />
+                <span>{contact.location_short}</span>
+              </li>
+            )}
             <li>
               <ShareButton
-                title="Will Design 3D"
+                title={businessName}
                 label="Compartir esta página"
                 className="h-auto gap-2 p-0 text-sm font-semibold hover:bg-transparent hover:underline"
               />
@@ -167,7 +184,7 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-border">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-4 text-xs text-muted-foreground sm:flex-row sm:px-6">
-          <p>© {year} Will Design 3D. Todos los derechos reservados.</p>
+          <p>© {year} {businessName}. Todos los derechos reservados.</p>
           <p className="flex items-center gap-3">
             <Link to="/panel" className="hover:underline">Panel</Link>
             <span>· Hecho con 🐾 en Bogotá</span>

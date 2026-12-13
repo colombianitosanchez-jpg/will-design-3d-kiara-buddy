@@ -597,32 +597,17 @@ function MarcaAdmin() {
         {(["identidad", "seo", "empresa"] as const).map((tab) => {
           const tabFields = MARCA_FIELDS.filter((f) => f.tab === tab);
           const visibleFields = tabFields.filter((f) => !f.customEditor && !f.legacyFallback);
-          const legacyFields = tabFields.filter((f) => f.legacyFallback);
           const groups = Array.from(new Set(visibleFields.map((f) => f.group)));
           return (
             <TabsContent key={tab} value={tab} className="mt-6 space-y-6">
               {tab === "seo" && <SeoPreviewCard values={values} />}
 
               {tab === "empresa" ? (
-                <>
-                  <CompanyDataAccordion
-                    values={values}
-                    onPatch={(patch) => setValues((v) => ({ ...v, ...patch }))}
-                    locationFieldsContent={visibleFields.map(renderField)}
-                  />
-
-                  {legacyFields.length > 0 && (
-                    <details className="rounded-2xl border border-border bg-card">
-                      <summary className="cursor-pointer list-none px-6 py-4 text-sm font-bold text-foreground flex items-center justify-between">
-                        <span>Campos legados de respaldo (sincronizados automáticamente)</span>
-                        <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                      </summary>
-                      <div className="space-y-6 border-t border-border px-6 py-6">
-                        {legacyFields.map(renderField)}
-                      </div>
-                    </details>
-                  )}
-                </>
+                <CompanyDataAccordion
+                  values={values}
+                  onPatch={(patch) => setValues((v) => ({ ...v, ...patch }))}
+                  locationFieldsContent={visibleFields.map(renderField)}
+                />
               ) : (
                 groups.map((group) => {
                   const groupFields = visibleFields.filter((f) => f.group === group);

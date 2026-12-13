@@ -28,6 +28,7 @@ import { siteServicesQuery } from "./servicios";
 import { menuItemsQuery } from "../lib/menu";
 import { getActiveTheme, applyThemeToDocument, buildThemeGlobalCss } from "../lib/theme";
 import { getCanonicalBaseUrl, getRobotsContent, getSeo } from "../lib/seo";
+import { resolveSiteSocialLinks } from "../lib/contact-config";
 import { toAbsoluteUrl } from "../lib/whatsapp-buttons";
 import { AmbientBackdrop } from "../components/AmbientBackdrop";
 import { safeEnsureQueryData } from "../lib/ssr-resilience";
@@ -136,7 +137,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     const favicon = siteContent?.site_favicon_url || "/favicon.ico";
     const businessName = siteContent?.site_business_name || "Will Design 3D";
     const areaServed = siteContent?.site_area_served || "";
-    const instagramUrl = siteContent?.contact_instagram_url || "https://www.instagram.com/will_design2020";
+    const sameAsUrls = resolveSiteSocialLinks(siteContent).map((s) => s.url);
+    const sameAs =
+      sameAsUrls.length > 0
+        ? sameAsUrls
+        : [siteContent?.contact_instagram_url || "https://www.instagram.com/will_design2020"];
 
     const title = seo.title;
     const desc = seo.description;
@@ -211,7 +216,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
                 url: `${baseUrl}/`,
                 description: desc,
                 areaServed: areaServed,
-                sameAs: [instagramUrl],
+                sameAs,
               },
               {
                 "@type": "WebSite",

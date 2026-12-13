@@ -11,8 +11,8 @@ import { safeEnsureQueryData } from "@/lib/ssr-resilience";
 import {
   parseContactBlocksOrder,
   parseContactChannels,
-  parseSocialLinks,
   resolvePrimaryWhatsappChannel,
+  resolveSiteSocialLinks,
   type ContactBlockKey,
 } from "@/lib/contact-config";
 import { SOCIAL_PLATFORM_LABELS, SocialPlatformIcon } from "@/components/SocialPlatformIcon";
@@ -93,7 +93,7 @@ function ContactoPage() {
 
   const blocksOrder = parseContactBlocksOrder(content?.contact_blocks_order);
   const channels = parseContactChannels(content?.contact_channels, content);
-  const socialLinks = parseSocialLinks(content?.contact_social_links, content);
+  const socialLinks = resolveSiteSocialLinks(content);
   const primaryWa = resolvePrimaryWhatsappChannel(channels, contact.whatsapp);
 
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {

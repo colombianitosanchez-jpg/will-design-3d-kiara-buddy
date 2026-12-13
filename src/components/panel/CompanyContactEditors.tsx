@@ -582,6 +582,7 @@ export function ContactSocialLinksEditor({
   );
 
   function commitLinks(next: ContactSocialLink[]) {
+    const hasInstagramEntry = next.some((s) => s.platform === "instagram");
     const firstIg = next.find((s) => s.platform === "instagram" && hasSocialUrl(s.url));
     onPatch({
       contact_social_links: JSON.stringify(next),
@@ -590,7 +591,12 @@ export function ContactSocialLinksEditor({
             contact_instagram_url: firstIg.url.trim(),
             contact_instagram_handle: firstIg.label.trim(),
           }
-        : {}),
+        : !hasInstagramEntry
+          ? {
+              contact_instagram_url: "",
+              contact_instagram_handle: "",
+            }
+          : {}),
     });
   }
 
@@ -610,9 +616,7 @@ export function ContactSocialLinksEditor({
 
   function handleDelete(id: string) {
     const remaining = links.filter((s) => s.id !== id);
-    onPatch({
-      contact_social_links: JSON.stringify(remaining),
-    });
+    commitLinks(remaining);
   }
 
   function handleDragEnd(event: DragEndEvent) {

@@ -1769,8 +1769,6 @@ function CTAButtonGroup({
   const iconPos = (values[iconPosKey] as any) || "none";
   const textColor = values[textColorKey] || "";
   const customHex = values[customHexKey] || "";
-  const opacityVal = values[`${prefix}opacity`] ? parseInt(values[`${prefix}opacity`], 10) : 100;
-  const opacityNum = isNaN(opacityVal) ? 100 : Math.max(10, Math.min(100, opacityVal));
   const buttonWidth = (values[`${prefix}width`] as "auto" | "full") || "auto";
   const shadeRaw = values[`${prefix}shade`] ?? "";
   const shadeNum = shadeRaw === "" || isNaN(Number(shadeRaw)) ? undefined : Math.max(0, Math.min(100, Number(shadeRaw)));
@@ -1923,7 +1921,6 @@ function CTAButtonGroup({
                 variant: "default",
                 width: buttonWidth,
                 position: "left",
-                opacity: opacityNum,
                 shade: shadeNum,
                 media_fit: mediaFit,
                 icon_shape: iconShape,

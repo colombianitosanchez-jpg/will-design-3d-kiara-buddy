@@ -3,9 +3,11 @@ import { Link, useMatches } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Menu, MessageCircle, ChevronDown, ShoppingCart } from "lucide-react";
 import { siteContentQuery, getContactInfo, waLink } from "@/lib/catalog";
+import { resolveSiteSocialLinks, type ContactSocialLink } from "@/lib/contact-config";
 import { openExternalUrl } from "@/lib/whatsapp";
 import { useCart } from "@/lib/cart";
 import { ShareButton, DEFAULT_SHARE_TEXT } from "@/components/ShareButton";
+import { SOCIAL_PLATFORM_LABELS, SocialPlatformIcon } from "@/components/SocialPlatformIcon";
 import { menuItemsQuery, menuHref, menuLeafHref, type MenuNodeData } from "@/lib/menu";
 import {
   DropdownMenu,
@@ -31,9 +33,9 @@ const NAV_AFTER = [
 ] as const;
 
 const linkClass =
-  "rounded-full px-3 py-2 text-sm font-medium text-foreground/80 transition hover:bg-muted hover:text-foreground";
+  "whitespace-nowrap rounded-full px-3 py-2 text-sm font-medium text-foreground/80 transition hover:bg-muted hover:text-foreground";
 const activeLinkClass =
-  "rounded-full px-3 py-2 text-sm font-semibold bg-muted text-foreground";
+  "whitespace-nowrap rounded-full px-3 py-2 text-sm font-semibold bg-muted text-foreground";
 
 /** Submenú recursivo (escritorio). Se abre al pasar el cursor. */
 function MenuNode({ node, onNavigate }: { node: MenuNodeData; onNavigate?: () => void }) {
@@ -237,7 +239,17 @@ function WhatsAppLink({
   );
 }
 
-function MobileNav({ roots, whatsappUrl }: { roots: MenuNodeData[]; whatsappUrl: string }) {
+function MobileNav({
+  roots,
+  whatsappUrl,
+  socialLinks,
+  businessName,
+}: {
+  roots: MenuNodeData[];
+  whatsappUrl: string;
+  socialLinks: ContactSocialLink[];
+  businessName: string;
+}) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
 
@@ -254,11 +266,10 @@ function MobileNav({ roots, whatsappUrl }: { roots: MenuNodeData[]; whatsappUrl:
       <SheetContent side="right" className="flex w-3/4 max-w-sm flex-col">
         <SheetHeader className="text-left">
           <SheetTitle className="text-base font-black tracking-tight">
-            Will Design{" "}
-            <span style={{ color: "var(--brand-orange)" }}>3D</span>
+            {businessName}
           </SheetTitle>
         </SheetHeader>
-        <nav className="mt-6 flex flex-col gap-1 overflow-y-auto">
+        <nav className="mt-6 flex flex-1 flex-col gap-1 overflow-y-auto">
           {roots.map((node) => (
             <MobileNode key={node.id} node={node} onNavigate={close} />
           ))}
@@ -290,13 +301,40 @@ function MobileNav({ roots, whatsappUrl }: { roots: MenuNodeData[]; whatsappUrl:
           </a>
           <div onClick={close} className="mt-2">
             <ShareButton
-              title="Will Design 3D"
+              title={businessName}
               text={DEFAULT_SHARE_TEXT}
               label="Compartir esta página"
               className="w-full justify-start rounded-lg px-3 text-sm font-medium"
             />
           </div>
         </nav>
+
+        {socialLinks.length > 0 && (
+          <div className="mt-auto border-t border-border pt-4">
+            <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Redes sociales
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {socialLinks.map((link) => {
+                const label = link.label || SOCIAL_PLATFORM_LABELS[link.platform] || link.platform;
+                return (
+                  <a
+                    key={link.id}
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={close}
+                    aria-label={label}
+                    title={label}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-muted/40 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <SocialPlatformIcon platform={link.platform} className="h-4 w-4" />
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </SheetContent>
     </Sheet>
   );
@@ -314,6 +352,8 @@ export function SiteHeader() {
     initialData: rootLoaderData?.menuItems,
   });
   const contact = getContactInfo(content);
+  const socialLinks = resolveSiteSocialLinks(content);
+  const desktopSocialLinks = socialLinks.slice(0, 3);
   const logoUrl = content?.site_logo_url?.trim();
   const businessName = content?.site_business_name?.trim() || "Will Design 3D";
   const subtitle = content?.site_subtitle?.trim() || "";
@@ -350,7 +390,7 @@ export function SiteHeader() {
           </div>
         </Link>
 
-        <nav className="hidden items-center gap-4 xl:gap-6 lg:flex">
+        <nav className="hidden items-center gap-3 xl:gap-5 lg:flex">
           {roots.map((node) => (
             <DesktopRoot key={node.id} node={node} />
           ))}
@@ -365,18 +405,43 @@ export function SiteHeader() {
               {l.label}
             </Link>
           ))}
+
+          {desktopSocialLinks.length > 0 && (
+            <div
+              className="flex shrink-0 items-center gap-1"
+              aria-label="Redes sociales"
+            >
+              {desktopSocialLinks.map((link) => {
+                const label = link.label || SOCIAL_PLATFORM_LABELS[link.platform] || link.platform;
+                return (
+                  <a
+                    key={link.id}
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={label}
+                    title={label}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <SocialPlatformIcon platform={link.platform} className="h-4 w-4" />
+                  </a>
+                );
+              })}
+            </div>
+          )}
+
           <ShareButton
-            title="Will Design 3D"
+            title={businessName}
             text={DEFAULT_SHARE_TEXT}
-            className="ml-1 rounded-full border border-border text-foreground/80 hover:bg-muted"
+            className="ml-1 shrink-0 rounded-full border border-border text-foreground/80 hover:bg-muted"
           />
-          <CartLink className="ml-1" />
-          <WhatsAppLink url={WHATSAPP_URL} className="ml-2" />
+          <CartLink className="ml-1 shrink-0" />
+          <WhatsAppLink url={WHATSAPP_URL} className="ml-2 shrink-0 whitespace-nowrap" />
         </nav>
 
         <div className="flex items-center gap-2 lg:hidden">
           <ShareButton
-            title="Will Design 3D"
+            title={businessName}
             text={DEFAULT_SHARE_TEXT}
             className="rounded-full border border-border"
           />
@@ -397,7 +462,12 @@ export function SiteHeader() {
             <MessageCircle className="h-4 w-4" />
           </a>
           <WhatsAppLink url={WHATSAPP_URL} className="hidden sm:flex" />
-          <MobileNav roots={roots} whatsappUrl={WHATSAPP_URL} />
+          <MobileNav
+            roots={roots}
+            whatsappUrl={WHATSAPP_URL}
+            socialLinks={socialLinks}
+            businessName={businessName}
+          />
         </div>
       </div>
     </header>
