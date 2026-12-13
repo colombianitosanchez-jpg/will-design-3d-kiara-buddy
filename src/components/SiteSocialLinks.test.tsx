@@ -165,5 +165,75 @@ describe("Renderizado público de redes sociales", () => {
     expect(html).toContain('href="https://ejemplo.com/guia"');
     expect(html).toContain("Guía PDF");
   });
+
+  it("SiteFooter muestra todos los canales directos con su etiqueta y SiteHeader usa solo el de pedidos rápidos", async () => {
+    const { SiteFooter } = await import("@/components/SiteFooter");
+    const { SiteHeader } = await import("@/components/SiteHeader");
+    const multiChannelContent: Record<string, string> = {
+      ...mockSiteContent,
+      contact_channels: JSON.stringify([
+        {
+          id: "wa-1",
+          type: "whatsapp",
+          label: "WhatsApp",
+          value: "573156724474",
+          displayValue: "+57 315 672 4474",
+          isPrimaryOrder: false,
+        },
+        {
+          id: "wa-2",
+          type: "whatsapp",
+          label: "WhatsApp Taller",
+          value: "573004150204",
+          displayValue: "+573004150204",
+          isPrimaryOrder: true,
+        },
+        {
+          id: "tel-1",
+          type: "phone",
+          label: "Teléfono Fijo",
+          value: "+576012345678",
+          displayValue: "(601) 234 5678",
+        },
+        {
+          id: "mail-1",
+          type: "email",
+          label: "Correo",
+          value: "hola@willdesign3d.com",
+          displayValue: "hola@willdesign3d.com",
+        },
+      ]),
+    };
+
+    const qcFooter = new QueryClient();
+    qcFooter.setQueryData(["site_content"], multiChannelContent);
+    const footerHtml = renderToString(
+      <QueryClientProvider client={qcFooter}>
+        <SiteFooter />
+      </QueryClientProvider>,
+    );
+
+    expect(footerHtml).toContain("WhatsApp");
+    expect(footerHtml).toContain("+57 315 672 4474");
+    expect(footerHtml).toContain("https://wa.me/573156724474");
+    expect(footerHtml).toContain("WhatsApp Taller");
+    expect(footerHtml).toContain("+573004150204");
+    expect(footerHtml).toContain("https://wa.me/573004150204");
+    expect(footerHtml).toContain("Teléfono Fijo");
+    expect(footerHtml).toContain('href="tel:+576012345678"');
+    expect(footerHtml).toContain("Correo");
+    expect(footerHtml).toContain('href="mailto:hola@willdesign3d.com"');
+
+    const qcHeader = new QueryClient();
+    qcHeader.setQueryData(["site_content"], multiChannelContent);
+    const headerHtml = renderToString(
+      <QueryClientProvider client={qcHeader}>
+        <SiteHeader />
+      </QueryClientProvider>,
+    );
+
+    expect(headerHtml).toContain("https://wa.me/573004150204");
+    expect(headerHtml).not.toContain("https://wa.me/573156724474");
+  });
 });
 

@@ -349,9 +349,11 @@ export function ContactChannelsEditor({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  function commitChannels(next: ContactChannel[]) {
+  function commitChannels(next: ContactChannel[], options?: { clearIfNoUsable?: boolean }) {
     // Only a complete number may replace the main WhatsApp the store uses for orders;
     // a row that is still being typed must never blank it.
+    const hasAnyWaRow = next.some((c) => c.type === "whatsapp");
+    const hasAnyEmailRow = next.some((c) => c.type === "email");
     const usableWa = next.filter(
       (c) => c.type === "whatsapp" && c.value.replace(/\D/g, "").length >= 7,
     );
@@ -365,8 +367,17 @@ export function ContactChannelsEditor({
             contact_whatsapp: primaryWa.value.replace(/\D/g, "") || primaryWa.value.trim(),
             contact_whatsapp_display: primaryWa.displayValue?.trim() || primaryWa.value.trim(),
           }
-        : {}),
-      ...(firstEmail ? { contact_email: firstEmail.value.trim() } : {}),
+        : !hasAnyWaRow || options?.clearIfNoUsable
+          ? {
+              contact_whatsapp: "",
+              contact_whatsapp_display: "",
+            }
+          : {}),
+      ...(firstEmail
+        ? { contact_email: firstEmail.value.trim() }
+        : !hasAnyEmailRow || options?.clearIfNoUsable
+          ? { contact_email: "" }
+          : {}),
     });
   }
 
@@ -400,7 +411,7 @@ export function ContactChannelsEditor({
 
   function handleDelete(id: string) {
     const remaining = channels.filter((c) => c.id !== id);
-    onPatch({ contact_channels: JSON.stringify(remaining) });
+    commitChannels(remaining, { clearIfNoUsable: true });
   }
 
   function handleDragEnd(event: DragEndEvent) {

@@ -17,6 +17,7 @@ export const Route = createFileRoute("/llms.txt")({
             "site_description",
             "hero_subtitle",
             "contact_location_text",
+            "contact_channels",
             "contact_whatsapp",
             "contact_whatsapp_display",
             "contact_instagram_handle",

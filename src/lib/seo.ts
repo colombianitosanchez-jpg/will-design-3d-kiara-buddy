@@ -1,6 +1,6 @@
 import { firstStaticShareImage } from "./share-image";
 import { productPlainText, productSummary } from "./product-description";
-import { resolveSiteSocialLinks, type SocialPlatform } from "./contact-config";
+import { parseContactChannels, resolveSiteSocialLinks, type SocialPlatform } from "./contact-config";
 
 import { DEFAULT_SITE_URL } from "./site-url";
 
@@ -130,12 +130,26 @@ export function buildLlmsTxt(input: {
     "Taller especializado en impresión 3D, prototipado rápido, diseño mecánico, escaneo 3D y venta de equipos e insumos en Bogotá, Colombia.";
 
   const location = siteContent.contact_location_text?.trim() || "Bogotá, Colombia";
-  const waDisplay = siteContent.contact_whatsapp_display?.trim() || "";
-  const waNumber = siteContent.contact_whatsapp?.trim() || "";
-  const waLine =
-    waDisplay && waNumber
-      ? `${waDisplay} (${waNumber})`
-      : waDisplay || waNumber || "Consultar en el sitio web";
+  const channels = parseContactChannels(siteContent.contact_channels, siteContent);
+  const channelLines = channels.length
+    ? channels.map((ch) => {
+        const disp = ch.displayValue?.trim() || "";
+        if (ch.type === "whatsapp") {
+          const cleanNum = ch.value.replace(/\D/g, "") || ch.value.trim();
+          const value =
+            disp && cleanNum && disp !== cleanNum
+              ? `${disp} (${cleanNum})`
+              : disp || cleanNum || "Consultar en el sitio web";
+          return `- **${ch.label}:** ${value}`;
+        }
+        if (ch.type === "phone") {
+          const rawVal = ch.value.trim();
+          const value = disp && rawVal && disp !== rawVal ? `${disp} (${rawVal})` : disp || rawVal;
+          return `- **${ch.label}:** ${value}`;
+        }
+        return `- **${ch.label}:** ${disp || ch.value.trim()}`;
+      })
+    : [`- **WhatsApp:** Consultar en el sitio web`];
 
   const platformLabels: Record<SocialPlatform, string> = {
     instagram: "Instagram",
@@ -161,12 +175,17 @@ export function buildLlmsTxt(input: {
     : [`- **Instagram:** https://www.instagram.com/will_design2020`];
 
   const email = siteContent.contact_email?.trim() || "";
+  const hasEmailInChannels =
+    Boolean(email) &&
+    channels.some(
+      (c) => c.type === "email" && c.value.trim().toLowerCase() === email.toLowerCase(),
+    );
 
   const companyLines = [
     `- **Ubicación:** ${location}`,
-    `- **WhatsApp:** ${waLine}`,
+    ...channelLines,
     ...socialLines,
-    ...(email ? [`- **Correo:** ${email}`] : []),
+    ...(email && !hasEmailInChannels ? [`- **Correo:** ${email}`] : []),
     `- **Sitio Web:** ${baseUrl}`,
   ];
 

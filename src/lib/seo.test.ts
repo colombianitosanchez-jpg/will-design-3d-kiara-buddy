@@ -139,6 +139,38 @@ describe("Arquitectura SEO y dominio canónico", () => {
 
     const dynamicMd = buildLlmsTxt({
       siteContent: {
+        contact_channels: JSON.stringify([
+          {
+            id: "wa-1",
+            type: "whatsapp",
+            label: "WhatsApp",
+            value: "573156724474",
+            displayValue: "+57 315 672 4474",
+            isPrimaryOrder: true,
+          },
+          {
+            id: "wa-2",
+            type: "whatsapp",
+            label: "WhatsApp Taller",
+            value: "573004150204",
+            displayValue: "+573004150204",
+          },
+          {
+            id: "tel-1",
+            type: "phone",
+            label: "Teléfono Fijo",
+            value: "+576012345678",
+            displayValue: "(601) 234 5678",
+          },
+          {
+            id: "mail-1",
+            type: "email",
+            label: "Correo",
+            value: "hola@willdesign3d.com",
+            displayValue: "hola@willdesign3d.com",
+          },
+        ]),
+        contact_email: "hola@willdesign3d.com",
         contact_social_links: JSON.stringify([
           { id: "ig", platform: "instagram", label: "@will_design2020", url: "https://www.instagram.com/will_design2020/" },
           { id: "fb", platform: "facebook", label: "Will Design", url: "https://share.google/libEY9KYSQgYirKkF" },
@@ -146,6 +178,10 @@ describe("Arquitectura SEO y dominio canónico", () => {
         ]),
       },
     });
+    expect(dynamicMd).toContain("- **WhatsApp:** +57 315 672 4474 (573156724474)");
+    expect(dynamicMd).toContain("- **WhatsApp Taller:** +573004150204 (573004150204)");
+    expect(dynamicMd).toContain("- **Teléfono Fijo:** (601) 234 5678 (+576012345678)");
+    expect(dynamicMd.match(/hola@willdesign3d\.com/g)).toHaveLength(1);
     expect(dynamicMd).toContain("- **Instagram:** @will_design2020 (https://www.instagram.com/will_design2020/)");
     expect(dynamicMd).toContain("- **Facebook:** Will Design (https://share.google/libEY9KYSQgYirKkF)");
     expect(dynamicMd).toContain("- **TikTok:** willdesign2020 (https://www.tiktok.com/@willdesign202)");

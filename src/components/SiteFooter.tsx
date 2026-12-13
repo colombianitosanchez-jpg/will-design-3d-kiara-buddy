@@ -1,12 +1,12 @@
 import { useState, useEffect } from "react";
 import { Link, useMatches } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { MessageCircle, MapPin } from "lucide-react";
+import { MessageCircle, MapPin, Phone, Mail } from "lucide-react";
 import { toast } from "sonner";
 import { ShareButton } from "@/components/ShareButton";
 import { SOCIAL_PLATFORM_LABELS, SocialPlatformIcon } from "@/components/SocialPlatformIcon";
 import { siteContentQuery, categoriesQuery, getContactInfo, waLink, type Category } from "@/lib/catalog";
-import { resolveSiteSocialLinks } from "@/lib/contact-config";
+import { parseContactChannels, resolveSiteSocialLinks } from "@/lib/contact-config";
 import { menuItemsQuery, selectFooterMenuLinks, type MenuNodeData } from "@/lib/menu";
 import { openExternalUrl } from "@/lib/whatsapp";
 import { siteServicesQuery } from "@/routes/servicios";
@@ -51,6 +51,7 @@ export function SiteFooter() {
   });
 
   const contact = getContactInfo(content);
+  const contactChannels = parseContactChannels(content?.contact_channels, content);
   const socialLinks = resolveSiteSocialLinks(content);
   const logoUrl = content?.site_logo_url?.trim();
   const businessName = content?.site_business_name?.trim() || "Will Design 3D";
@@ -167,32 +168,73 @@ export function SiteFooter() {
             Contacto
           </p>
           <ul className="mt-3 space-y-3 text-sm">
-            {(contact.whatsapp || contact.whatsapp_display) && (
-              <li>
-                <a
-                  href={waLink(contact.whatsapp) || "#"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`WhatsApp ${contact.whatsapp_display || contact.whatsapp}`}
-                  onClick={(e) => {
-                    const url = waLink(contact.whatsapp);
-                    if (!url) {
-                      e.preventDefault();
-                      toast.error("Configura WhatsApp en /panel/marca");
-                      return;
-                    }
-                    if (typeof window !== "undefined" && window.self !== window.top) {
-                      e.preventDefault();
-                      openExternalUrl(url);
-                    }
-                  }}
-                  className="inline-flex items-center gap-2 font-semibold hover:underline"
-                >
-                  <MessageCircle className="h-4 w-4 shrink-0 text-[var(--brand-orange)]" aria-hidden="true" />
-                  <span>{contact.whatsapp_display || contact.whatsapp}</span>
-                </a>
-              </li>
-            )}
+            {contactChannels.map((ch) => {
+              const display = ch.displayValue || ch.value;
+              if (ch.type === "whatsapp") {
+                const url = waLink(ch.value);
+                return (
+                  <li key={ch.id}>
+                    <a
+                      href={url || "#"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${ch.label}: ${display}`}
+                      onClick={(e) => {
+                        if (!url) {
+                          e.preventDefault();
+                          toast.error("Configura WhatsApp en /panel/marca");
+                          return;
+                        }
+                        if (typeof window !== "undefined" && window.self !== window.top) {
+                          e.preventDefault();
+                          openExternalUrl(url);
+                        }
+                      }}
+                      className="inline-flex items-start gap-2 hover:underline"
+                    >
+                      <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-orange)]" aria-hidden="true" />
+                      <span className="min-w-0 leading-snug">
+                        <span className="block text-[11px] font-medium text-muted-foreground">{ch.label}</span>
+                        <span className="block font-semibold">{display}</span>
+                      </span>
+                    </a>
+                  </li>
+                );
+              }
+              if (ch.type === "phone") {
+                const cleanTel = ch.value.replace(/[^\d+]/g, "");
+                return (
+                  <li key={ch.id}>
+                    <a
+                      href={`tel:${cleanTel}`}
+                      aria-label={`${ch.label}: ${display}`}
+                      className="inline-flex items-start gap-2 hover:underline"
+                    >
+                      <Phone className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-teal-deep)]" aria-hidden="true" />
+                      <span className="min-w-0 leading-snug">
+                        <span className="block text-[11px] font-medium text-muted-foreground">{ch.label}</span>
+                        <span className="block font-semibold">{display}</span>
+                      </span>
+                    </a>
+                  </li>
+                );
+              }
+              return (
+                <li key={ch.id}>
+                  <a
+                    href={`mailto:${ch.value.trim()}`}
+                    aria-label={`${ch.label}: ${display}`}
+                    className="inline-flex items-start gap-2 hover:underline"
+                  >
+                    <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-wine)]" aria-hidden="true" />
+                    <span className="min-w-0 leading-snug">
+                      <span className="block text-[11px] font-medium text-muted-foreground">{ch.label}</span>
+                      <span className="block font-semibold">{display}</span>
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
             {socialLinks.map((link) => {
               const label = link.label || SOCIAL_PLATFORM_LABELS[link.platform] || link.platform;
               return (
