@@ -35,38 +35,44 @@ const mockSiteContent: Record<string, string> = {
   ]),
 };
 
-vi.mock("@tanstack/react-router", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
-  return {
-    ...actual,
-    Link: ({
-      to,
-      children,
-      activeProps: _activeProps,
-      ...rest
-    }: {
-      to?: string;
-      children?: React.ReactNode;
-      activeProps?: unknown;
-      [key: string]: unknown;
-    }) => (
-      <a href={typeof to === "string" ? to : "/"} {...rest}>
-        {children}
-      </a>
-    ),
-    useMatches: () => [
-      {
-        routeId: "__root__",
-        loaderData: {
-          siteContent: mockSiteContent,
-          menuItems: [],
-          categories: [],
-          siteServices: [],
-        },
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => () => ({}),
+  isRedirect: () => false,
+  useRouter: () => ({}),
+  Link: ({
+    to,
+    children,
+    activeProps: _activeProps,
+    ...rest
+  }: {
+    to?: string;
+    children?: React.ReactNode;
+    activeProps?: unknown;
+    [key: string]: unknown;
+  }) => (
+    <a href={typeof to === "string" ? to : "/"} {...rest}>
+      {children}
+    </a>
+  ),
+  useMatches: () => [
+    {
+      routeId: "__root__",
+      loaderData: {
+        siteContent: mockSiteContent,
+        menuItems: [],
+        categories: [],
+        siteServices: [],
       },
-    ],
-  };
-});
+    },
+  ],
+}));
+
+vi.mock("@/routes/servicios", () => ({
+  siteServicesQuery: () => ({
+    queryKey: ["site-services-public"],
+    queryFn: async () => [],
+  }),
+}));
 
 vi.mock("@/lib/cart", () => ({
   useCart: () => ({ count: 0 }),
