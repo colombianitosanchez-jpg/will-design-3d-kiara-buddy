@@ -29,8 +29,8 @@ export const TELEGRAM_EVENT_LABELS: { key: TelegramEventKey; label: string; desc
   },
   {
     key: "tg_payment_confirmed",
-    label: "Pagos Confirmados / Wompi",
-    description: "Alerta cuando se aprueba un comprobante o entra un webhook de pago aprobado.",
+    label: "Pagos Confirmados o Rechazados",
+    description: "Alerta cuando se aprueba o rechaza un comprobante, o cuando una pasarela informa el resultado del pago.",
   },
   {
     key: "tg_status_change",
@@ -340,6 +340,25 @@ export function buildTelegramVoucherHtml(input: {
     `🔎 <b>Referencia:</b> <code>${escapeTelegramHtml(input.paymentReference)}</code>`,
     `🔗 <a href="${PUBLIC_PANEL_ORDERS_URL}">Verificar comprobante en Panel</a>`,
   ].join("\n");
+}
+
+export function buildTelegramPaymentRejectedHtml(input: {
+  orderId: string;
+  customerName?: string | null;
+  totalCop?: number | null;
+  paymentMethodName?: string | null;
+  reason?: string | null;
+  source: string;
+}): string {
+  const lines = [
+    `❌ <b>Pago rechazado</b> · ${escapeTelegramHtml(formatOrderCode(input.orderId))}`,
+    `👤 ${escapeTelegramHtml(input.customerName?.trim() || "Cliente")}`,
+  ];
+  if (input.totalCop != null) lines.push(`💰 ${escapeTelegramHtml(formatCopCurrency(input.totalCop))}`);
+  if (input.paymentMethodName?.trim()) lines.push(`💳 ${escapeTelegramHtml(input.paymentMethodName.trim())}`);
+  if (input.reason?.trim()) lines.push(`📝 ${escapeTelegramHtml(input.reason.trim())}`);
+  lines.push(`🔎 ${escapeTelegramHtml(input.source)}`);
+  return lines.join("\n");
 }
 
 export function buildTelegramPaymentConfirmedHtml(input: {

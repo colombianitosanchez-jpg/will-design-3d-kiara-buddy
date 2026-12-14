@@ -1,6 +1,7 @@
 import {
   buildTelegramOrderHtml,
   buildTelegramPaymentConfirmedHtml,
+  buildTelegramPaymentRejectedHtml,
   buildTelegramQuoteHtml,
   buildTelegramStatusChangeHtml,
   buildTelegramVoucherHtml,
@@ -200,6 +201,27 @@ export async function notifyTelegramPaymentConfirmed(input: {
     });
   } catch (err) {
     console.error("[Telegram] notifyTelegramPaymentConfirmed:", err);
+  }
+}
+
+export async function notifyTelegramPaymentRejected(input: {
+  orderId: string;
+  customerName?: string | null;
+  totalCop?: number | null;
+  paymentMethodName?: string | null;
+  reason?: string | null;
+  source: string;
+}): Promise<void> {
+  try {
+    const cfg = await shouldNotify("tg_payment_confirmed");
+    if (!cfg) return;
+    await sendTelegramNotification({
+      text: buildTelegramPaymentRejectedHtml(input),
+      overrideToken: cfg.botToken,
+      overrideChatId: cfg.chatId,
+    });
+  } catch (err) {
+    console.error("[Telegram] notifyTelegramPaymentRejected:", err);
   }
 }
 

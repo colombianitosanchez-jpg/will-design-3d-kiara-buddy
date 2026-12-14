@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import { rejectableStatuses } from "@/lib/payment-report";
 
 async function assertTeam(context: { supabase: unknown; userId: string }) {
   const supabase = context.supabase as {
@@ -74,15 +75,41 @@ export const rejectPayment = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
-    await assertTeam(context as never);
+    const role = await assertTeam(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin
+    const note = data.note || "No pudimos verificar el pago. Escríbenos por WhatsApp.";
+    // Un pago ya confirmado solo lo puede revertir el Super Admin: un empleado
+    // rechaza comprobantes pendientes, nunca deshace un cobro aprobado.
+    const statuses = rejectableStatuses(role);
+    const { data: rows, error } = await supabaseAdmin
       .from("orders")
-      .update({
-        payment_status: "rechazado",
-        payment_note: data.note || "No pudimos verificar el pago. Escríbenos por WhatsApp.",
-      })
-      .eq("id", data.order_id);
+      .update({ payment_status: "rechazado", payment_note: note })
+      .eq("id", data.order_id)
+      .in("payment_status", statuses)
+      .select("id, customer_name, total_cop, payment_method_name");
     if (error) throw new Error(error.message);
+    const order = rows?.[0];
+    if (!order) {
+      throw new Error(
+        role === "super_admin"
+          ? "No encontramos ese pedido o ya estaba rechazado."
+          : "Este pago ya fue confirmado o rechazado. Solo el Super Admin puede cambiarlo.",
+      );
+    }
+
+    try {
+      const { notifyTelegramPaymentRejected } = await import("@/lib/telegram.server");
+      await notifyTelegramPaymentRejected({
+        orderId: order.id,
+        customerName: order.customer_name ?? null,
+        totalCop: order.total_cop ?? null,
+        paymentMethodName: order.payment_method_name ?? null,
+        reason: note,
+        source: "Rechazado en Panel",
+      });
+    } catch (err) {
+      console.error("[Telegram] Error notificando pago rechazado:", err);
+    }
+
     return { ok: true as const };
   });

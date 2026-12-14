@@ -57,12 +57,21 @@ export async function processPaymentWebhook({
   secret,
   supabaseAdmin,
   notifyTelegram,
+  notifyRejected,
 }: {
   rawBody: string;
   signature: string | null;
   secret: string | undefined;
   supabaseAdmin: SupabaseAdminLike;
   notifyTelegram: NotifyTelegramFn;
+  notifyRejected?: (args: {
+    orderId: string;
+    customerName: string | null;
+    totalCop: number | null;
+    paymentMethodName: string | null;
+    reason: string;
+    source: string;
+  }) => Promise<unknown>;
 }): Promise<{ status: number; body: string | Record<string, unknown> }> {
   if (!secret) return { status: 503, body: "Not configured" };
 
@@ -153,6 +162,21 @@ export async function processPaymentWebhook({
     })
     .eq("id", order.id);
   if (rejectedError) return { status: 500, body: "Update failed" };
+
+  if (notifyRejected) {
+    try {
+      await notifyRejected({
+        orderId: order.id,
+        customerName: order.customer_name ?? null,
+        totalCop: order.total_cop ?? null,
+        paymentMethodName: order.payment_method_name ?? null,
+        reason: "La pasarela rechazó el pago.",
+        source: "Webhook Pasarela",
+      });
+    } catch (err) {
+      console.error("[Telegram] Error notificando rechazo de pasarela:", err);
+    }
+  }
 
   return { status: 200, body: { ok: true, order_id: order.id } };
 }

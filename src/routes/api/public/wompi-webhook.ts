@@ -183,6 +183,19 @@ export const Route = createFileRoute("/api/public/wompi-webhook")({
               payment_note: `Wompi reportó estado ${txStatus}.`,
             })
             .eq("id", orderRow.id);
+          try {
+            const { notifyTelegramPaymentRejected } = await import("@/lib/telegram.server");
+            await notifyTelegramPaymentRejected({
+              orderId: orderRow.id,
+              customerName: orderRow.customer_name,
+              totalCop: orderRow.total_cop,
+              paymentMethodName: orderRow.payment_method_name ?? "Wompi",
+              reason: `Wompi reportó estado ${txStatus}.`,
+              source: "Wompi",
+            });
+          } catch (err) {
+            console.error("[Telegram] Wompi webhook reject alert error:", err);
+          }
         }
 
         return Response.json({ ok: true, status: txStatus, order_id: orderRow.id });

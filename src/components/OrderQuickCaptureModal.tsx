@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { CheckCircle2, Loader2, MessageCircle, ShieldCheck } from "lucide-react";
@@ -58,6 +59,7 @@ export function OrderQuickCaptureModal({
     orderCode: string;
     totalCop: number;
     whatsappUrl: string;
+    publicToken: string;
   } | null>(null);
 
   if (!product && !service) return null;
@@ -137,6 +139,7 @@ export function OrderQuickCaptureModal({
         orderCode: res.order_code,
         totalCop: res.total_cop,
         whatsappUrl: url,
+        publicToken: res.public_token,
       });
       toast.success(`Pedido ${res.order_code} registrado. Redirigiendo a WhatsApp…`);
       openExternalUrl(url);
@@ -197,6 +200,15 @@ export function OrderQuickCaptureModal({
                 <MessageCircle className="h-4 w-4" />
                 Abrir WhatsApp con mi pedido {confirmed.orderCode}
               </a>
+              {confirmed.publicToken ? (
+                <Link
+                  to="/pedido/$token"
+                  params={{ token: confirmed.publicToken }}
+                  className="inline-flex h-11 items-center justify-center rounded-full border border-border px-5 text-sm font-bold text-foreground transition hover:bg-muted"
+                >
+                  Ver el estado de mi pedido
+                </Link>
+              ) : null}
               <Button
                 type="button"
                 variant="outline"

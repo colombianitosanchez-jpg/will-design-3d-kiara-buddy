@@ -9,7 +9,7 @@ export const Route = createFileRoute("/api/public/hooks/payment-webhook")({
         const rawBody = await request.text();
         const signature = request.headers.get("x-payment-signature");
 
-        const [{ supabaseAdmin }, { notifyTelegramPaymentConfirmed }] = await Promise.all([
+        const [{ supabaseAdmin }, { notifyTelegramPaymentConfirmed, notifyTelegramPaymentRejected }] = await Promise.all([
           import("@/integrations/supabase/client.server"),
           import("@/lib/telegram.server"),
         ]);
@@ -20,6 +20,7 @@ export const Route = createFileRoute("/api/public/hooks/payment-webhook")({
           secret,
           supabaseAdmin: supabaseAdmin as never,
           notifyTelegram: notifyTelegramPaymentConfirmed,
+          notifyRejected: notifyTelegramPaymentRejected,
         });
 
         if (typeof result.body === "string") {

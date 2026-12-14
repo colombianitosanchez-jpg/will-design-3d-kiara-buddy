@@ -32,7 +32,9 @@ export const createOrderRequest = createServerFn({ method: "POST" })
       if (data.variant_id) {
         const variants = parseVariants(product.variants);
         const variant = variants.find((v) => v.id === data.variant_id);
-        if (!variant) throw new Error("Variante no encontrada");
+        if (!variant || !variant.is_active) {
+          throw new Error("Esa opción del producto ya no está disponible. Elige otra.");
+        }
         unitPrice = variant.price_cop ?? product.price_cop;
         itemLabel = `${product.name} — ${variant.name}`;
       }
@@ -80,7 +82,7 @@ export const createOrderRequest = createServerFn({ method: "POST" })
         total_cop: total,
         status: "pendiente",
       })
-      .select("id")
+      .select("id, public_token")
       .single();
     if (oErr) throw new Error(oErr.message);
 
@@ -91,7 +93,11 @@ export const createOrderRequest = createServerFn({ method: "POST" })
       quantity: data.quantity,
       unit_price_cop: unitPrice,
     });
-    if (iErr) throw new Error(iErr.message);
+    if (iErr) {
+      // Sin su línea el pedido quedaría vacío en el panel: se revierte.
+      await supabaseAdmin.from("orders").delete().eq("id", order.id);
+      throw new Error("No pudimos registrar tu pedido. Intenta de nuevo.");
+    }
 
     try {
       const { notifyTelegramNewOrder } = await import("@/lib/telegram.server");
@@ -123,6 +129,7 @@ export const createOrderRequest = createServerFn({ method: "POST" })
       ok: true as const,
       order_id: order.id,
       order_code: formatOrderCode(order.id),
+      public_token: order.public_token as string,
       total_cop: total,
     };
   });

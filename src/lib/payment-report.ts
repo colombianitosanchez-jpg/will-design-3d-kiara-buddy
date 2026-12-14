@@ -45,3 +45,14 @@ export function canReportPayment(order: { status: string; payment_status: string
   if (order.status === "cancelado") return false;
   return (REPORTABLE_PAYMENT_STATUSES as readonly string[]).includes(order.payment_status);
 }
+
+/**
+ * Estados de pago que cada rol puede pasar a «rechazado» desde el panel.
+ * Un pago ya confirmado solo lo revierte el Super Admin.
+ */
+export function rejectableStatuses(
+  role: string,
+): Array<"esperando_pago" | "comprobante_enviado" | "pagado"> {
+  const pending = ["esperando_pago", "comprobante_enviado"] as const;
+  return role === "super_admin" ? [...pending, "pagado"] : pending;
+}

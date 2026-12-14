@@ -32,13 +32,20 @@ export const Route = createFileRoute("/api/public/hooks/process-notifications")(
 
         const { data: cfg } = await supabaseAdmin
           .from("notification_settings")
-          .select("is_enabled, whatsapp_api_url")
+          .select("is_enabled, whatsapp_api_url, working_days, work_start_hour, work_end_hour, timezone")
           .order("created_at", { ascending: true })
           .limit(1)
           .maybeSingle();
 
         if (!cfg?.is_enabled) {
           return Response.json({ ok: true, skipped: "notificaciones desactivadas" });
+        }
+
+        // Los mensajes ya se programan para el siguiente horario hábil; esta
+        // comprobación evita envíos nocturnos si el programador corre con retraso.
+        const { isWithinWorkingHours } = await import("@/lib/notifications.server");
+        if (!isWithinWorkingHours(cfg)) {
+          return Response.json({ ok: true, skipped: "fuera del horario de atención" });
         }
 
         const { data: pending } = await supabaseAdmin

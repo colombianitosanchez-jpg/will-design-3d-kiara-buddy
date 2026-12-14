@@ -13,7 +13,7 @@ export const createCartOrder = createServerFn({ method: "POST" })
     const serviceItems = data.items.filter((i) => i.kind === "service" && i.service_slug);
 
     const { parseLineKey, normalizeMethodIds, effectiveAllowed } = await import("@/lib/payment-rules");
-    const { parseVariants } = await import("@/lib/product-variants");
+    const { resolveCartLine } = await import("@/lib/cart-lines");
     const ids = [...new Set(productItems.map((i) => parseLineKey(i.product_id).productId))].filter((id) =>
       /^[0-9a-f-]{36}$/i.test(id),
     );
@@ -29,9 +29,7 @@ export const createCartOrder = createServerFn({ method: "POST" })
       throw new Error("Hay productos que solo se venden por cotización: escríbenos para cotizarlos");
     }
 
-    const available = new Map(
-      (products ?? []).filter((p) => p.active && !p.quote_only).map((p) => [p.id, p] as const),
-    );
+    const byId = new Map((products ?? []).map((p) => [p.id, p] as const));
     const lines: {
       product_id: string | null;
       product_name: string;
@@ -41,19 +39,19 @@ export const createCartOrder = createServerFn({ method: "POST" })
     const lineAllowed: (string[] | null)[] = [];
     for (const i of productItems) {
       const { productId, variantId } = parseLineKey(i.product_id);
-      const p = available.get(productId);
-      if (!p) continue;
-      const variant = variantId
-        ? parseVariants(p.variants).find((v) => v.id === variantId && v.is_active) ?? null
-        : null;
+      const p = byId.get(productId);
+      const line = resolveCartLine(p, variantId);
       lineAllowed.push(
-        effectiveAllowed(normalizeMethodIds(p.allowed_payment_method_ids), variant?.allowed_payment_method_ids ?? null),
+        effectiveAllowed(
+          normalizeMethodIds(p?.allowed_payment_method_ids),
+          line.variant?.allowed_payment_method_ids ?? null,
+        ),
       );
       lines.push({
-        product_id: p.id,
-        product_name: variant ? `${p.name} — ${variant.name}` : p.name,
+        product_id: p?.id ?? null,
+        product_name: line.product_name,
         quantity: i.quantity,
-        unit_price_cop: variant?.price_cop ?? p.price_cop,
+        unit_price_cop: line.unit_price_cop,
       });
     }
 
@@ -138,7 +136,11 @@ export const createCartOrder = createServerFn({ method: "POST" })
     const { error: iErr } = await supabaseAdmin
       .from("order_items")
       .insert(lines.map((l) => ({ ...l, order_id: order.id })));
-    if (iErr) throw new Error(iErr.message);
+    if (iErr) {
+      // Sin sus líneas el pedido quedaría vacío en el panel: se revierte.
+      await supabaseAdmin.from("orders").delete().eq("id", order.id);
+      throw new Error("No pudimos registrar tu pedido. Intenta de nuevo.");
+    }
 
     try {
       const { notifyTelegramNewOrder } = await import("@/lib/telegram.server");
