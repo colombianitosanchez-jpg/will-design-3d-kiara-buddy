@@ -13,6 +13,8 @@ const { mockState } = vi.hoisted(() => ({
     categories: [] as Array<{ name: string }>,
     products: [] as Array<{ name: string; slug: string; price_cop: number }>,
     knowledgeBase: [] as Array<{ title: string; content: string }>,
+    orders: [] as Array<Record<string, unknown>>,
+    quotes: [] as Array<Record<string, unknown>>,
     queriedTables: [] as string[],
     productsLimit: null as number | null,
   },
@@ -27,6 +29,8 @@ function makeQuery(table: string) {
       return limitVal !== null ? mockState.products.slice(0, limitVal) : mockState.products;
     }
     if (table === "knowledge_base") return mockState.knowledgeBase;
+    if (table === "orders") return mockState.orders;
+    if (table === "quotes") return mockState.quotes;
     return [];
   };
 
@@ -61,6 +65,8 @@ import {
   MAX_KB_CHARS,
   buildKiaraSystemPrompt,
   formatSiteServicesBlock,
+  maskEmailForLlm,
+  maskPhoneForLlm,
   siteServicesBlock,
 } from "./kiara-context.server";
 
@@ -164,5 +170,72 @@ describe("kiara-context buildKiaraSystemPrompt (modo público optimizado)", () =
     // Los bloques de conocimiento posteriores que exceden 8.000 caracteres se omiten.
     expect(inner.length).toBeLessThanOrEqual(MAX_KB_CHARS);
     expect(inner).not.toContain("Guía 12");
+  });
+});
+
+describe("kiara-context enmascaramiento de PII en modo interno", () => {
+  beforeEach(() => {
+    mockState.siteServices = [];
+    mockState.categories = [];
+    mockState.products = [];
+    mockState.knowledgeBase = [];
+    mockState.orders = [];
+    mockState.quotes = [];
+    mockState.queriedTables = [];
+  });
+
+  it("enmascara correos y teléfonos completos", () => {
+    expect(maskEmailForLlm("carlos.perez@gmail.com")).toBe("ca***@g***.com");
+    expect(maskEmailForLlm("a@b.co")).toBe("a***@b***.co");
+    expect(maskEmailForLlm("123@pedido.willdesign3d.local")).toBe("correo provisional");
+    expect(maskPhoneForLlm("+57 315 672 4474")).toBe("***4474");
+    expect(maskPhoneForLlm(null)).toBe("");
+  });
+
+  it("no expone correos ni teléfonos completos al proveedor LLM en buildKiaraSystemPrompt(true)", async () => {
+    mockState.orders = [
+      {
+        id: "ord-1",
+        customer_name: "Carlos Pérez",
+        customer_email: "carlos.secreto@empresa.co",
+        customer_phone: "3156724474",
+        shipping_city: "Bogotá",
+        status: "pendiente",
+        total_cop: 95000,
+        notes: "",
+        created_at: "2026-12-14T12:00:00Z",
+        order_items: [{ product_name: "PLA+", quantity: 1, unit_price_cop: 95000 }],
+      },
+    ];
+    mockState.quotes = [
+      {
+        customer_name: "Laura Gómez",
+        customer_email: "laura.privado@gmail.com",
+        customer_phone: "3009998811",
+        service_name: "Impresión 3D",
+        estimated_total_cop: 45000,
+        quantity: 1,
+        design_state: "",
+        size_label: "10cm",
+        material: "PLA",
+        finish: "Estándar",
+        status: "nueva",
+        notes: "",
+        created_at: "2026-12-14T12:00:00Z",
+      },
+    ];
+
+    const prompt = await buildKiaraSystemPrompt(true, {});
+    expect(prompt).toContain("Carlos Pérez");
+    expect(prompt).toContain("ca***@e***.co");
+    expect(prompt).toContain("***4474");
+    expect(prompt).not.toContain("carlos.secreto@empresa.co");
+    expect(prompt).not.toContain("3156724474");
+
+    expect(prompt).toContain("Laura Gómez");
+    expect(prompt).toContain("la***@g***.com");
+    expect(prompt).toContain("***8811");
+    expect(prompt).not.toContain("laura.privado@gmail.com");
+    expect(prompt).not.toContain("3009998811");
   });
 });

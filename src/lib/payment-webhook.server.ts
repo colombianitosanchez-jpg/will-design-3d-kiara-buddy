@@ -1,5 +1,6 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { z } from "zod";
+import { safeSecretEqual } from "@/lib/secret-compare.server";
 
 export const paymentWebhookPayloadSchema = z.object({
   order_id: z.string().uuid(),
@@ -16,9 +17,7 @@ export function verifyPaymentWebhookSignature(
 ): boolean {
   if (!signature) return false;
   const expected = createHmac("sha256", secret).update(rawBody).digest("hex");
-  const a = Buffer.from(signature);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+  return safeSecretEqual(expected, signature.trim().toLowerCase());
 }
 
 type OrderWebhookRow = {
@@ -27,6 +26,7 @@ type OrderWebhookRow = {
   total_cop: number;
   payment_method_name: string | null;
   payment_status: string | null;
+  payment_reference?: string | null;
 };
 
 type SupabaseAdminLike = {
@@ -88,7 +88,7 @@ export async function processPaymentWebhook({
 
   const { data: order, error: fetchError } = await supabaseAdmin
     .from("orders")
-    .select("id, customer_name, total_cop, payment_method_name, payment_status")
+    .select("id, customer_name, total_cop, payment_method_name, payment_status, payment_reference")
     .eq("id", parsed.order_id)
     .maybeSingle();
 
@@ -110,6 +110,16 @@ export async function processPaymentWebhook({
     const expectedCop = Number(order.total_cop ?? 0);
 
     if (reportedCop === null || !Number.isFinite(reportedCop) || reportedCop < expectedCop) {
+      if (
+        parsed.reference &&
+        order.payment_reference === parsed.reference &&
+        order.payment_status === "comprobante_enviado"
+      ) {
+        return {
+          status: 200,
+          body: { ok: true, already_processed: true, amount_mismatch: true, order_id: order.id },
+        };
+      }
       const note =
         reportedCop === null
           ? `Webhook reportó pago sin monto confirmado para un pedido de ${expectedCop} COP. Revisar manualmente.`
@@ -151,6 +161,14 @@ export async function processPaymentWebhook({
     }
 
     return { status: 200, body: { ok: true, order_id: order.id } };
+  }
+
+  if (
+    parsed.reference &&
+    order.payment_reference === parsed.reference &&
+    order.payment_status === "rechazado"
+  ) {
+    return { status: 200, body: { ok: true, already_processed: true, order_id: order.id } };
   }
 
   const { error: rejectedError } = await supabaseAdmin

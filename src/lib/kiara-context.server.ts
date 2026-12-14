@@ -277,6 +277,36 @@ async function buildPublicContext(): Promise<string> {
   return `\n\n[INFORMACIÓN PÚBLICA DE WILL DESIGN 3D]\n${trimBlock(blocks)}\n[FIN DE LA INFORMACIÓN PÚBLICA]`;
 }
 
+export function maskEmailForLlm(email: string | null | undefined): string {
+  const raw = (email ?? "").trim();
+  if (!raw) return "";
+  if (raw.toLowerCase().endsWith("@pedido.willdesign3d.local")) {
+    return "correo provisional";
+  }
+  const atIdx = raw.indexOf("@");
+  if (atIdx <= 0) return "***";
+  const local = raw.slice(0, atIdx);
+  const domain = raw.slice(atIdx + 1);
+  const maskedLocal = `${local.slice(0, local.length > 2 ? 2 : 1)}***`;
+  const dotIdx = domain.lastIndexOf(".");
+  if (dotIdx > 0) {
+    const host = domain.slice(0, dotIdx);
+    const tld = domain.slice(dotIdx);
+    return `${maskedLocal}@${host.slice(0, 1)}***${tld}`;
+  }
+  return `${maskedLocal}@${domain.slice(0, 1)}***`;
+}
+
+export function maskPhoneForLlm(phone: string | null | undefined): string {
+  const raw = (phone ?? "").trim();
+  if (!raw) return "";
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length >= 4) {
+    return `***${digits.slice(-4)}`;
+  }
+  return "***";
+}
+
 /** MODO INTERNO: contexto operativo completo (pedidos, clientes, inventario, cotizaciones, manuales). */
 async function buildInternalContext(): Promise<string> {
   const [
@@ -330,12 +360,18 @@ async function buildInternalContext(): Promise<string> {
       .map((i) => `${i.quantity}x ${i.product_name} @ ${cop(i.unit_price_cop)}`)
       .join("; ");
     const date = new Date(o.created_at).toISOString().slice(0, 10);
-    return `- [${o.status}] ${date} | ${o.customer_name} (${o.customer_email}${o.customer_phone ? `, ${o.customer_phone}` : ""})${o.shipping_city ? ` | ${o.shipping_city}` : ""} | total ${cop(o.total_cop)} | ${items || "sin ítems"}${o.notes ? ` | notas: ${o.notes}` : ""}`;
+    const maskedEmail = maskEmailForLlm(o.customer_email);
+    const maskedPhone = maskPhoneForLlm(o.customer_phone);
+    const contactSummary = [maskedEmail, maskedPhone].filter(Boolean).join(", ");
+    return `- [${o.status}] ${date} | ${o.customer_name}${contactSummary ? ` (${contactSummary})` : ""}${o.shipping_city ? ` | ${o.shipping_city}` : ""} | total ${cop(o.total_cop)} | ${items || "sin ítems"}${o.notes ? ` | notas: ${o.notes}` : ""}`;
   });
 
   const quoteLines = (quotes ?? []).map((q) => {
     const date = new Date(q.created_at).toISOString().slice(0, 10);
-    return `- [${q.status}] ${date} | ${q.customer_name} (${q.customer_email}${q.customer_phone ? `, ${q.customer_phone}` : ""}) | servicio: ${q.service_name || q.design_state || "—"} | estimado ${cop(Number(q.estimated_total_cop))} x${q.quantity ?? 1} | detalle: ${q.size_label || "—"} | material: ${q.material || "—"} | acabado: ${q.finish || "—"}${q.notes ? ` | notas: ${q.notes}` : ""}`;
+    const maskedEmail = maskEmailForLlm(q.customer_email);
+    const maskedPhone = maskPhoneForLlm(q.customer_phone);
+    const contactSummary = [maskedEmail, maskedPhone].filter(Boolean).join(", ");
+    return `- [${q.status}] ${date} | ${q.customer_name}${contactSummary ? ` (${contactSummary})` : ""} | servicio: ${q.service_name || q.design_state || "—"} | estimado ${cop(Number(q.estimated_total_cop))} x${q.quantity ?? 1} | detalle: ${q.size_label || "—"} | material: ${q.material || "—"} | acabado: ${q.finish || "—"}${q.notes ? ` | notas: ${q.notes}` : ""}`;
   });
 
   const blocks: string[] = [];

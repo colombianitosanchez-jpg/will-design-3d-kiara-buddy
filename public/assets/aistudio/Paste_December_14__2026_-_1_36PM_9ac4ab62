@@ -1,0 +1,1521 @@
+2026-12-14T18:33:58.544Z	Initializing build environment...
+2026-12-14T18:34:51.473Z	Success: Finished initializing build environment
+2026-12-14T18:34:52.438Z	Cloning repository...
+2026-12-14T18:34:53.867Z	Restoring from dependencies cache
+2026-12-14T18:34:53.870Z	Restoring from build output cache
+2026-12-14T18:34:55.229Z	Detected the following tools from environment: nodejs@22.24.0, bun@1.4.4, npm@10.9.2
+2026-12-14T18:34:55.230Z	Installing nodejs 22.24.0
+2026-12-14T18:35:07.073Z	Success: Dependencies restored from build cache.
+2026-12-14T18:35:07.074Z	Installing project dependencies: bun install --frozen-lockfile
+2026-12-14T18:35:07.292Z	[1.37ms] ".env"
+2026-12-14T18:35:07.297Z	bun install v1.4.4 (38afee6c8)
+2026-12-14T18:35:09.264Z	
+2026-12-14T18:35:09.265Z	+ @eslint/js@9.39.5
+2026-12-14T18:35:09.265Z	+ @lovable.dev/vite-tanstack-config@2.28.0
+2026-12-14T18:35:09.265Z	+ @types/node@22.20.8
+2026-12-14T18:35:09.265Z	+ @types/react@19.3.3
+2026-12-14T18:35:09.265Z	+ @types/react-dom@19.3.0
+2026-12-14T18:35:09.265Z	+ @types/three@0.186.0
+2026-12-14T18:35:09.265Z	+ @vitejs/plugin-react@5.2.0
+2026-12-14T18:35:09.266Z	+ drizzle-kit@0.31.11
+2026-12-14T18:35:09.266Z	+ drizzle-orm@0.45.4
+2026-12-14T18:35:09.266Z	+ eslint@9.39.5
+2026-12-14T18:35:09.266Z	+ eslint-config-prettier@10.2.0
+2026-12-14T18:35:09.266Z	+ eslint-plugin-prettier@5.5.7
+2026-12-14T18:35:09.266Z	+ eslint-plugin-react-hooks@5.2.0
+2026-12-14T18:35:09.266Z	+ eslint-plugin-react-refresh@0.4.26
+2026-12-14T18:35:09.266Z	+ globals@15.15.0
+2026-12-14T18:35:09.266Z	+ nitro@3.0.260603-beta
+2026-12-14T18:35:09.266Z	+ postgres@3.4.11
+2026-12-14T18:35:09.266Z	+ prettier@3.10.2
+2026-12-14T18:35:09.266Z	+ typescript@5.9.3
+2026-12-14T18:35:09.266Z	+ typescript-eslint@8.75.0
+2026-12-14T18:35:09.266Z	+ vite@8.4.2
+2026-12-14T18:35:09.266Z	+ vitest@5.1.2
+2026-12-14T18:35:09.266Z	+ wrangler@4.173.1
+2026-12-14T18:35:09.266Z	+ @dnd-kit/core@6.3.1
+2026-12-14T18:35:09.266Z	+ @dnd-kit/sortable@10.0.0
+2026-12-14T18:35:09.266Z	+ @dnd-kit/utilities@3.2.2
+2026-12-14T18:35:09.266Z	+ @hookform/resolvers@5.9.2
+2026-12-14T18:35:09.266Z	+ @radix-ui/react-accordion@1.3.4
+2026-12-14T18:35:09.266Z	+ @radix-ui/react-alert-dialog@1.2.4
+2026-12-14T18:35:09.266Z	+ @radix-ui/react-aspect-ratio@1.2.3
+2026-12-14T18:35:09.266Z	+ @radix-ui/react-avatar@1.3.4
+2026-12-14T18:35:09.266Z	+ @radix-ui/react-checkbox@1.4.4
+2026-12-14T18:35:09.266Z	+ @radix-ui/react-collapsible@1.2.4
+2026-12-14T18:35:09.266Z	+ @radix-ui/react-context-menu@2.4.4
+2026-12-14T18:35:09.266Z	+ @radix-ui/react-dialog@1.3.4
+2026-12-14T18:35:09.266Z	+ @radix-ui/react-dropdown-menu@2.2.4
+2026-12-14T18:35:09.266Z	+ @radix-ui/react-hover-card@1.2.4
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-label@2.1.20
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-menubar@1.2.4
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-navigation-menu@1.4.4
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-popover@1.3.4
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-progress@1.2.4
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-radio-group@1.5.4
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-scroll-area@1.4.3
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-select@2.4.4
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-separator@1.2.3
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-slider@1.6.4
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-slot@1.5.3
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-switch@1.4.4
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-tabs@1.2.4
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-toggle@1.2.4
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-toggle-group@1.2.4
+2026-12-14T18:35:09.267Z	+ @radix-ui/react-tooltip@1.4.4
+2026-12-14T18:35:09.267Z	+ @supabase/supabase-js@2.119.0
+2026-12-14T18:35:09.267Z	+ @tailwindcss/vite@4.3.5
+2026-12-14T18:35:09.267Z	+ @tanstack/react-query@5.108.7
+2026-12-14T18:35:09.267Z	+ @tanstack/react-router@1.170.41
+2026-12-14T18:35:09.267Z	+ @tanstack/react-start@1.168.60
+2026-12-14T18:35:09.267Z	+ @tanstack/router-plugin@1.168.42
+2026-12-14T18:35:09.267Z	+ @tiptap/pm@3.35.2
+2026-12-14T18:35:09.267Z	+ @tiptap/react@3.35.2
+2026-12-14T18:35:09.267Z	+ @tiptap/starter-kit@3.35.2
+2026-12-14T18:35:09.267Z	+ class-variance-authority@0.7.1
+2026-12-14T18:35:09.267Z	+ clsx@2.1.1
+2026-12-14T18:35:09.267Z	+ cmdk@1.1.1
+2026-12-14T18:35:09.267Z	+ date-fns@4.4.0
+2026-12-14T18:35:09.267Z	+ dompurify@3.5.1
+2026-12-14T18:35:09.267Z	+ embla-carousel-autoplay@8.6.0
+2026-12-14T18:35:09.267Z	+ embla-carousel-react@8.6.0
+2026-12-14T18:35:09.267Z	+ framer-motion@14.14.0
+2026-12-14T18:35:09.267Z	+ input-otp@1.5.0
+2026-12-14T18:35:09.267Z	+ jsep@1.6.0
+2026-12-14T18:35:09.267Z	+ lottie-react@3.1.2
+2026-12-14T18:35:09.267Z	+ lucide-react@0.575.0
+2026-12-14T18:35:09.268Z	+ react@19.3.1
+2026-12-14T18:35:09.268Z	+ react-day-picker@9.14.0
+2026-12-14T18:35:09.268Z	+ react-dom@19.3.1
+2026-12-14T18:35:09.268Z	+ react-hook-form@7.93.0
+2026-12-14T18:35:09.268Z	+ react-resizable-panels@4.27.3
+2026-12-14T18:35:09.268Z	+ recharts@2.15.4
+2026-12-14T18:35:09.268Z	+ sonner@2.0.8
+2026-12-14T18:35:09.268Z	+ tailwind-merge@3.7.3
+2026-12-14T18:35:09.268Z	+ tailwindcss@4.3.5
+2026-12-14T18:35:09.268Z	+ three@0.186.1
+2026-12-14T18:35:09.268Z	+ tw-animate-css@1.4.0
+2026-12-14T18:35:09.268Z	+ vaul@1.1.2
+2026-12-14T18:35:09.268Z	+ vite-tsconfig-paths@6.1.1
+2026-12-14T18:35:09.268Z	+ zod@3.25.76
+2026-12-14T18:35:09.268Z	
+2026-12-14T18:35:09.268Z	577 packages installed [2.01s]
+2026-12-14T18:35:09.438Z	Executing user build command: bun run build
+2026-12-14T18:35:09.539Z	$ vite build
+2026-12-14T18:35:11.072Z	The plugin "vite-tsconfig-paths" is detected. Vite now supports tsconfig paths resolution natively via the resolve.tsconfigPaths option. You can remove the plugin and set resolve.tsconfigPaths: true in your Vite config instead.
+2026-12-14T18:35:12.066Z	vite v8.4.2 building client environment for production...
+2026-12-14T18:35:12.096Z	transforming...
+2026-12-14T18:35:19.541Z	[plugin tanstack-start-core::server-fn:client] /opt/buildhome/repo/src/lib/team.functions.ts:24:33 createServerFn().inputValidator() is deprecated. Use createServerFn().validator() instead.
+2026-12-14T18:35:19.541Z	[plugin tanstack-start-core::server-fn:client] /opt/buildhome/repo/src/lib/team.functions.ts:87:33 createServerFn().inputValidator() is deprecated. Use createServerFn().validator() instead.
+2026-12-14T18:35:20.337Z	[plugin tanstack-start-core::server-fn:client] /opt/buildhome/repo/src/lib/quotes.functions.ts:129:37 createServerFn().inputValidator() is deprecated. Use createServerFn().validator() instead.
+2026-12-14T18:35:20.969Z	✓ 2801 modules transformed.
+2026-12-14T18:35:21.386Z	rendering chunks...
+2026-12-14T18:35:22.069Z	computing gzip size...
+2026-12-14T18:35:22.261Z	.output/public/assets/styles-CD7yKNhj.css                      113.63 kB │ gzip:  18.76 kB
+2026-12-14T18:35:22.261Z	.output/public/assets/admin.live-DJ7LAi8J.js                     0.03 kB │ gzip:   0.05 kB
+2026-12-14T18:35:22.261Z	.output/public/assets/auth-DJ7LAi8J.js                           0.03 kB │ gzip:   0.05 kB
+2026-12-14T18:35:22.261Z	.output/public/assets/panel.conocimiento-DJ7LAi8J.js             0.03 kB │ gzip:   0.05 kB
+2026-12-14T18:35:22.261Z	.output/public/assets/panel.cotizaciones-DJ7LAi8J.js             0.03 kB │ gzip:   0.05 kB
+2026-12-14T18:35:22.261Z	.output/public/assets/panel.llm-DJ7LAi8J.js                      0.03 kB │ gzip:   0.05 kB
+2026-12-14T18:35:22.261Z	.output/public/assets/auth-middleware-YRBq1akx.js                0.07 kB │ gzip:   0.09 kB
+2026-12-14T18:35:22.261Z	.output/public/assets/tienda-CMvGdTYi.js                         0.10 kB │ gzip:   0.11 kB
+2026-12-14T18:35:22.262Z	.output/public/assets/minus-CqvRFYmW.js                          0.10 kB │ gzip:   0.12 kB
+2026-12-14T18:35:22.262Z	.output/public/assets/chevron-left-Dwte2ndU.js                   0.12 kB │ gzip:   0.13 kB
+2026-12-14T18:35:22.262Z	.output/public/assets/plus-CycU5BAR.js                           0.14 kB │ gzip:   0.14 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/arrow-left-UNLFKMzx.js                     0.15 kB │ gzip:   0.15 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/arrow-right-C4JwATTR.js                    0.15 kB │ gzip:   0.15 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/clock-wMo-o1zT.js                          0.15 kB │ gzip:   0.15 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/search-CZXzKE6Y.js                         0.16 kB │ gzip:   0.16 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/useRouterState-55QMi4_F.js                 0.17 kB │ gzip:   0.15 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/cotizacion._id-B2m5B0wp.js                 0.18 kB │ gzip:   0.17 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/cotizacion._id-D83D9J0T.js                 0.19 kB │ gzip:   0.17 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/credit-card-CHti-rqb.js                    0.19 kB │ gzip:   0.17 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/panels-top-left-2uTa1qh2.js                0.21 kB │ gzip:   0.18 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/upload-hSNtIN-_.js                         0.22 kB │ gzip:   0.18 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/message-square-tgebmgEK.js                 0.22 kB │ gzip:   0.19 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/copy-pXDINLDW.js                           0.22 kB │ gzip:   0.19 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/cloud-upload-BGLq0nNF.js                   0.24 kB │ gzip:   0.19 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/eye-CYAGlirS.js                            0.24 kB │ gzip:   0.19 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/image-BGIihO8H.js                          0.25 kB │ gzip:   0.21 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/pencil-CvtZPkcC.js                         0.26 kB │ gzip:   0.21 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/book-open-DUjOT7Ve.js                      0.26 kB │ gzip:   0.19 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/send-DFCEgNhW.js                           0.28 kB │ gzip:   0.22 kB
+2026-12-14T18:35:22.263Z	.output/public/assets/wrench-BLtNdGyS.js                         0.29 kB │ gzip:   0.23 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/box-CKjHrBMK.js                            0.30 kB │ gzip:   0.21 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/printer-CzHH6X1t.js                        0.30 kB │ gzip:   0.22 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/refresh-cw-C1PBv4f_.js                     0.31 kB │ gzip:   0.21 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/save-FxEEvySj.js                           0.31 kB │ gzip:   0.22 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/bot-CjMQ8On6.js                            0.31 kB │ gzip:   0.22 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/trash-2-B24xtpGu.js                        0.31 kB │ gzip:   0.20 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/graduation-cap-BGAmx8RP.js                 0.32 kB │ gzip:   0.24 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/file-up-DO7C5mL6.js                        0.34 kB │ gzip:   0.23 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/package-rdOWXF1o.js                        0.36 kB │ gzip:   0.25 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/t._slug-B2EtXHdH.js                        0.37 kB │ gzip:   0.30 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/tienda._slug-fmNVZTtt.js                   0.37 kB │ gzip:   0.27 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/file-text-DzbbllcR.js                      0.37 kB │ gzip:   0.24 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/bell-ring-CD2cjxEr.js                      0.38 kB │ gzip:   0.27 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/truck-CVHSuXVF.js                          0.39 kB │ gzip:   0.26 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/film-B3Y33mRt.js                           0.39 kB │ gzip:   0.23 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/layers-BUDknypa.js                         0.41 kB │ gzip:   0.23 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/sliders-horizontal-Bs38yeh9.js             0.41 kB │ gzip:   0.23 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/eye-off-D5kixwSN.js                        0.42 kB │ gzip:   0.26 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/star-CyKQs4aZ.js                           0.46 kB │ gzip:   0.28 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/site-pages-Dn8oEmSa.js                     0.49 kB │ gzip:   0.31 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/tienda._slug-C8pAcpfk.js                   0.49 kB │ gzip:   0.32 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/palette-HfqrLsB_.js                        0.50 kB │ gzip:   0.27 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/cotizacion._id-CkpxW0Xy.js                 0.51 kB │ gzip:   0.34 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/log-out-DUWgZniv.js                        0.51 kB │ gzip:   0.29 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/textarea-BOHCYrwY.js                       0.52 kB │ gzip:   0.36 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/paintbrush-DC_dw5cy.js                     0.52 kB │ gzip:   0.32 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/kiara-image-BY8z2SRt.js                    0.54 kB │ gzip:   0.32 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/circle-dashed-zvzDepOf.js                  0.56 kB │ gzip:   0.28 kB
+2026-12-14T18:35:22.264Z	.output/public/assets/panel-access-B6T6KlmW.js                   0.58 kB │ gzip:   0.39 kB
+2026-12-14T18:35:22.265Z	.output/public/assets/ProductButtons-_uDPCrT2.js                 0.74 kB │ gzip:   0.41 kB
+2026-12-14T18:35:22.265Z	.output/public/assets/rolldown-runtime-BLXQ4ufn.js               0.77 kB │ gzip:   0.44 kB
+2026-12-14T18:35:22.265Z	.output/public/assets/badge-DgsRJCVG.js                          0.78 kB │ gzip:   0.41 kB
+2026-12-14T18:35:22.265Z	.output/public/assets/galeria-B9tL3Fy4.js                        0.78 kB │ gzip:   0.44 kB
+2026-12-14T18:35:22.265Z	.output/public/assets/payment-methods.functions-CVJlVHfz.js      0.81 kB │ gzip:   0.44 kB
+2026-12-14T18:35:22.265Z	.output/public/assets/tree-reorder-DBI3AKeK.js                   0.82 kB │ gzip:   0.50 kB
+2026-12-14T18:35:22.265Z	.output/public/assets/boxes-DwOz2v5L.js                          0.84 kB │ gzip:   0.38 kB
+2026-12-14T18:35:22.265Z	.output/public/assets/notifications.functions-D_ucu51p.js        0.84 kB │ gzip:   0.45 kB
+2026-12-14T18:35:22.266Z	.output/public/assets/target-DVCPYqap.js                         0.85 kB │ gzip:   0.42 kB
+2026-12-14T18:35:22.266Z	.output/public/assets/cotizador-Dtgu4_Cx.js                      0.90 kB │ gzip:   0.53 kB
+2026-12-14T18:35:22.266Z	.output/public/assets/team-security-j3gxKXk9.js                  0.92 kB │ gzip:   0.51 kB
+2026-12-14T18:35:22.266Z	.output/public/assets/whatsapp-image-BGAdWQtk.js                 0.92 kB │ gzip:   0.58 kB
+2026-12-14T18:35:22.266Z	.output/public/assets/card-BZIiHYeo.js                           1.06 kB │ gzip:   0.41 kB
+2026-12-14T18:35:22.266Z	.output/public/assets/KiaraTip-Cmo1Pd3o.js                       1.13 kB │ gzip:   0.62 kB
+2026-12-14T18:35:22.266Z	.output/public/assets/ProductMedia-DKUKQsxl.js                   1.23 kB │ gzip:   0.68 kB
+2026-12-14T18:35:22.266Z	.output/public/assets/auth-errors-BS94m78g.js                    1.55 kB │ gzip:   0.73 kB
+2026-12-14T18:35:22.266Z	.output/public/assets/StatCollection-Bdz1JItF.js                 1.72 kB │ gzip:   0.96 kB
+2026-12-14T18:35:22.266Z	.output/public/assets/payment-types-D33HzaFv.js                  1.94 kB │ gzip:   0.82 kB
+2026-12-14T18:35:22.266Z	.output/public/assets/recuperar-contrasena-BS2-PtAe.js           2.57 kB │ gzip:   1.24 kB
+2026-12-14T18:35:22.266Z	.output/public/assets/panel.index-smK9QyyI.js                    2.71 kB │ gzip:   1.07 kB
+2026-12-14T18:35:22.266Z	.output/public/assets/FileDropzone3D-Daj3GJFc.js                 2.81 kB │ gzip:   1.38 kB
+2026-12-14T18:35:22.267Z	.output/public/assets/STLLoader-tt27jzWh.js                      2.84 kB │ gzip:   1.37 kB
+2026-12-14T18:35:22.267Z	.output/public/assets/login-SHEKRD05.js                          2.91 kB │ gzip:   1.33 kB
+2026-12-14T18:35:22.267Z	.output/public/assets/r._slug-B-gP4EGG.js                        2.98 kB │ gzip:   1.18 kB
+2026-12-14T18:35:22.267Z	.output/public/assets/ref-CQh6cxdD.js                            3.14 kB │ gzip:   1.27 kB
+2026-12-14T18:35:22.267Z	.output/public/assets/about-buttons-BZNZpxEH.js                  3.19 kB │ gzip:   1.02 kB
+2026-12-14T18:35:22.267Z	.output/public/assets/tabs-BJmRDgrn.js                           3.52 kB │ gzip:   1.49 kB
+2026-12-14T18:35:22.267Z	.output/public/assets/cotizacion._id-CHZw6FI3.js                 3.67 kB │ gzip:   1.49 kB
+2026-12-14T18:35:22.267Z	.output/public/assets/MediaDropZone-DoP6nbue.js                  3.79 kB │ gzip:   1.79 kB
+2026-12-14T18:35:22.267Z	.output/public/assets/switch-gWQEQQsP.js                         4.35 kB │ gzip:   1.84 kB
+2026-12-14T18:35:22.267Z	.output/public/assets/admin-L2dyoMHz.js                          4.68 kB │ gzip:   1.83 kB
+2026-12-14T18:35:22.267Z	.output/public/assets/reset-password-D3V2mnbJ.js                 4.88 kB │ gzip:   1.82 kB
+2026-12-14T18:35:22.267Z	.output/public/assets/AnimatePresence-CEz7DZcB.js                4.97 kB │ gzip:   2.31 kB
+2026-12-14T18:35:22.267Z	.output/public/assets/hero-buttons-CE6etKsP.js                   5.39 kB │ gzip:   1.46 kB
+2026-12-14T18:35:22.268Z	.output/public/assets/radio-group-CFLS8H7K.js                    6.13 kB │ gzip:   2.40 kB
+2026-12-14T18:35:22.268Z	.output/public/assets/sortable.esm-B00zAERU.js                   7.10 kB │ gzip:   2.90 kB
+2026-12-14T18:35:22.268Z	.output/public/assets/servicios-DF4Ta7fT.js                      7.82 kB │ gzip:   3.03 kB
+2026-12-14T18:35:22.268Z	.output/public/assets/InstagramFeed-BD65fDc6.js                  9.10 kB │ gzip:   3.32 kB
+2026-12-14T18:35:22.268Z	.output/public/assets/panel.carrusel-9Veow-7a.js                 9.49 kB │ gzip:   3.74 kB
+2026-12-14T18:35:22.268Z	.output/public/assets/ProductCard-Ck2QkrBe.js                   10.17 kB │ gzip:   3.41 kB
+2026-12-14T18:35:22.268Z	.output/public/assets/contacto-DpKn7lUZ.js                      10.36 kB │ gzip:   2.92 kB
+2026-12-14T18:35:22.268Z	.output/public/assets/pedido._token-CGpCNhuu.js                 11.43 kB │ gzip:   3.79 kB
+2026-12-14T18:35:22.268Z	.output/public/assets/panel.equipo-0CxGwm49.js                  12.13 kB │ gzip:   4.16 kB
+2026-12-14T18:35:22.268Z	.output/public/assets/tienda.index-BroWk7dc.js                  13.08 kB │ gzip:   4.20 kB
+2026-12-14T18:35:22.268Z	.output/public/assets/panel-2Pebygox.js                         14.32 kB │ gzip:   5.06 kB
+2026-12-14T18:35:22.268Z	.output/public/assets/VariantsEditor-DHdU8rqg.js                14.93 kB │ gzip:   4.83 kB
+2026-12-14T18:35:22.269Z	.output/public/assets/panel.notificaciones-DaZ6NJXA.js          16.21 kB │ gzip:   4.66 kB
+2026-12-14T18:35:22.269Z	.output/public/assets/tienda._slug-C52F2ez6.js                  16.58 kB │ gzip:   5.31 kB
+2026-12-14T18:35:22.269Z	.output/public/assets/KiaraWidget-CvbtAvp6.js                   18.20 kB │ gzip:   5.87 kB
+2026-12-14T18:35:22.269Z	.output/public/assets/nosotros-B69c0hga.js                      18.73 kB │ gzip:   4.71 kB
+2026-12-14T18:35:22.269Z	.output/public/assets/panel.pedidos-BJPPclTc.js                 18.93 kB │ gzip:   5.35 kB
+2026-12-14T18:35:22.269Z	.output/public/assets/embla-carousel-react.esm-Cn5NLqFm.js      19.21 kB │ gzip:   7.66 kB
+2026-12-14T18:35:22.269Z	.output/public/assets/ProductButtonsEditor-DEyo_9CV.js          20.07 kB │ gzip:   5.55 kB
+2026-12-14T18:35:22.269Z	.output/public/assets/routes-sAiOt5M4.js                        22.04 kB │ gzip:   6.82 kB
+2026-12-14T18:35:22.269Z	.output/public/assets/quoter-ui-CuPmgN0K.js                     22.30 kB │ gzip:   7.47 kB
+2026-12-14T18:35:22.269Z	.output/public/assets/select-BKf0wyC7.js                        23.12 kB │ gzip:   7.84 kB
+2026-12-14T18:35:22.270Z	.output/public/assets/carrito-D5kVhx2D.js                       24.30 kB │ gzip:   7.21 kB
+2026-12-14T18:35:22.270Z	.output/public/assets/panel.taxonomia-CeQjHw9c.js               25.60 kB │ gzip:   6.52 kB
+2026-12-14T18:35:22.270Z	.output/public/assets/panel.pagos-Dni_Zed_.js                   26.61 kB │ gzip:   7.71 kB
+2026-12-14T18:35:22.270Z	.output/public/assets/panel.kiara-BFq27Lqr.js                   29.08 kB │ gzip:   8.14 kB
+2026-12-14T18:35:22.270Z	.output/public/assets/Quoter-C7QRJRVW.js                        30.13 kB │ gzip:   8.76 kB
+2026-12-14T18:35:22.270Z	.output/public/assets/purify.es-BE41VYJF.js                     30.46 kB │ gzip:  12.16 kB
+2026-12-14T18:35:22.270Z	.output/public/assets/panel.servicios-De9um2rx.js               31.29 kB │ gzip:   8.74 kB
+2026-12-14T18:35:22.270Z	.output/public/assets/core.esm-Bbh8ETg8.js                      42.75 kB │ gzip:  13.95 kB
+2026-12-14T18:35:22.270Z	.output/public/assets/panel.menu-BIkfIJQK.js                    46.56 kB │ gzip:  12.09 kB
+2026-12-14T18:35:22.270Z	.output/public/assets/panel.cotizador-C606xcFL.js               66.46 kB │ gzip:  15.61 kB
+2026-12-14T18:35:22.270Z	.output/public/assets/panel.marca-DUtbR6N6.js                   72.58 kB │ gzip:  16.98 kB
+2026-12-14T18:35:22.270Z	.output/public/assets/panel.productos-cB_gSbK7.js               73.90 kB │ gzip:  21.00 kB
+2026-12-14T18:35:22.270Z	.output/public/assets/panel.contenido-BGSU5_IG.js              164.61 kB │ gzip:  32.15 kB
+2026-12-14T18:35:22.271Z	.output/public/assets/three.module-9feuvMhk.js                 365.04 kB │ gzip:  89.64 kB
+2026-12-14T18:35:22.271Z	.output/public/assets/three.core-UZhOVHCF.js                   378.41 kB │ gzip: 101.25 kB
+2026-12-14T18:35:22.271Z	.output/public/assets/RichTextEditor-BEFo9INN.js               409.28 kB │ gzip: 129.99 kB
+2026-12-14T18:35:22.271Z	.output/public/assets/build-DZyBcqbu.js                        752.88 kB │ gzip: 198.01 kB
+2026-12-14T18:35:22.271Z	.output/public/assets/index-BbEKcpbv.js                      1,133.31 kB │ gzip: 340.78 kB
+2026-12-14T18:35:22.271Z	
+2026-12-14T18:35:22.271Z	[plugin builtin:vite-reporter] 
+2026-12-14T18:35:22.271Z	(!) Some chunks are larger than 500 kB after minification. Consider:
+2026-12-14T18:35:22.271Z	- Using dynamic import() to code-split the application
+2026-12-14T18:35:22.271Z	- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+2026-12-14T18:35:22.271Z	- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+2026-12-14T18:35:22.283Z	[EVAL] Use of direct `eval` function is strongly discouraged as it poses security risks and may cause issues with minification.
+2026-12-14T18:35:22.284Z	       ╭─[ node_modules/lottie-web/build/player/lottie_svg.js:11559:33 ]
+2026-12-14T18:35:22.284Z	       │
+2026-12-14T18:35:22.284Z	 11559 │       var expression_function = eval('[function _expression_function(){' + val + ';scoped_bm_rt=$bm_rt}]')[0]; // eslint-disable-line no-eval
+2026-12-14T18:35:22.284Z	       │                                 ──┬─  
+2026-12-14T18:35:22.284Z	       │                                   ╰─── Use of direct `eval` here.
+2026-12-14T18:35:22.284Z	       │ 
+2026-12-14T18:35:22.284Z	       │ Help: Consider using indirect eval. For more information, check the documentation: https://rolldown.rs/guide/troubleshooting#avoiding-direct-eval
+2026-12-14T18:35:22.284Z	───────╯
+2026-12-14T18:35:22.284Z	
+2026-12-14T18:35:22.284Z	[EVAL] Use of direct `eval` function is strongly discouraged as it poses security risks and may cause issues with minification.
+2026-12-14T18:35:22.285Z	       ╭─[ node_modules/lottie-web/build/player/lottie.js:14422:33 ]
+2026-12-14T18:35:22.285Z	       │
+2026-12-14T18:35:22.285Z	 14422 │       var expression_function = eval('[function _expression_function(){' + val + ';scoped_bm_rt=$bm_rt}]')[0]; // eslint-disable-line no-eval
+2026-12-14T18:35:22.285Z	       │                                 ──┬─  
+2026-12-14T18:35:22.285Z	       │                                   ╰─── Use of direct `eval` here.
+2026-12-14T18:35:22.286Z	       │ 
+2026-12-14T18:35:22.286Z	       │ Help: Consider using indirect eval. For more information, check the documentation: https://rolldown.rs/guide/troubleshooting#avoiding-direct-eval
+2026-12-14T18:35:22.286Z	───────╯
+2026-12-14T18:35:22.286Z	
+2026-12-14T18:35:22.293Z	[INEFFECTIVE_DYNAMIC_IMPORT] src/integrations/supabase/client.ts is dynamically imported by src/routes/r.$slug.tsx, src/routes/ref.tsx but also statically imported by src/components/ChangePasswordDialog.tsx, src/components/CreateTeamMemberDialog.tsx, src/components/ImageDropzone.tsx, src/components/MediaDropZone.tsx, src/components/ProductImageOptimizerModal.tsx, ..., dynamic import will not move module into another chunk.
+2026-12-14T18:35:22.293Z	
+2026-12-14T18:35:22.296Z	✓ built in 10.23s
+2026-12-14T18:35:22.311Z	vite v8.4.2 building ssr environment for production...
+2026-12-14T18:35:22.317Z	transforming...
+2026-12-14T18:35:22.750Z	[plugin tanstack-start-core::server-fn:ssr] /opt/buildhome/repo/src/lib/team.functions.ts?tss-serverfn-split:24:33 createServerFn().inputValidator() is deprecated. Use createServerFn().validator() instead.
+2026-12-14T18:35:22.750Z	[plugin tanstack-start-core::server-fn:ssr] /opt/buildhome/repo/src/lib/team.functions.ts?tss-serverfn-split:87:33 createServerFn().inputValidator() is deprecated. Use createServerFn().validator() instead.
+2026-12-14T18:35:22.762Z	[plugin tanstack-start-core::server-fn:ssr] /opt/buildhome/repo/src/lib/quotes.functions.ts?tss-serverfn-split:129:37 createServerFn().inputValidator() is deprecated. Use createServerFn().validator() instead.
+2026-12-14T18:35:29.320Z	[plugin tanstack-start-core::server-fn:ssr] /opt/buildhome/repo/src/lib/team.functions.ts:24:33 createServerFn().inputValidator() is deprecated. Use createServerFn().validator() instead.
+2026-12-14T18:35:29.321Z	[plugin tanstack-start-core::server-fn:ssr] /opt/buildhome/repo/src/lib/team.functions.ts:87:33 createServerFn().inputValidator() is deprecated. Use createServerFn().validator() instead.
+2026-12-14T18:35:29.585Z	[plugin tanstack-start-core::server-fn:ssr] /opt/buildhome/repo/src/lib/quotes.functions.ts:129:37 createServerFn().inputValidator() is deprecated. Use createServerFn().validator() instead.
+2026-12-14T18:35:29.597Z	✓ 325 modules transformed.
+2026-12-14T18:35:29.685Z	rendering chunks...
+2026-12-14T18:35:29.744Z	computing gzip size...
+2026-12-14T18:35:29.766Z	node_modules/.nitro/vite/services/ssr/assets/styles-CD7yKNhj.css                     113.63 kB │ gzip: 18.76 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/auth-XuxkXXw9.js                          0.11 kB │ gzip:  0.10 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/panel.llm-Q1oG1zsX.js                     0.12 kB │ gzip:  0.11 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/admin.live-WJbM15Mc.js                    0.12 kB │ gzip:  0.11 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/panel.conocimiento-B3aZxFVk.js            0.13 kB │ gzip:  0.12 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/panel.cotizaciones-HZ-l-CH5.js            0.13 kB │ gzip:  0.12 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/empty-plugin-adapters-CeyhLWeJ.js         0.20 kB │ gzip:  0.14 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/tienda-C4sZp1-U.js                        0.23 kB │ gzip:  0.18 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/cotizacion._id-CoKBJsvN.js                0.33 kB │ gzip:  0.23 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/cotizacion._id-DgSkMg63.js                0.33 kB │ gzip:  0.23 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/createServerRpc-Dt1LwENE.js               0.37 kB │ gzip:  0.26 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/rolldown-runtime-D3KUYPsf.js              0.41 kB │ gzip:  0.28 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/tienda._slug-DoGs5MOT.js                  0.55 kB │ gzip:  0.34 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/textarea-BWL0N5TH.js                      0.65 kB │ gzip:  0.41 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/site-pages-D7e6Esb4.js                    0.65 kB │ gzip:  0.37 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/t._slug-0YXE2ycd.js                       0.66 kB │ gzip:  0.39 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/site-url-zclfrQMT.js                      0.69 kB │ gzip:  0.44 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/tienda._slug-D4TGi49j.js                  0.75 kB │ gzip:  0.42 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/cotizacion._id-BcnWycLv.js                0.75 kB │ gzip:  0.43 kB
+2026-12-14T18:35:29.767Z	node_modules/.nitro/vite/services/ssr/assets/cart-quantity-9iro1LOK.js                 0.78 kB │ gzip:  0.42 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/shipping-guide-Dbga5WHS.js                0.82 kB │ gzip:  0.53 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/panel-access-B8mFZzti.js                  0.85 kB │ gzip:  0.49 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/badge-C3MEV7Fr.js                         0.97 kB │ gzip:  0.49 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/kiara-image-kGVgmisp.js                   0.99 kB │ gzip:  0.52 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/payment-qr-B_-7WHEb.js                    1.04 kB │ gzip:  0.57 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/cart-lines-DkmCeKHv.js                    1.07 kB │ gzip:  0.52 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/switch-C2zTFr3N.js                        1.08 kB │ gzip:  0.55 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/ProductButtons-lTQkfPKS.js                1.12 kB │ gzip:  0.58 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/galeria-DgicYyrm.js                       1.13 kB │ gzip:  0.55 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/radio-group-BwNxJsh6.js                   1.23 kB │ gzip:  0.54 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/cotizador-CBkIXEdo.js                     1.31 kB │ gzip:  0.66 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/quoter.functions-B6BTHCLX.js              1.49 kB │ gzip:  0.77 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/KiaraTip-B20TB6o6.js                      1.54 kB │ gzip:  0.72 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/card-skheYhvy.js                          1.55 kB │ gzip:  0.47 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/whatsapp-image-Arqs4p-4.js                1.56 kB │ gzip:  0.79 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/tabs-C7W4sRJi.js                          1.62 kB │ gzip:  0.59 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/team-security-k9c-nMV7.js                 1.62 kB │ gzip:  0.70 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/payment-rules-CMr_Tv4Q.js                 1.74 kB │ gzip:  0.82 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/start-DMc-5mmn.js                         1.79 kB │ gzip:  0.82 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/quoter.server-BDJ-OwUL.js                 1.88 kB │ gzip:  0.95 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/kiara-checkout-C9X-zJt-.js                2.10 kB │ gzip:  0.99 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/ProductMedia-B6n0C3jl.js                  2.13 kB │ gzip:  0.95 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/auth-errors-CDFNN0Op.js                   2.17 kB │ gzip:  0.82 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/payment-methods.functions-Df8ANwYm.js     2.19 kB │ gzip:  0.91 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/tree-reorder-z5ldwX78.js                  2.21 kB │ gzip:  0.97 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/payment-types-3C7QwilY.js                 2.23 kB │ gzip:  0.83 kB
+2026-12-14T18:35:29.768Z	node_modules/.nitro/vite/services/ssr/assets/payment-report-CqBYkPve.js                2.32 kB │ gzip:  1.11 kB
+2026-12-14T18:35:29.769Z	node_modules/.nitro/vite/services/ssr/assets/auth-middleware-Cld-BsjI.js               2.58 kB │ gzip:  1.05 kB
+2026-12-14T18:35:29.769Z	node_modules/.nitro/vite/services/ssr/assets/rate-limit.server-C0T-nn-S.js             2.77 kB │ gzip:  1.26 kB
+2026-12-14T18:35:29.769Z	node_modules/.nitro/vite/services/ssr/assets/saved-quotes.functions-DxqwvEMn.js        2.83 kB │ gzip:  1.13 kB
+2026-12-14T18:35:29.769Z	node_modules/.nitro/vite/services/ssr/assets/notifications.functions-BGOl3ZPR.js       2.85 kB │ gzip:  1.08 kB
+2026-12-14T18:35:29.769Z	node_modules/.nitro/vite/services/ssr/assets/StatCollection-CJvMQvq-.js                3.26 kB │ gzip:  1.41 kB
+2026-12-14T18:35:29.769Z	node_modules/.nitro/vite/services/ssr/assets/payment-qr.server-CUFQV_K0.js             3.35 kB │ gzip:  1.21 kB
+2026-12-14T18:35:29.769Z	node_modules/.nitro/vite/services/ssr/assets/client.server-DFTiREeJ.js                 3.47 kB │ gzip:  1.17 kB
+2026-12-14T18:35:29.769Z	node_modules/.nitro/vite/services/ssr/index.js                                         3.69 kB │ gzip:  1.57 kB
+2026-12-14T18:35:29.769Z	node_modules/.nitro/vite/services/ssr/assets/recuperar-contrasena-DW54TzQE.js          3.78 kB │ gzip:  1.42 kB
+2026-12-14T18:35:29.769Z	node_modules/.nitro/vite/services/ssr/assets/panel.index-B67A0hTq.js                   3.96 kB │ gzip:  1.31 kB
+2026-12-14T18:35:29.769Z	node_modules/.nitro/vite/services/ssr/assets/FileDropzone3D-DVqI78iY.js                4.07 kB │ gzip:  1.66 kB
+2026-12-14T18:35:29.769Z	node_modules/.nitro/vite/services/ssr/assets/r._slug-ClU9FkKe.js                       4.10 kB │ gzip:  1.42 kB
+2026-12-14T18:35:29.769Z	node_modules/.nitro/vite/services/ssr/assets/kiara-orders.functions-ne1dbcaO.js        4.13 kB │ gzip:  1.69 kB
+2026-12-14T18:35:29.770Z	node_modules/.nitro/vite/services/ssr/assets/order-payments.functions-B-gsLk3t.js      4.21 kB │ gzip:  1.49 kB
+2026-12-14T18:35:29.770Z	node_modules/.nitro/vite/services/ssr/assets/ref-BoopXcBo.js                           4.36 kB │ gzip:  1.54 kB
+2026-12-14T18:35:29.770Z	node_modules/.nitro/vite/services/ssr/assets/quoter-ui-B3oTeS6I.js                     4.50 kB │ gzip:  1.70 kB
+2026-12-14T18:35:29.770Z	node_modules/.nitro/vite/services/ssr/assets/team.functions-xnrIVQa1.js                4.60 kB │ gzip:  1.59 kB
+2026-12-14T18:35:29.770Z	node_modules/.nitro/vite/services/ssr/assets/login-DtMxSSPD.js                         4.60 kB │ gzip:  1.67 kB
+2026-12-14T18:35:29.770Z	node_modules/.nitro/vite/services/ssr/assets/select-Dm8tmU4N.js                        4.65 kB │ gzip:  1.33 kB
+2026-12-14T18:35:29.770Z	node_modules/.nitro/vite/services/ssr/assets/quoting-vars-BAn7tI2Z.js                  4.96 kB │ gzip:  1.76 kB
+2026-12-14T18:35:29.770Z	node_modules/.nitro/vite/services/ssr/assets/MediaDropZone-D7nj56QW.js                 4.97 kB │ gzip:  1.98 kB
+2026-12-14T18:35:29.770Z	node_modules/.nitro/vite/services/ssr/assets/order-tracking.functions-DsRGXuWM.js      4.98 kB │ gzip:  1.82 kB
+2026-12-14T18:35:29.773Z	node_modules/.nitro/vite/services/ssr/assets/RichTextEditor-Chg8z-yx.js                5.15 kB │ gzip:  1.40 kB
+2026-12-14T18:35:29.773Z	node_modules/.nitro/vite/services/ssr/assets/orders.functions-CxLBLpuM.js              5.17 kB │ gzip:  1.87 kB
+2026-12-14T18:35:29.773Z	node_modules/.nitro/vite/services/ssr/assets/about-buttons-B5Xw6lLD.js                 5.61 kB │ gzip:  1.43 kB
+2026-12-14T18:35:29.773Z	node_modules/.nitro/vite/services/ssr/assets/cotizacion._id-Bid7afP1.js                5.73 kB │ gzip:  1.89 kB
+2026-12-14T18:35:29.773Z	node_modules/.nitro/vite/services/ssr/assets/client-BZpzlVFb.js                        6.18 kB │ gzip:  2.32 kB
+2026-12-14T18:35:29.773Z	node_modules/.nitro/vite/services/ssr/assets/admin-DukN-1Kg.js                         6.29 kB │ gzip:  2.05 kB
+2026-12-14T18:35:29.773Z	node_modules/.nitro/vite/services/ssr/assets/telegram.server-b82G_0ON.js               6.35 kB │ gzip:  1.77 kB
+2026-12-14T18:35:29.773Z	node_modules/.nitro/vite/services/ssr/assets/order-validation-B6b5C_uk.js              6.90 kB │ gzip:  2.02 kB
+2026-12-14T18:35:29.773Z	node_modules/.nitro/vite/services/ssr/assets/notifications.server-CWFVRw2p.js          7.21 kB │ gzip:  2.43 kB
+2026-12-14T18:35:29.773Z	node_modules/.nitro/vite/services/ssr/assets/payment-config-D9Ye8Qxf.js                7.24 kB │ gzip:  2.68 kB
+2026-12-14T18:35:29.773Z	node_modules/.nitro/vite/services/ssr/assets/quotes.functions-BNX1jTox.js              7.34 kB │ gzip:  2.49 kB
+2026-12-14T18:35:29.773Z	node_modules/.nitro/vite/services/ssr/assets/cart-order.functions-2xTmDfBE.js          8.02 kB │ gzip:  2.75 kB
+2026-12-14T18:35:29.773Z	node_modules/.nitro/vite/services/ssr/assets/reset-password-DgbX1t95.js                8.35 kB │ gzip:  2.46 kB
+2026-12-14T18:35:29.773Z	node_modules/.nitro/vite/services/ssr/assets/llm-providers.functions-8SAJV_ZA.js       8.57 kB │ gzip:  2.49 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/hero-buttons-DuXEV_Vb.js                  9.23 kB │ gzip:  2.18 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/payment-methods.functions-D7gyd4-D.js    10.17 kB │ gzip:  2.70 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/servicios-B7OIl3pI.js                    10.33 kB │ gzip:  3.21 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/notifications.functions-CTNsaauL.js      11.53 kB │ gzip:  3.27 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/notification-templates-zAb9Flya.js       13.54 kB │ gzip:  4.04 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/kiara-context.server-CLotbWiy.js         14.10 kB │ gzip:  5.41 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/InstagramFeed-Cc1iRqiF.js                14.35 kB │ gzip:  4.47 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/panel.carrusel-DrhGLD3q.js               14.55 kB │ gzip:  4.62 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/_tanstack-start-manifest_v-sNNKxn2k.js   15.88 kB │ gzip:  3.03 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/contacto-nvyJqEJ_.js                     16.01 kB │ gzip:  3.76 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/pedido._token-m6mcHcR1.js                16.23 kB │ gzip:  4.72 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/ProductCard-Dl0PGvrh.js                  16.90 kB │ gzip:  4.55 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/quoter-core-BeWWTuS4.js                  17.00 kB │ gzip:  5.03 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/kiara-tools.server-DMk8hdto.js           17.36 kB │ gzip:  6.00 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/product-variants-x2vmKnqs.js             17.69 kB │ gzip:  5.45 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/panel.equipo-B_SbklKI.js                 20.10 kB │ gzip:  5.33 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/panel-CswjEAVA.js                        20.67 kB │ gzip:  5.78 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/tienda.index-DYK_YrXS.js                 21.27 kB │ gzip:  5.42 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/VariantsEditor-DOiLGyQO.js               22.12 kB │ gzip:  5.75 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/seo-ZyB9DkZj.js                          23.14 kB │ gzip:  6.59 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/tienda._slug-BEElf4eR.js                 25.53 kB │ gzip:  6.65 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/panel.notificaciones-CaN2_I6Q.js         25.75 kB │ gzip:  5.73 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/KiaraWidget-cwSgAYG6.js                  28.29 kB │ gzip:  7.84 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/panel.pedidos-B_krwRLR.js                30.79 kB │ gzip:  7.49 kB
+2026-12-14T18:35:29.774Z	node_modules/.nitro/vite/services/ssr/assets/nosotros-CqKWjwcv.js                     31.76 kB │ gzip:  6.15 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/ProductButtonsEditor-BHFs7cmE.js         32.36 kB │ gzip:  7.00 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/routes-CNFbYnlM.js                       35.63 kB │ gzip:  8.78 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/panel.pagos-E04YQB78.js                  38.07 kB │ gzip:  8.49 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/carrito-GvDL1ybj.js                      38.56 kB │ gzip:  9.50 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/panel.taxonomia-HTAtw0HQ.js              39.18 kB │ gzip:  8.03 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/panel.servicios-DHWQeXif.js              45.55 kB │ gzip: 10.55 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/panel.kiara-BJoxqL8U.js                  45.66 kB │ gzip: 10.16 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/Quoter-B1xRQhdK.js                       48.12 kB │ gzip: 11.49 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/panel.menu-BAvSounJ.js                   76.14 kB │ gzip: 16.36 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/server-DqqORA3F.js                       82.27 kB │ gzip: 21.72 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/panel.cotizador-PG7Dw4Yv.js              96.40 kB │ gzip: 19.14 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/panel.productos-DglXZWRu.js             114.81 kB │ gzip: 27.38 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/panel.marca-DPemkzNA.js                 117.62 kB │ gzip: 22.45 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/panel.contenido-C-WWUqNy.js             250.86 kB │ gzip: 44.89 kB
+2026-12-14T18:35:29.775Z	node_modules/.nitro/vite/services/ssr/assets/router-D_EwSO5q.js                      257.00 kB │ gzip: 62.86 kB
+2026-12-14T18:35:29.775Z	
+2026-12-14T18:35:29.775Z	✓ built in 7.47s
+2026-12-14T18:35:29.775Z	[PLUGIN_TIMINGS] JavaScript callbacks ran for 7.3s of the 7.5s build (98%).
+2026-12-14T18:35:29.775Z	
+2026-12-14T18:35:29.775Z	  total  %build  calls   avg    max  callback
+2026-12-14T18:35:29.775Z	   3.6s     48%     56  64ms  601ms  plugin tanstack-router:code-splitter:compile-reference-file · transform
+2026-12-14T18:35:29.775Z	   2.2s     30%     43  52ms  402ms  plugin tanstack-router:code-splitter:compile-virtual-file · transform
+2026-12-14T18:35:29.775Z	      -       -   1679     -      -  plugin tanstack-start-core:import-protection · resolveId
+2026-12-14T18:35:29.775Z	      -       -     36     -      -  plugin tanstack-start-core::server-fn:ssr · transform
+2026-12-14T18:35:29.775Z	
+2026-12-14T18:35:29.775Z	A "-" means calls of that hook overlapped, so their times include other work.
+2026-12-14T18:35:29.776Z	To see how much CPU time that hook uses, run the build with `node --cpu-prof`.
+2026-12-14T18:35:29.776Z	
+2026-12-14T18:35:29.776Z	Learn more at https://rolldown.rs/reference/InputOptions.checks#bundlertimings
+2026-12-14T18:35:29.776Z	
+2026-12-14T18:35:29.776Z	[start] [nitro] Building [Nitro] (preset: `node-server`, compatibility: `2026-12-14`)
+2026-12-14T18:35:29.789Z	[success] [nitro] Generated public .output/public
+2026-12-14T18:35:29.790Z	vite v8.4.2 building nitro environment for production...
+2026-12-14T18:35:29.793Z	`output.codeSplitting.groups[0].name` is a function. Set `output.codeSplitting.groups[0].debugName` so the bundler timing report can identify this group.
+2026-12-14T18:35:29.804Z	transforming...
+2026-12-14T18:35:30.549Z	✓ 2750 modules transformed.
+2026-12-14T18:35:30.686Z	[info] Tracing dependencies:
+2026-12-14T18:35:30.686Z	- `tslib` (2.8.1)
+2026-12-14T18:35:30.689Z	[success] Traced 1 dependencies (4 files) in 80ms.
+2026-12-14T18:35:30.689Z	[info] Ensure your production environment matches the builder OS and architecture (`linux-x64`) to avoid native module issues.
+2026-12-14T18:35:31.182Z	rendering chunks...
+2026-12-14T18:35:31.459Z	computing gzip size...
+2026-12-14T18:35:31.545Z	.output/server/_ssr/auth-XuxkXXw9.mjs                                 0.13 kB │ gzip:   0.13 kB
+2026-12-14T18:35:31.545Z	.output/server/_ssr/panel.llm-Q1oG1zsX.mjs                            0.14 kB │ gzip:   0.13 kB
+2026-12-14T18:35:31.545Z	.output/server/_ssr/admin.live-WJbM15Mc.mjs                           0.14 kB │ gzip:   0.13 kB
+2026-12-14T18:35:31.545Z	.output/server/_ssr/panel.conocimiento-B3aZxFVk.mjs                   0.15 kB │ gzip:   0.14 kB
+2026-12-14T18:35:31.545Z	.output/server/_ssr/panel.cotizaciones-HZ-l-CH5.mjs                   0.15 kB │ gzip:   0.13 kB
+2026-12-14T18:35:31.545Z	.output/server/_ssr/empty-plugin-adapters-CeyhLWeJ.mjs                0.21 kB │ gzip:   0.15 kB
+2026-12-14T18:35:31.545Z	.output/server/_ssr/createServerRpc-Dt1LwENE.mjs                      0.37 kB │ gzip:   0.26 kB
+2026-12-14T18:35:31.545Z	.output/server/_ssr/tienda-C4sZp1-U.mjs                               0.40 kB │ gzip:   0.26 kB
+2026-12-14T18:35:31.545Z	.output/server/_libs/tiptap__extension-text.mjs                       0.42 kB │ gzip:   0.29 kB
+2026-12-14T18:35:31.546Z	.output/server/_ssr/rolldown-runtime-D3KUYPsf.mjs                     0.46 kB │ gzip:   0.32 kB
+2026-12-14T18:35:31.546Z	.output/server/_libs/tiptap__extension-document.mjs                   0.46 kB │ gzip:   0.32 kB
+2026-12-14T18:35:31.546Z	.output/server/_ssr/cotizacion._id-CoKBJsvN.mjs                       0.46 kB │ gzip:   0.30 kB
+2026-12-14T18:35:31.546Z	.output/server/_ssr/cotizacion._id-DgSkMg63.mjs                       0.46 kB │ gzip:   0.30 kB
+2026-12-14T18:35:31.546Z	.output/server/_chunks/ssr-renderer.mjs                               0.56 kB │ gzip:   0.35 kB
+2026-12-14T18:35:31.546Z	.output/server/_ssr/site-pages-D7e6Esb4.mjs                           0.70 kB │ gzip:   0.40 kB
+2026-12-14T18:35:31.546Z	.output/server/_ssr/tienda._slug-DoGs5MOT.mjs                         0.72 kB │ gzip:   0.42 kB
+2026-12-14T18:35:31.546Z	.output/server/_ssr/site-url-zclfrQMT.mjs                             0.74 kB │ gzip:   0.48 kB
+2026-12-14T18:35:31.546Z	.output/server/_libs/radix-ui__react-direction.mjs                    0.79 kB │ gzip:   0.42 kB
+2026-12-14T18:35:31.546Z	.output/server/_ssr/cart-quantity-9iro1LOK.mjs                        0.83 kB │ gzip:   0.45 kB
+2026-12-14T18:35:31.546Z	.output/server/_ssr/panel-access-B8mFZzti.mjs                         0.89 kB │ gzip:   0.52 kB
+2026-12-14T18:35:31.547Z	.output/server/_ssr/shipping-guide-Dbga5WHS.mjs                       0.90 kB │ gzip:   0.58 kB
+2026-12-14T18:35:31.547Z	.output/server/_ssr/textarea-BWL0N5TH.mjs                             0.97 kB │ gzip:   0.54 kB
+2026-12-14T18:35:31.547Z	.output/server/_ssr/tienda._slug-D4TGi49j.mjs                         0.97 kB │ gzip:   0.49 kB
+2026-12-14T18:35:31.547Z	.output/server/_libs/radix-ui__react-label.mjs                        0.98 kB │ gzip:   0.51 kB
+2026-12-14T18:35:31.547Z	.output/server/_ssr/cotizacion._id-BcnWycLv.mjs                       0.99 kB │ gzip:   0.51 kB
+2026-12-14T18:35:31.547Z	.output/server/_ssr/t._slug-0YXE2ycd.mjs                              1.00 kB │ gzip:   0.53 kB
+2026-12-14T18:35:31.547Z	.output/server/_ssr/kiara-image-kGVgmisp.mjs                          1.04 kB │ gzip:   0.55 kB
+2026-12-14T18:35:31.547Z	.output/server/_ssr/cart-lines-DkmCeKHv.mjs                           1.11 kB │ gzip:   0.55 kB
+2026-12-14T18:35:31.547Z	.output/server/_ssr/badge-C3MEV7Fr.mjs                                1.18 kB │ gzip:   0.56 kB
+2026-12-14T18:35:31.547Z	.output/server/_ssr/payment-qr-B_-7WHEb.mjs                           1.25 kB │ gzip:   0.65 kB
+2026-12-14T18:35:31.547Z	.output/server/_ssr/ProductButtons-lTQkfPKS.mjs                       1.33 kB │ gzip:   0.66 kB
+2026-12-14T18:35:31.547Z	.output/server/_ssr/switch-C2zTFr3N.mjs                               1.41 kB │ gzip:   0.66 kB
+2026-12-14T18:35:31.548Z	.output/server/_ssr/galeria-DgicYyrm.mjs                              1.45 kB │ gzip:   0.63 kB
+2026-12-14T18:35:31.548Z	.output/server/_ssr/whatsapp-image-Arqs4p-4.mjs                       1.54 kB │ gzip:   0.79 kB
+2026-12-14T18:35:31.548Z	.output/server/_ssr/quoter.functions-B6BTHCLX.mjs                     1.62 kB │ gzip:   0.82 kB
+2026-12-14T18:35:31.548Z	.output/server/_ssr/cotizador-CBkIXEdo.mjs                            1.63 kB │ gzip:   0.74 kB
+2026-12-14T18:35:31.548Z	.output/server/_runtime.mjs                                           1.64 kB │ gzip:   0.75 kB
+2026-12-14T18:35:31.548Z	.output/server/_ssr/radio-group-BwNxJsh6.mjs                          1.66 kB │ gzip:   0.67 kB
+2026-12-14T18:35:31.548Z	.output/server/_ssr/team-security-k9c-nMV7.mjs                        1.69 kB │ gzip:   0.75 kB
+2026-12-14T18:35:31.548Z	.output/server/_ssr/start-DMc-5mmn.mjs                                1.73 kB │ gzip:   0.79 kB
+2026-12-14T18:35:31.548Z	.output/server/_libs/tiptap__extension-hard-break.mjs                 1.77 kB │ gzip:   0.80 kB
+2026-12-14T18:35:31.548Z	.output/server/_libs/tiptap__extension-strike.mjs                     1.81 kB │ gzip:   0.77 kB
+2026-12-14T18:35:31.548Z	.output/server/_ssr/quoter.server-BDJ-OwUL.mjs                        1.94 kB │ gzip:   0.99 kB
+2026-12-14T18:35:31.549Z	.output/server/_ssr/payment-rules-CMr_Tv4Q.mjs                        1.96 kB │ gzip:   0.90 kB
+2026-12-14T18:35:31.549Z	.output/server/_ssr/KiaraTip-B20TB6o6.mjs                             1.99 kB │ gzip:   0.86 kB
+2026-12-14T18:35:31.549Z	.output/server/_ssr/tabs-C7W4sRJi.mjs                                 2.00 kB │ gzip:   0.72 kB
+2026-12-14T18:35:31.549Z	.output/server/_ssr/card-skheYhvy.mjs                                 2.03 kB │ gzip:   0.60 kB
+2026-12-14T18:35:31.549Z	.output/server/_libs/ufo.mjs                                          2.20 kB │ gzip:   0.71 kB
+2026-12-14T18:35:31.549Z	.output/server/_libs/tiptap__extension-underline.mjs                  2.20 kB │ gzip:   0.94 kB
+2026-12-14T18:35:31.549Z	.output/server/_ssr/kiara-checkout-C9X-zJt-.mjs                       2.21 kB │ gzip:   1.04 kB
+2026-12-14T18:35:31.549Z	.output/server/_ssr/auth-errors-CDFNN0Op.mjs                          2.22 kB │ gzip:   0.86 kB
+2026-12-14T18:35:31.549Z	.output/server/_ssr/tree-reorder-z5ldwX78.mjs                         2.28 kB │ gzip:   1.01 kB
+2026-12-14T18:35:31.549Z	.output/server/_libs/@tiptap/extension-horizontal-rule+[...].mjs      2.28 kB │ gzip:   0.94 kB
+2026-12-14T18:35:31.549Z	.output/server/_ssr/payment-types-3C7QwilY.mjs                        2.32 kB │ gzip:   0.89 kB
+2026-12-14T18:35:31.549Z	.output/server/_ssr/payment-methods.functions-Df8ANwYm.mjs            2.33 kB │ gzip:   0.97 kB
+2026-12-14T18:35:31.549Z	.output/server/_libs/tiptap__extension-italic.mjs                     2.39 kB │ gzip:   0.89 kB
+2026-12-14T18:35:31.549Z	.output/server/_libs/tiptap__extension-heading.mjs                    2.42 kB │ gzip:   0.97 kB
+2026-12-14T18:35:31.549Z	.output/server/_ssr/payment-report-CqBYkPve.mjs                       2.42 kB │ gzip:   1.16 kB
+2026-12-14T18:35:31.550Z	.output/server/_libs/tiptap__extension-bold.mjs                       2.57 kB │ gzip:   0.99 kB
+2026-12-14T18:35:31.550Z	.output/server/_ssr/ProductMedia-B6n0C3jl.mjs                         2.61 kB │ gzip:   1.08 kB
+2026-12-14T18:35:31.550Z	.output/server/_ssr/auth-middleware-Cld-BsjI.mjs                      2.62 kB │ gzip:   1.09 kB
+2026-12-14T18:35:31.550Z	.output/server/_libs/tiptap__extension-paragraph.mjs                  2.64 kB │ gzip:   1.04 kB
+2026-12-14T18:35:31.550Z	.output/server/_ssr/rate-limit.server-C0T-nn-S.mjs                    2.82 kB │ gzip:   1.29 kB
+2026-12-14T18:35:31.550Z	.output/server/_ssr/saved-quotes.functions-DxqwvEMn.mjs               3.00 kB │ gzip:   1.20 kB
+2026-12-14T18:35:31.550Z	.output/server/_libs/embla-carousel-react+[...].mjs                   3.05 kB │ gzip:   1.00 kB
+2026-12-14T18:35:31.550Z	.output/server/_libs/tiptap__extension-code.mjs                       3.06 kB │ gzip:   1.23 kB
+2026-12-14T18:35:31.550Z	.output/server/_ssr/notifications.functions-BGOl3ZPR.mjs              3.07 kB │ gzip:   1.16 kB
+2026-12-14T18:35:31.550Z	.output/server/_libs/class-variance-authority+clsx.mjs                3.13 kB │ gzip:   1.23 kB
+2026-12-14T18:35:31.550Z	.output/server/_ssr/payment-qr.server-CUFQV_K0.mjs                    3.40 kB │ gzip:   1.24 kB
+2026-12-14T18:35:31.550Z	.output/server/_ssr/client.server-DFTiREeJ.mjs                        3.51 kB │ gzip:   1.21 kB
+2026-12-14T18:35:31.550Z	.output/server/_ssr/StatCollection-CJvMQvq-.mjs                       3.58 kB │ gzip:   1.50 kB
+2026-12-14T18:35:31.550Z	.output/server/_ssr/ssr.mjs                                           3.66 kB │ gzip:   1.57 kB
+2026-12-14T18:35:31.550Z	.output/server/_libs/tiptap__starter-kit.mjs                          4.01 kB │ gzip:   0.83 kB
+2026-12-14T18:35:31.550Z	.output/server/_libs/tiptap__extension-blockquote.mjs                 4.09 kB │ gzip:   1.61 kB
+2026-12-14T18:35:31.550Z	.output/server/_ssr/kiara-orders.functions-ne1dbcaO.mjs               4.25 kB │ gzip:   1.74 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/order-payments.functions-B-gsLk3t.mjs             4.30 kB │ gzip:   1.54 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/quoter-ui-B3oTeS6I.mjs                            4.55 kB │ gzip:   1.74 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/recuperar-contrasena-DW54TzQE.mjs                 4.69 kB │ gzip:   1.58 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/team.functions-xnrIVQa1.mjs                       4.70 kB │ gzip:   1.63 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/panel.index-B67A0hTq.mjs                          4.77 kB │ gzip:   1.46 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/FileDropzone3D-DVqI78iY.mjs                       4.78 kB │ gzip:   1.81 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/r._slug-ClU9FkKe.mjs                              4.84 kB │ gzip:   1.52 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/quoting-vars-BAn7tI2Z.mjs                         5.02 kB │ gzip:   1.80 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/order-tracking.functions-DsRGXuWM.mjs             5.06 kB │ gzip:   1.86 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/ref-BoopXcBo.mjs                                  5.10 kB │ gzip:   1.64 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/orders.functions-CxLBLpuM.mjs                     5.20 kB │ gzip:   1.90 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/login-DtMxSSPD.mjs                                5.45 kB │ gzip:   1.82 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/select-Dm8tmU4N.mjs                               5.59 kB │ gzip:   1.53 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/MediaDropZone-D7nj56QW.mjs                        5.65 kB │ gzip:   2.12 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/about-buttons-B5Xw6lLD.mjs                        5.65 kB │ gzip:   1.47 kB
+2026-12-14T18:35:31.551Z	.output/server/_libs/radix-ui__react-tabs.mjs                         6.18 kB │ gzip:   1.78 kB
+2026-12-14T18:35:31.551Z	.output/server/_ssr/RichTextEditor-Chg8z-yx.mjs                       6.27 kB │ gzip:   1.59 kB
+2026-12-14T18:35:31.552Z	.output/server/_ssr/client-BZpzlVFb.mjs                               6.32 kB │ gzip:   2.38 kB
+2026-12-14T18:35:31.552Z	.output/server/_ssr/telegram.server-b82G_0ON.mjs                      6.40 kB │ gzip:   1.81 kB
+2026-12-14T18:35:31.552Z	.output/server/_ssr/cotizacion._id-Bid7afP1.mjs                       6.82 kB │ gzip:   2.04 kB
+2026-12-14T18:35:31.552Z	.output/server/_ssr/order-validation-B6b5C_uk.mjs                     7.19 kB │ gzip:   2.12 kB
+2026-12-14T18:35:31.552Z	.output/server/_ssr/notifications.server-CWFVRw2p.mjs                 7.26 kB │ gzip:   2.47 kB
+2026-12-14T18:35:31.552Z	.output/server/_ssr/payment-config-D9Ye8Qxf.mjs                       7.48 kB │ gzip:   2.77 kB
+2026-12-14T18:35:31.552Z	.output/server/_ssr/quotes.functions-BNX1jTox.mjs                     7.50 kB │ gzip:   2.55 kB
+2026-12-14T18:35:31.552Z	.output/server/_ssr/admin-DukN-1Kg.mjs                                7.56 kB │ gzip:   2.22 kB
+2026-12-14T18:35:31.552Z	.output/server/_libs/radix-ui__react-switch.mjs                       7.85 kB │ gzip:   2.26 kB
+2026-12-14T18:35:31.552Z	.output/server/_ssr/cart-order.functions-2xTmDfBE.mjs                 8.18 kB │ gzip:   2.81 kB
+2026-12-14T18:35:31.552Z	.output/server/_ssr/llm-providers.functions-8SAJV_ZA.mjs              8.75 kB │ gzip:   2.56 kB
+2026-12-14T18:35:31.552Z	.output/server/_ssr/hero-buttons-DuXEV_Vb.mjs                         9.25 kB │ gzip:   2.20 kB
+2026-12-14T18:35:31.552Z	.output/server/_libs/floating-ui__react-dom.mjs                       9.32 kB │ gzip:   2.68 kB
+2026-12-14T18:35:31.552Z	.output/server/_libs/tiptap__extension-code-block.mjs                 9.52 kB │ gzip:   2.70 kB
+2026-12-14T18:35:31.552Z	.output/server/_ssr/reset-password-DgbX1t95.mjs                       9.60 kB │ gzip:   2.61 kB
+2026-12-14T18:35:31.552Z	.output/server/_ssr/payment-methods.functions-D7gyd4-D.mjs           10.35 kB │ gzip:   2.76 kB
+2026-12-14T18:35:31.553Z	.output/server/_libs/tanstack__react-query.mjs                       11.63 kB │ gzip:   3.59 kB
+2026-12-14T18:35:31.553Z	.output/server/_ssr/notifications.functions-CTNsaauL.mjs             11.75 kB │ gzip:   3.34 kB
+2026-12-14T18:35:31.553Z	.output/server/_ssr/servicios-B7OIl3pI.mjs                           11.88 kB │ gzip:   3.39 kB
+2026-12-14T18:35:31.553Z	.output/server/_libs/tanstack__history.mjs                           12.40 kB │ gzip:   3.68 kB
+2026-12-14T18:35:31.553Z	.output/server/_libs/supabase__functions-js.mjs                      12.59 kB │ gzip:   3.47 kB
+2026-12-14T18:35:31.553Z	.output/server/_libs/radix-ui__react-radio-group.mjs                 13.05 kB │ gzip:   3.19 kB
+2026-12-14T18:35:31.553Z	.output/server/_ssr/notification-templates-zAb9Flya.mjs              13.59 kB │ gzip:   4.08 kB
+2026-12-14T18:35:31.553Z	.output/server/_ssr/kiara-context.server-CLotbWiy.mjs                14.18 kB │ gzip:   5.46 kB
+2026-12-14T18:35:31.553Z	.output/server/_tanstack-start-manifest_v-sNNKxn2k.mjs               15.93 kB │ gzip:   3.06 kB
+2026-12-14T18:35:31.553Z	.output/server/_ssr/InstagramFeed-Cc1iRqiF.mjs                       16.10 kB │ gzip:   4.65 kB
+2026-12-14T18:35:31.554Z	.output/server/_ssr/panel.carrusel-DrhGLD3q.mjs                      16.23 kB │ gzip:   4.79 kB
+2026-12-14T18:35:31.554Z	.output/server/_libs/dnd-kit__sortable.mjs                           17.06 kB │ gzip:   4.41 kB
+2026-12-14T18:35:31.554Z	.output/server/_ssr/quoter-core-BeWWTuS4.mjs                         17.23 kB │ gzip:   5.10 kB
+2026-12-14T18:35:31.554Z	.output/server/_ssr/kiara-tools.server-DMk8hdto.mjs                  17.42 kB │ gzip:   6.03 kB
+2026-12-14T18:35:31.554Z	.output/server/_libs/dnd-kit__accessibility+react.mjs                17.52 kB │ gzip:   4.85 kB
+2026-12-14T18:35:31.554Z	.output/server/_ssr/product-variants-x2vmKnqs.mjs                    17.68 kB │ gzip:   5.47 kB
+2026-12-14T18:35:31.554Z	.output/server/_ssr/pedido._token-m6mcHcR1.mjs                       18.00 kB │ gzip:   4.88 kB
+2026-12-14T18:35:31.554Z	.output/server/_libs/seroval.mjs                                     18.39 kB │ gzip:   4.67 kB
+2026-12-14T18:35:31.554Z	.output/server/_ssr/contacto-nvyJqEJ_.mjs                            18.44 kB │ gzip:   3.94 kB
+2026-12-14T18:35:31.554Z	.output/server/_ssr/ProductCard-Dl0PGvrh.mjs                         18.65 kB │ gzip:   4.69 kB
+2026-12-14T18:35:31.554Z	.output/server/_libs/radix-ui__react-collection.mjs                  20.13 kB │ gzip:   4.51 kB
+2026-12-14T18:35:31.554Z	.output/server/_ssr/seo-ZyB9DkZj.mjs                                 23.10 kB │ gzip:   6.60 kB
+2026-12-14T18:35:31.555Z	.output/server/_ssr/panel.equipo-B_SbklKI.mjs                        23.16 kB │ gzip:   5.48 kB
+2026-12-14T18:35:31.555Z	.output/server/_libs/jsep.mjs                                        23.37 kB │ gzip:   6.36 kB
+2026-12-14T18:35:31.555Z	.output/server/_ssr/panel-CswjEAVA.mjs                               23.37 kB │ gzip:   6.00 kB
+2026-12-14T18:35:31.555Z	.output/server/_ssr/tienda.index-DYK_YrXS.mjs                        23.88 kB │ gzip:   5.62 kB
+2026-12-14T18:35:31.555Z	.output/server/_ssr/VariantsEditor-DOiLGyQO.mjs                      25.07 kB │ gzip:   5.94 kB
+2026-12-14T18:35:31.555Z	.output/server/_libs/@floating-ui/dom+[...].mjs                      25.31 kB │ gzip:   6.56 kB
+2026-12-14T18:35:31.555Z	.output/server/_libs/@floating-ui/core+[...].mjs                     25.52 kB │ gzip:   6.31 kB
+2026-12-14T18:35:31.555Z	.output/server/_ssr/tienda._slug-BEElf4eR.mjs                        29.03 kB │ gzip:   6.85 kB
+2026-12-14T18:35:31.555Z	.output/server/_ssr/panel.notificaciones-CaN2_I6Q.mjs                29.48 kB │ gzip:   5.95 kB
+2026-12-14T18:35:31.556Z	.output/server/_libs/h3+rou3+srvx.mjs                                31.13 kB │ gzip:   8.29 kB
+2026-12-14T18:35:31.556Z	.output/server/_ssr/KiaraWidget-cwSgAYG6.mjs                         31.29 kB │ gzip:   8.02 kB
+2026-12-14T18:35:31.556Z	.output/server/_ssr/nosotros-CqKWjwcv.mjs                            34.19 kB │ gzip:   6.30 kB
+2026-12-14T18:35:31.556Z	.output/server/_ssr/panel.pedidos-B_krwRLR.mjs                       34.83 kB │ gzip:   7.67 kB
+2026-12-14T18:35:31.556Z	.output/server/_libs/@tiptap/extensions+[...].mjs                    34.86 kB │ gzip:   9.91 kB
+2026-12-14T18:35:31.556Z	.output/server/_ssr/ProductButtonsEditor-BHFs7cmE.mjs                37.13 kB │ gzip:   7.24 kB
+2026-12-14T18:35:31.556Z	.output/server/_libs/@radix-ui/react-checkbox+[...].mjs              37.26 kB │ gzip:   8.82 kB
+2026-12-14T18:35:31.556Z	.output/server/_libs/supabase__supabase-js.mjs                       38.51 kB │ gzip:  11.35 kB
+2026-12-14T18:35:31.557Z	.output/server/_ssr/routes-CNFbYnlM.mjs                              38.88 kB │ gzip:   8.95 kB
+2026-12-14T18:35:31.557Z	.output/server/_libs/h3-v2+rou3+srvx.mjs                             41.45 kB │ gzip:  11.24 kB
+2026-12-14T18:35:31.557Z	.output/server/_ssr/carrito-GvDL1ybj.mjs                             42.48 kB │ gzip:   9.69 kB
+2026-12-14T18:35:31.557Z	.output/server/_ssr/panel.pagos-E04YQB78.mjs                         43.06 kB │ gzip:   8.77 kB
+2026-12-14T18:35:31.557Z	.output/server/_libs/embla-carousel.mjs                              43.12 kB │ gzip:  10.73 kB
+2026-12-14T18:35:31.557Z	.output/server/_libs/fast-equals+tiptap__react.mjs                   43.67 kB │ gzip:  11.12 kB
+2026-12-14T18:35:31.557Z	.output/server/_ssr/panel.taxonomia-HTAtw0HQ.mjs                     44.23 kB │ gzip:   8.27 kB
+2026-12-14T18:35:31.558Z	.output/server/index.mjs                                             45.82 kB │ gzip:  11.38 kB
+2026-12-14T18:35:31.558Z	.output/server/_libs/@radix-ui/react-select+[...].mjs                48.35 kB │ gzip:  10.18 kB
+2026-12-14T18:35:31.558Z	.output/server/_ssr/panel.servicios-DHWQeXif.mjs                     50.33 kB │ gzip:  10.87 kB
+2026-12-14T18:35:31.558Z	.output/server/_libs/supabase__phoenix.mjs                           50.52 kB │ gzip:  12.75 kB
+2026-12-14T18:35:31.558Z	.output/server/_libs/tiptap__extension-list.mjs                      51.75 kB │ gzip:  13.45 kB
+2026-12-14T18:35:31.558Z	.output/server/_ssr/panel.kiara-BJoxqL8U.mjs                         52.30 kB │ gzip:  10.46 kB
+2026-12-14T18:35:31.558Z	.output/server/_libs/sonner.mjs                                      53.64 kB │ gzip:  12.11 kB
+2026-12-14T18:35:31.559Z	.output/server/_ssr/Quoter-B1xRQhdK.mjs                              53.70 kB │ gzip:  11.79 kB
+2026-12-14T18:35:31.559Z	.output/server/_libs/@radix-ui/react-dropdown-menu+[...].mjs         59.70 kB │ gzip:  11.54 kB
+2026-12-14T18:35:31.559Z	.output/server/_libs/lucide-react.mjs                                65.21 kB │ gzip:  12.38 kB
+2026-12-14T18:35:31.559Z	.output/server/_libs/@radix-ui/react-dialog+[...].mjs                71.38 kB │ gzip:  16.73 kB
+2026-12-14T18:35:31.559Z	.output/server/_libs/@tiptap/extension-link+[...].mjs                71.66 kB │ gzip:  23.66 kB
+2026-12-14T18:35:31.559Z	.output/server/_ssr/server-DqqORA3F.mjs                              80.80 kB │ gzip:  21.57 kB
+2026-12-14T18:35:31.559Z	.output/server/_libs/supabase__realtime-js.mjs                       83.44 kB │ gzip:  21.57 kB
+2026-12-14T18:35:31.560Z	.output/server/_ssr/panel.menu-BAvSounJ.mjs                          85.40 kB │ gzip:  16.88 kB
+2026-12-14T18:35:31.560Z	.output/server/_libs/dompurify.mjs                                   88.89 kB │ gzip:  23.62 kB
+2026-12-14T18:35:31.560Z	.output/server/_libs/tailwind-merge.mjs                              93.21 kB │ gzip:  16.43 kB
+2026-12-14T18:35:31.560Z	.output/server/_libs/zod.mjs                                        100.02 kB │ gzip:  17.28 kB
+2026-12-14T18:35:31.560Z	.output/server/_libs/@dnd-kit/core+[...].mjs                        101.78 kB │ gzip:  22.74 kB
+2026-12-14T18:35:31.560Z	.output/server/_ssr/panel.cotizador-PG7Dw4Yv.mjs                    108.42 kB │ gzip:  19.77 kB
+2026-12-14T18:35:31.560Z	.output/server/_libs/@tanstack/router-core+[...].mjs                109.98 kB │ gzip:  26.15 kB
+2026-12-14T18:35:31.561Z	.output/server/_libs/supabase__postgrest-js.mjs                     112.05 kB │ gzip:  23.69 kB
+2026-12-14T18:35:31.561Z	.output/server/_ssr/panel.productos-DglXZWRu.mjs                    125.06 kB │ gzip:  27.82 kB
+2026-12-14T18:35:31.561Z	.output/server/_libs/@supabase/storage-js+[...].mjs                 127.72 kB │ gzip:  24.10 kB
+2026-12-14T18:35:31.561Z	.output/server/_ssr/panel.marca-DPemkzNA.mjs                        130.80 kB │ gzip:  22.98 kB
+2026-12-14T18:35:31.561Z	.output/server/_libs/tanstack__query-core.mjs                       137.08 kB │ gzip:  32.90 kB
+2026-12-14T18:35:31.561Z	.output/server/_ssr/router-D_EwSO5q.mjs                             264.09 kB │ gzip:  62.60 kB
+2026-12-14T18:35:31.562Z	.output/server/_ssr/panel.contenido-C-WWUqNy.mjs                    275.59 kB │ gzip:  48.08 kB
+2026-12-14T18:35:31.562Z	.output/server/_libs/supabase__auth-js.mjs                          321.94 kB │ gzip:  65.49 kB
+2026-12-14T18:35:31.562Z	.output/server/_libs/framer-motion+[...].mjs                        428.59 kB │ gzip: 120.15 kB
+2026-12-14T18:35:31.562Z	.output/server/_libs/@tiptap/core+[...].mjs                         654.42 kB │ gzip: 162.64 kB
+2026-12-14T18:35:31.562Z	.output/server/_libs/@tanstack/react-router+[...].mjs               723.66 kB │ gzip: 155.29 kB
+2026-12-14T18:35:31.562Z	.output/server/_libs/lottie-react+lottie-web.mjs                  1,411.86 kB │ gzip: 283.00 kB
+2026-12-14T18:35:31.562Z	.output/server/_libs/three.mjs                                    1,902.47 kB │ gzip: 373.38 kB
+2026-12-14T18:35:31.563Z	
+2026-12-14T18:35:31.563Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/index.js" may not be preserved when bundling.
+2026-12-14T18:35:31.564Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/index.js:1:1 ]
+2026-12-14T18:35:31.564Z	   │
+2026-12-14T18:35:31.564Z	 1 │ "use client";
+2026-12-14T18:35:31.564Z	   │ ──────┬──────  
+2026-12-14T18:35:31.564Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.564Z	   │ 
+2026-12-14T18:35:31.565Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.565Z	───╯
+2026-12-14T18:35:31.565Z	
+2026-12-14T18:35:31.565Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/utils.js" may not be preserved when bundling.
+2026-12-14T18:35:31.565Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/utils.js:1:1 ]
+2026-12-14T18:35:31.565Z	   │
+2026-12-14T18:35:31.565Z	 1 │ "use client";
+2026-12-14T18:35:31.566Z	   │ ──────┬──────  
+2026-12-14T18:35:31.566Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.566Z	   │ 
+2026-12-14T18:35:31.566Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.566Z	───╯
+2026-12-14T18:35:31.566Z	
+2026-12-14T18:35:31.567Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/useNavigate.js" may not be preserved when bundling.
+2026-12-14T18:35:31.567Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/useNavigate.js:1:1 ]
+2026-12-14T18:35:31.567Z	   │
+2026-12-14T18:35:31.567Z	 1 │ "use client";
+2026-12-14T18:35:31.567Z	   │ ──────┬──────  
+2026-12-14T18:35:31.567Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.567Z	   │ 
+2026-12-14T18:35:31.567Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.567Z	───╯
+2026-12-14T18:35:31.567Z	
+2026-12-14T18:35:31.567Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/CatchBoundary.js" may not be preserved when bundling.
+2026-12-14T18:35:31.567Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/CatchBoundary.js:1:1 ]
+2026-12-14T18:35:31.567Z	   │
+2026-12-14T18:35:31.567Z	 1 │ "use client";
+2026-12-14T18:35:31.567Z	   │ ──────┬──────  
+2026-12-14T18:35:31.567Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.567Z	   │ 
+2026-12-14T18:35:31.567Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.568Z	───╯
+2026-12-14T18:35:31.572Z	
+2026-12-14T18:35:31.572Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/ClientOnly.js" may not be preserved when bundling.
+2026-12-14T18:35:31.572Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/ClientOnly.js:1:1 ]
+2026-12-14T18:35:31.572Z	   │
+2026-12-14T18:35:31.572Z	 1 │ "use client";
+2026-12-14T18:35:31.573Z	   │ ──────┬──────  
+2026-12-14T18:35:31.573Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.573Z	   │ 
+2026-12-14T18:35:31.573Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.573Z	───╯
+2026-12-14T18:35:31.573Z	
+2026-12-14T18:35:31.573Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/useRouter.js" may not be preserved when bundling.
+2026-12-14T18:35:31.573Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/useRouter.js:1:1 ]
+2026-12-14T18:35:31.573Z	   │
+2026-12-14T18:35:31.573Z	 1 │ "use client";
+2026-12-14T18:35:31.574Z	   │ ──────┬──────  
+2026-12-14T18:35:31.574Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.574Z	   │ 
+2026-12-14T18:35:31.574Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.574Z	───╯
+2026-12-14T18:35:31.574Z	
+2026-12-14T18:35:31.574Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/link.js" may not be preserved when bundling.
+2026-12-14T18:35:31.574Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/link.js:1:1 ]
+2026-12-14T18:35:31.574Z	   │
+2026-12-14T18:35:31.575Z	 1 │ "use client";
+2026-12-14T18:35:31.575Z	   │ ──────┬──────  
+2026-12-14T18:35:31.575Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.575Z	   │ 
+2026-12-14T18:35:31.575Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.575Z	───╯
+2026-12-14T18:35:31.575Z	
+2026-12-14T18:35:31.575Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/useMatch.js" may not be preserved when bundling.
+2026-12-14T18:35:31.576Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/useMatch.js:1:1 ]
+2026-12-14T18:35:31.576Z	   │
+2026-12-14T18:35:31.576Z	 1 │ "use client";
+2026-12-14T18:35:31.576Z	   │ ──────┬──────  
+2026-12-14T18:35:31.576Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.576Z	   │ 
+2026-12-14T18:35:31.576Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.576Z	───╯
+2026-12-14T18:35:31.576Z	
+2026-12-14T18:35:31.577Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/Matches.js" may not be preserved when bundling.
+2026-12-14T18:35:31.577Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/Matches.js:1:1 ]
+2026-12-14T18:35:31.577Z	   │
+2026-12-14T18:35:31.577Z	 1 │ "use client";
+2026-12-14T18:35:31.577Z	   │ ──────┬──────  
+2026-12-14T18:35:31.577Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.577Z	   │ 
+2026-12-14T18:35:31.577Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.578Z	───╯
+2026-12-14T18:35:31.578Z	
+2026-12-14T18:35:31.578Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/Match.js" may not be preserved when bundling.
+2026-12-14T18:35:31.578Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/Match.js:1:1 ]
+2026-12-14T18:35:31.578Z	   │
+2026-12-14T18:35:31.578Z	 1 │ "use client";
+2026-12-14T18:35:31.578Z	   │ ──────┬──────  
+2026-12-14T18:35:31.578Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.578Z	   │ 
+2026-12-14T18:35:31.578Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.579Z	───╯
+2026-12-14T18:35:31.579Z	
+2026-12-14T18:35:31.579Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/RouterProvider.js" may not be preserved when bundling.
+2026-12-14T18:35:31.579Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/RouterProvider.js:1:1 ]
+2026-12-14T18:35:31.579Z	   │
+2026-12-14T18:35:31.579Z	 1 │ "use client";
+2026-12-14T18:35:31.579Z	   │ ──────┬──────  
+2026-12-14T18:35:31.579Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.579Z	   │ 
+2026-12-14T18:35:31.579Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.579Z	───╯
+2026-12-14T18:35:31.579Z	
+2026-12-14T18:35:31.580Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/useLocation.js" may not be preserved when bundling.
+2026-12-14T18:35:31.580Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/useLocation.js:1:1 ]
+2026-12-14T18:35:31.580Z	   │
+2026-12-14T18:35:31.580Z	 1 │ "use client";
+2026-12-14T18:35:31.580Z	   │ ──────┬──────  
+2026-12-14T18:35:31.580Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.580Z	   │ 
+2026-12-14T18:35:31.580Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.580Z	───╯
+2026-12-14T18:35:31.580Z	
+2026-12-14T18:35:31.580Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-dropdown-menu/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.581Z	   ╭─[ node_modules/@radix-ui/react-dropdown-menu/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.581Z	   │
+2026-12-14T18:35:31.581Z	 1 │ "use client";
+2026-12-14T18:35:31.581Z	   │ ──────┬──────  
+2026-12-14T18:35:31.581Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.581Z	   │ 
+2026-12-14T18:35:31.581Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.581Z	───╯
+2026-12-14T18:35:31.581Z	
+2026-12-14T18:35:31.582Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/Asset.js" may not be preserved when bundling.
+2026-12-14T18:35:31.582Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/Asset.js:1:1 ]
+2026-12-14T18:35:31.582Z	   │
+2026-12-14T18:35:31.582Z	 1 │ "use client";
+2026-12-14T18:35:31.582Z	   │ ──────┬──────  
+2026-12-14T18:35:31.582Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.583Z	   │ 
+2026-12-14T18:35:31.583Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.583Z	───╯
+2026-12-14T18:35:31.583Z	
+2026-12-14T18:35:31.583Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/useBlocker.js" may not be preserved when bundling.
+2026-12-14T18:35:31.584Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/useBlocker.js:1:1 ]
+2026-12-14T18:35:31.584Z	   │
+2026-12-14T18:35:31.584Z	 1 │ "use client";
+2026-12-14T18:35:31.584Z	   │ ──────┬──────  
+2026-12-14T18:35:31.584Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.584Z	   │ 
+2026-12-14T18:35:31.584Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.584Z	───╯
+2026-12-14T18:35:31.585Z	
+2026-12-14T18:35:31.585Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/useRouterState.js" may not be preserved when bundling.
+2026-12-14T18:35:31.585Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/useRouterState.js:1:1 ]
+2026-12-14T18:35:31.585Z	   │
+2026-12-14T18:35:31.585Z	 1 │ "use client";
+2026-12-14T18:35:31.585Z	   │ ──────┬──────  
+2026-12-14T18:35:31.585Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.585Z	   │ 
+2026-12-14T18:35:31.585Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.585Z	───╯
+2026-12-14T18:35:31.586Z	
+2026-12-14T18:35:31.586Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/HeadContent.js" may not be preserved when bundling.
+2026-12-14T18:35:31.586Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/HeadContent.js:1:1 ]
+2026-12-14T18:35:31.586Z	   │
+2026-12-14T18:35:31.586Z	 1 │ "use client";
+2026-12-14T18:35:31.586Z	   │ ──────┬──────  
+2026-12-14T18:35:31.586Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.586Z	   │ 
+2026-12-14T18:35:31.586Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.586Z	───╯
+2026-12-14T18:35:31.586Z	
+2026-12-14T18:35:31.587Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/animation/configureLottie.js" may not be preserved when bundling.
+2026-12-14T18:35:31.587Z	   ╭─[ node_modules/lottie-react/build/animation/configureLottie.js:1:1 ]
+2026-12-14T18:35:31.587Z	   │
+2026-12-14T18:35:31.587Z	 1 │ "use client";
+2026-12-14T18:35:31.587Z	   │ ──────┬──────  
+2026-12-14T18:35:31.587Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.587Z	   │ 
+2026-12-14T18:35:31.587Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.587Z	───╯
+2026-12-14T18:35:31.587Z	
+2026-12-14T18:35:31.587Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/sonner/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.587Z	   ╭─[ node_modules/sonner/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.587Z	   │
+2026-12-14T18:35:31.587Z	 1 │ 'use client';
+2026-12-14T18:35:31.588Z	   │ ──────┬──────  
+2026-12-14T18:35:31.588Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.588Z	   │ 
+2026-12-14T18:35:31.588Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.588Z	───╯
+2026-12-14T18:35:31.588Z	
+2026-12-14T18:35:31.588Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/routerContext.js" may not be preserved when bundling.
+2026-12-14T18:35:31.588Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/routerContext.js:1:1 ]
+2026-12-14T18:35:31.588Z	   │
+2026-12-14T18:35:31.588Z	 1 │ "use client";
+2026-12-14T18:35:31.591Z	   │ ──────┬──────  
+2026-12-14T18:35:31.591Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.591Z	   │ 
+2026-12-14T18:35:31.592Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.592Z	───╯
+2026-12-14T18:35:31.592Z	
+2026-12-14T18:35:31.592Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/matchContext.js" may not be preserved when bundling.
+2026-12-14T18:35:31.592Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/matchContext.js:1:1 ]
+2026-12-14T18:35:31.592Z	   │
+2026-12-14T18:35:31.592Z	 1 │ "use client";
+2026-12-14T18:35:31.592Z	   │ ──────┬──────  
+2026-12-14T18:35:31.592Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.592Z	   │ 
+2026-12-14T18:35:31.592Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.592Z	───╯
+2026-12-14T18:35:31.592Z	
+2026-12-14T18:35:31.597Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/nonRouteComponentContext.js" may not be preserved when bundling.
+2026-12-14T18:35:31.597Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/nonRouteComponentContext.js:1:1 ]
+2026-12-14T18:35:31.597Z	   │
+2026-12-14T18:35:31.597Z	 1 │ "use client";
+2026-12-14T18:35:31.597Z	   │ ──────┬──────  
+2026-12-14T18:35:31.597Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.597Z	   │ 
+2026-12-14T18:35:31.597Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.597Z	───╯
+2026-12-14T18:35:31.597Z	
+2026-12-14T18:35:31.597Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-router/dist/esm/Transitioner.js" may not be preserved when bundling.
+2026-12-14T18:35:31.597Z	   ╭─[ node_modules/@tanstack/react-router/dist/esm/Transitioner.js:1:1 ]
+2026-12-14T18:35:31.597Z	   │
+2026-12-14T18:35:31.597Z	 1 │ "use client";
+2026-12-14T18:35:31.597Z	   │ ──────┬──────  
+2026-12-14T18:35:31.597Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.597Z	   │ 
+2026-12-14T18:35:31.597Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.597Z	───╯
+2026-12-14T18:35:31.597Z	
+2026-12-14T18:35:31.597Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-label/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.597Z	   ╭─[ node_modules/@radix-ui/react-label/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.597Z	   │
+2026-12-14T18:35:31.597Z	 1 │ "use client";
+2026-12-14T18:35:31.597Z	   │ ──────┬──────  
+2026-12-14T18:35:31.597Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.597Z	   │ 
+2026-12-14T18:35:31.597Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.597Z	───╯
+2026-12-14T18:35:31.597Z	
+2026-12-14T18:35:31.597Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-dialog/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.597Z	   ╭─[ node_modules/@radix-ui/react-dialog/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.597Z	   │
+2026-12-14T18:35:31.597Z	 1 │ "use client";
+2026-12-14T18:35:31.597Z	   │ ──────┬──────  
+2026-12-14T18:35:31.597Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.597Z	   │ 
+2026-12-14T18:35:31.597Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.598Z	───╯
+2026-12-14T18:35:31.598Z	
+2026-12-14T18:35:31.598Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/animation/useLottieInstance.js" may not be preserved when bundling.
+2026-12-14T18:35:31.598Z	   ╭─[ node_modules/lottie-react/build/animation/useLottieInstance.js:1:1 ]
+2026-12-14T18:35:31.598Z	   │
+2026-12-14T18:35:31.598Z	 1 │ "use client";
+2026-12-14T18:35:31.598Z	   │ ──────┬──────  
+2026-12-14T18:35:31.598Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.598Z	   │ 
+2026-12-14T18:35:31.598Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.598Z	───╯
+2026-12-14T18:35:31.598Z	
+2026-12-14T18:35:31.598Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-primitive/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.598Z	   ╭─[ node_modules/@radix-ui/react-primitive/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.598Z	   │
+2026-12-14T18:35:31.598Z	 1 │ "use client";
+2026-12-14T18:35:31.598Z	   │ ──────┬──────  
+2026-12-14T18:35:31.598Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.598Z	   │ 
+2026-12-14T18:35:31.598Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.598Z	───╯
+2026-12-14T18:35:31.598Z	
+2026-12-14T18:35:31.598Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/animation/useLottie.js" may not be preserved when bundling.
+2026-12-14T18:35:31.598Z	   ╭─[ node_modules/lottie-react/build/animation/useLottie.js:1:1 ]
+2026-12-14T18:35:31.598Z	   │
+2026-12-14T18:35:31.598Z	 1 │ "use client";
+2026-12-14T18:35:31.598Z	   │ ──────┬──────  
+2026-12-14T18:35:31.598Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.598Z	   │ 
+2026-12-14T18:35:31.598Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.598Z	───╯
+2026-12-14T18:35:31.598Z	
+2026-12-14T18:35:31.598Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/animation/Lottie.js" may not be preserved when bundling.
+2026-12-14T18:35:31.598Z	   ╭─[ node_modules/lottie-react/build/animation/Lottie.js:1:1 ]
+2026-12-14T18:35:31.598Z	   │
+2026-12-14T18:35:31.598Z	 1 │ "use client";
+2026-12-14T18:35:31.598Z	   │ ──────┬──────  
+2026-12-14T18:35:31.598Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.598Z	   │ 
+2026-12-14T18:35:31.598Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.598Z	───╯
+2026-12-14T18:35:31.598Z	
+2026-12-14T18:35:31.598Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/animation/LottieDisplay.js" may not be preserved when bundling.
+2026-12-14T18:35:31.598Z	   ╭─[ node_modules/lottie-react/build/animation/LottieDisplay.js:1:1 ]
+2026-12-14T18:35:31.599Z	   │
+2026-12-14T18:35:31.599Z	 1 │ "use client";
+2026-12-14T18:35:31.599Z	   │ ──────┬──────  
+2026-12-14T18:35:31.599Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.599Z	   │ 
+2026-12-14T18:35:31.599Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.599Z	───╯
+2026-12-14T18:35:31.599Z	
+2026-12-14T18:35:31.599Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/overlays/LottieLoading.js" may not be preserved when bundling.
+2026-12-14T18:35:31.599Z	   ╭─[ node_modules/lottie-react/build/overlays/LottieLoading.js:1:1 ]
+2026-12-14T18:35:31.599Z	   │
+2026-12-14T18:35:31.599Z	 1 │ "use client";
+2026-12-14T18:35:31.599Z	   │ ──────┬──────  
+2026-12-14T18:35:31.599Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.599Z	   │ 
+2026-12-14T18:35:31.599Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.599Z	───╯
+2026-12-14T18:35:31.599Z	
+2026-12-14T18:35:31.599Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/animation/useLottieLight.js" may not be preserved when bundling.
+2026-12-14T18:35:31.599Z	   ╭─[ node_modules/lottie-react/build/animation/useLottieLight.js:1:1 ]
+2026-12-14T18:35:31.599Z	   │
+2026-12-14T18:35:31.599Z	 1 │ "use client";
+2026-12-14T18:35:31.599Z	   │ ──────┬──────  
+2026-12-14T18:35:31.599Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.599Z	   │ 
+2026-12-14T18:35:31.599Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.599Z	───╯
+2026-12-14T18:35:31.599Z	
+2026-12-14T18:35:31.599Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/animation/LottieLight.js" may not be preserved when bundling.
+2026-12-14T18:35:31.599Z	   ╭─[ node_modules/lottie-react/build/animation/LottieLight.js:1:1 ]
+2026-12-14T18:35:31.599Z	   │
+2026-12-14T18:35:31.599Z	 1 │ "use client";
+2026-12-14T18:35:31.599Z	   │ ──────┬──────  
+2026-12-14T18:35:31.599Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.599Z	   │ 
+2026-12-14T18:35:31.599Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.599Z	───╯
+2026-12-14T18:35:31.599Z	
+2026-12-14T18:35:31.599Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/animation/useLottieSvg.js" may not be preserved when bundling.
+2026-12-14T18:35:31.599Z	   ╭─[ node_modules/lottie-react/build/animation/useLottieSvg.js:1:1 ]
+2026-12-14T18:35:31.600Z	   │
+2026-12-14T18:35:31.600Z	 1 │ "use client";
+2026-12-14T18:35:31.600Z	   │ ──────┬──────  
+2026-12-14T18:35:31.600Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.600Z	   │ 
+2026-12-14T18:35:31.600Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.600Z	───╯
+2026-12-14T18:35:31.600Z	
+2026-12-14T18:35:31.600Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-menu/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.600Z	   ╭─[ node_modules/@radix-ui/react-menu/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.600Z	   │
+2026-12-14T18:35:31.600Z	 1 │ "use client";
+2026-12-14T18:35:31.600Z	   │ ──────┬──────  
+2026-12-14T18:35:31.600Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.600Z	   │ 
+2026-12-14T18:35:31.600Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.600Z	───╯
+2026-12-14T18:35:31.600Z	
+2026-12-14T18:35:31.600Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/controls/LottieControls.js" may not be preserved when bundling.
+2026-12-14T18:35:31.600Z	   ╭─[ node_modules/lottie-react/build/controls/LottieControls.js:1:1 ]
+2026-12-14T18:35:31.600Z	   │
+2026-12-14T18:35:31.600Z	 1 │ "use client";
+2026-12-14T18:35:31.600Z	   │ ──────┬──────  
+2026-12-14T18:35:31.600Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.600Z	   │ 
+2026-12-14T18:35:31.600Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.600Z	───╯
+2026-12-14T18:35:31.600Z	
+2026-12-14T18:35:31.600Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/animation/LottieSvg.js" may not be preserved when bundling.
+2026-12-14T18:35:31.600Z	   ╭─[ node_modules/lottie-react/build/animation/LottieSvg.js:1:1 ]
+2026-12-14T18:35:31.600Z	   │
+2026-12-14T18:35:31.600Z	 1 │ "use client";
+2026-12-14T18:35:31.600Z	   │ ──────┬──────  
+2026-12-14T18:35:31.600Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.601Z	   │ 
+2026-12-14T18:35:31.601Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.601Z	───╯
+2026-12-14T18:35:31.601Z	
+2026-12-14T18:35:31.601Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/QueryClientProvider.js" may not be preserved when bundling.
+2026-12-14T18:35:31.601Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/QueryClientProvider.js:1:1 ]
+2026-12-14T18:35:31.601Z	   │
+2026-12-14T18:35:31.601Z	 1 │ "use client";
+2026-12-14T18:35:31.602Z	   │ ──────┬──────  
+2026-12-14T18:35:31.602Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.602Z	   │ 
+2026-12-14T18:35:31.602Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.602Z	───╯
+2026-12-14T18:35:31.602Z	
+2026-12-14T18:35:31.602Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/interactions/LottieInteractions.js" may not be preserved when bundling.
+2026-12-14T18:35:31.602Z	   ╭─[ node_modules/lottie-react/build/interactions/LottieInteractions.js:1:1 ]
+2026-12-14T18:35:31.602Z	   │
+2026-12-14T18:35:31.602Z	 1 │ "use client";
+2026-12-14T18:35:31.602Z	   │ ──────┬──────  
+2026-12-14T18:35:31.602Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.602Z	   │ 
+2026-12-14T18:35:31.602Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.602Z	───╯
+2026-12-14T18:35:31.602Z	
+2026-12-14T18:35:31.602Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/useSuspenseQueries.js" may not be preserved when bundling.
+2026-12-14T18:35:31.602Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/useSuspenseQueries.js:1:1 ]
+2026-12-14T18:35:31.602Z	   │
+2026-12-14T18:35:31.602Z	 1 │ "use client";
+2026-12-14T18:35:31.602Z	   │ ──────┬──────  
+2026-12-14T18:35:31.602Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.603Z	   │ 
+2026-12-14T18:35:31.603Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.603Z	───╯
+2026-12-14T18:35:31.603Z	
+2026-12-14T18:35:31.603Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/interactions/lottieInView.js" may not be preserved when bundling.
+2026-12-14T18:35:31.603Z	   ╭─[ node_modules/lottie-react/build/interactions/lottieInView.js:1:1 ]
+2026-12-14T18:35:31.603Z	   │
+2026-12-14T18:35:31.603Z	 1 │ "use client";
+2026-12-14T18:35:31.603Z	   │ ──────┬──────  
+2026-12-14T18:35:31.603Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.603Z	   │ 
+2026-12-14T18:35:31.603Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.603Z	───╯
+2026-12-14T18:35:31.603Z	
+2026-12-14T18:35:31.603Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/HydrationBoundary.js" may not be preserved when bundling.
+2026-12-14T18:35:31.603Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/HydrationBoundary.js:1:1 ]
+2026-12-14T18:35:31.603Z	   │
+2026-12-14T18:35:31.603Z	 1 │ "use client";
+2026-12-14T18:35:31.603Z	   │ ──────┬──────  
+2026-12-14T18:35:31.603Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.604Z	   │ 
+2026-12-14T18:35:31.604Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.604Z	───╯
+2026-12-14T18:35:31.604Z	
+2026-12-14T18:35:31.604Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/interactions/lottieScrollScrub.js" may not be preserved when bundling.
+2026-12-14T18:35:31.604Z	   ╭─[ node_modules/lottie-react/build/interactions/lottieScrollScrub.js:1:1 ]
+2026-12-14T18:35:31.604Z	   │
+2026-12-14T18:35:31.604Z	 1 │ "use client";
+2026-12-14T18:35:31.604Z	   │ ──────┬──────  
+2026-12-14T18:35:31.604Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.604Z	   │ 
+2026-12-14T18:35:31.604Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.604Z	───╯
+2026-12-14T18:35:31.604Z	
+2026-12-14T18:35:31.604Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/QueryErrorResetBoundary.js" may not be preserved when bundling.
+2026-12-14T18:35:31.604Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/QueryErrorResetBoundary.js:1:1 ]
+2026-12-14T18:35:31.604Z	   │
+2026-12-14T18:35:31.604Z	 1 │ "use client";
+2026-12-14T18:35:31.604Z	   │ ──────┬──────  
+2026-12-14T18:35:31.604Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.605Z	   │ 
+2026-12-14T18:35:31.605Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.605Z	───╯
+2026-12-14T18:35:31.605Z	
+2026-12-14T18:35:31.605Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/interactions/useLottieInteractions.js" may not be preserved when bundling.
+2026-12-14T18:35:31.605Z	   ╭─[ node_modules/lottie-react/build/interactions/useLottieInteractions.js:1:1 ]
+2026-12-14T18:35:31.605Z	   │
+2026-12-14T18:35:31.605Z	 1 │ "use client";
+2026-12-14T18:35:31.605Z	   │ ──────┬──────  
+2026-12-14T18:35:31.605Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.605Z	   │ 
+2026-12-14T18:35:31.605Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.605Z	───╯
+2026-12-14T18:35:31.605Z	
+2026-12-14T18:35:31.605Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/lottie-react/build/overlays/LottieError.js" may not be preserved when bundling.
+2026-12-14T18:35:31.605Z	   ╭─[ node_modules/lottie-react/build/overlays/LottieError.js:1:1 ]
+2026-12-14T18:35:31.606Z	   │
+2026-12-14T18:35:31.606Z	 1 │ "use client";
+2026-12-14T18:35:31.606Z	   │ ──────┬──────  
+2026-12-14T18:35:31.606Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.606Z	   │ 
+2026-12-14T18:35:31.606Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.606Z	───╯
+2026-12-14T18:35:31.606Z	
+2026-12-14T18:35:31.606Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/useIsFetching.js" may not be preserved when bundling.
+2026-12-14T18:35:31.606Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/useIsFetching.js:1:1 ]
+2026-12-14T18:35:31.606Z	   │
+2026-12-14T18:35:31.606Z	 1 │ "use client";
+2026-12-14T18:35:31.606Z	   │ ──────┬──────  
+2026-12-14T18:35:31.606Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.606Z	   │ 
+2026-12-14T18:35:31.606Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.606Z	───╯
+2026-12-14T18:35:31.606Z	
+2026-12-14T18:35:31.606Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/useQueries.js" may not be preserved when bundling.
+2026-12-14T18:35:31.607Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/useQueries.js:1:1 ]
+2026-12-14T18:35:31.607Z	   │
+2026-12-14T18:35:31.607Z	 1 │ "use client";
+2026-12-14T18:35:31.607Z	   │ ──────┬──────  
+2026-12-14T18:35:31.607Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.607Z	   │ 
+2026-12-14T18:35:31.607Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.607Z	───╯
+2026-12-14T18:35:31.607Z	
+2026-12-14T18:35:31.607Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/useQuery.js" may not be preserved when bundling.
+2026-12-14T18:35:31.608Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/useQuery.js:1:1 ]
+2026-12-14T18:35:31.608Z	   │
+2026-12-14T18:35:31.608Z	 1 │ "use client";
+2026-12-14T18:35:31.608Z	   │ ──────┬──────  
+2026-12-14T18:35:31.608Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.608Z	   │ 
+2026-12-14T18:35:31.608Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.608Z	───╯
+2026-12-14T18:35:31.608Z	
+2026-12-14T18:35:31.608Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/useMutationState.js" may not be preserved when bundling.
+2026-12-14T18:35:31.608Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/useMutationState.js:1:1 ]
+2026-12-14T18:35:31.608Z	   │
+2026-12-14T18:35:31.608Z	 1 │ "use client";
+2026-12-14T18:35:31.608Z	   │ ──────┬──────  
+2026-12-14T18:35:31.608Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.608Z	   │ 
+2026-12-14T18:35:31.608Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.608Z	───╯
+2026-12-14T18:35:31.609Z	
+2026-12-14T18:35:31.609Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/useSuspenseQuery.js" may not be preserved when bundling.
+2026-12-14T18:35:31.609Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/useSuspenseQuery.js:1:1 ]
+2026-12-14T18:35:31.609Z	   │
+2026-12-14T18:35:31.609Z	 1 │ "use client";
+2026-12-14T18:35:31.609Z	   │ ──────┬──────  
+2026-12-14T18:35:31.609Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.609Z	   │ 
+2026-12-14T18:35:31.609Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.609Z	───╯
+2026-12-14T18:35:31.609Z	
+2026-12-14T18:35:31.609Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/useMutation.js" may not be preserved when bundling.
+2026-12-14T18:35:31.609Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/useMutation.js:1:1 ]
+2026-12-14T18:35:31.609Z	   │
+2026-12-14T18:35:31.609Z	 1 │ "use client";
+2026-12-14T18:35:31.609Z	   │ ──────┬──────  
+2026-12-14T18:35:31.609Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.609Z	   │ 
+2026-12-14T18:35:31.609Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.609Z	───╯
+2026-12-14T18:35:31.610Z	
+2026-12-14T18:35:31.610Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/useSuspenseInfiniteQuery.js" may not be preserved when bundling.
+2026-12-14T18:35:31.611Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/useSuspenseInfiniteQuery.js:1:1 ]
+2026-12-14T18:35:31.611Z	   │
+2026-12-14T18:35:31.611Z	 1 │ "use client";
+2026-12-14T18:35:31.611Z	   │ ──────┬──────  
+2026-12-14T18:35:31.611Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.611Z	   │ 
+2026-12-14T18:35:31.611Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.611Z	───╯
+2026-12-14T18:35:31.611Z	
+2026-12-14T18:35:31.611Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/IsRestoringProvider.js" may not be preserved when bundling.
+2026-12-14T18:35:31.611Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/IsRestoringProvider.js:1:1 ]
+2026-12-14T18:35:31.611Z	   │
+2026-12-14T18:35:31.611Z	 1 │ "use client";
+2026-12-14T18:35:31.611Z	   │ ──────┬──────  
+2026-12-14T18:35:31.611Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.611Z	   │ 
+2026-12-14T18:35:31.611Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.611Z	───╯
+2026-12-14T18:35:31.611Z	
+2026-12-14T18:35:31.611Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/useInfiniteQuery.js" may not be preserved when bundling.
+2026-12-14T18:35:31.611Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/useInfiniteQuery.js:1:1 ]
+2026-12-14T18:35:31.611Z	   │
+2026-12-14T18:35:31.611Z	 1 │ "use client";
+2026-12-14T18:35:31.612Z	   │ ──────┬──────  
+2026-12-14T18:35:31.612Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.612Z	   │ 
+2026-12-14T18:35:31.612Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.612Z	───╯
+2026-12-14T18:35:31.612Z	
+2026-12-14T18:35:31.612Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-dismissable-layer/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.612Z	   ╭─[ node_modules/@radix-ui/react-dismissable-layer/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.612Z	   │
+2026-12-14T18:35:31.612Z	 1 │ "use client";
+2026-12-14T18:35:31.612Z	   │ ──────┬──────  
+2026-12-14T18:35:31.612Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.612Z	   │ 
+2026-12-14T18:35:31.612Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.612Z	───╯
+2026-12-14T18:35:31.612Z	
+2026-12-14T18:35:31.612Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-focus-scope/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.612Z	   ╭─[ node_modules/@radix-ui/react-focus-scope/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.612Z	   │
+2026-12-14T18:35:31.612Z	 1 │ "use client";
+2026-12-14T18:35:31.612Z	   │ ──────┬──────  
+2026-12-14T18:35:31.612Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.612Z	   │ 
+2026-12-14T18:35:31.613Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.613Z	───╯
+2026-12-14T18:35:31.613Z	
+2026-12-14T18:35:31.613Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-portal/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.613Z	   ╭─[ node_modules/@radix-ui/react-portal/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.613Z	   │
+2026-12-14T18:35:31.613Z	 1 │ "use client";
+2026-12-14T18:35:31.613Z	   │ ──────┬──────  
+2026-12-14T18:35:31.613Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.613Z	   │ 
+2026-12-14T18:35:31.613Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.613Z	───╯
+2026-12-14T18:35:31.613Z	
+2026-12-14T18:35:31.613Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-switch/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.613Z	   ╭─[ node_modules/@radix-ui/react-switch/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.614Z	   │
+2026-12-14T18:35:31.614Z	 1 │ "use client";
+2026-12-14T18:35:31.614Z	   │ ──────┬──────  
+2026-12-14T18:35:31.614Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.614Z	   │ 
+2026-12-14T18:35:31.614Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.614Z	───╯
+2026-12-14T18:35:31.614Z	
+2026-12-14T18:35:31.614Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-presence/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.614Z	   ╭─[ node_modules/@radix-ui/react-presence/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.614Z	   │
+2026-12-14T18:35:31.614Z	 1 │ "use client";
+2026-12-14T18:35:31.615Z	   │ ──────┬──────  
+2026-12-14T18:35:31.615Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.615Z	   │ 
+2026-12-14T18:35:31.615Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.615Z	───╯
+2026-12-14T18:35:31.615Z	
+2026-12-14T18:35:31.615Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-focus-guards/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.615Z	   ╭─[ node_modules/@radix-ui/react-focus-guards/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.615Z	   │
+2026-12-14T18:35:31.615Z	 1 │ "use client";
+2026-12-14T18:35:31.615Z	   │ ──────┬──────  
+2026-12-14T18:35:31.615Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.616Z	   │ 
+2026-12-14T18:35:31.616Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.616Z	───╯
+2026-12-14T18:35:31.616Z	
+2026-12-14T18:35:31.616Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-direction/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.616Z	   ╭─[ node_modules/@radix-ui/react-direction/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.616Z	   │
+2026-12-14T18:35:31.616Z	 1 │ "use client";
+2026-12-14T18:35:31.616Z	   │ ──────┬──────  
+2026-12-14T18:35:31.616Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.616Z	   │ 
+2026-12-14T18:35:31.616Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.617Z	───╯
+2026-12-14T18:35:31.617Z	
+2026-12-14T18:35:31.617Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-popper/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.617Z	   ╭─[ node_modules/@radix-ui/react-popper/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.617Z	   │
+2026-12-14T18:35:31.617Z	 1 │ "use client";
+2026-12-14T18:35:31.617Z	   │ ──────┬──────  
+2026-12-14T18:35:31.617Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.617Z	   │ 
+2026-12-14T18:35:31.618Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.620Z	───╯
+2026-12-14T18:35:31.620Z	
+2026-12-14T18:35:31.620Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/utils/use-in-view.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.620Z	   ╭─[ node_modules/framer-motion/dist/es/utils/use-in-view.mjs:1:1 ]
+2026-12-14T18:35:31.620Z	   │
+2026-12-14T18:35:31.620Z	 1 │ "use client";
+2026-12-14T18:35:31.620Z	   │ ──────┬──────  
+2026-12-14T18:35:31.621Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.621Z	   │ 
+2026-12-14T18:35:31.621Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.621Z	───╯
+2026-12-14T18:35:31.622Z	
+2026-12-14T18:35:31.622Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-roving-focus/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.622Z	   ╭─[ node_modules/@radix-ui/react-roving-focus/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.622Z	   │
+2026-12-14T18:35:31.622Z	 1 │ "use client";
+2026-12-14T18:35:31.622Z	   │ ──────┬──────  
+2026-12-14T18:35:31.622Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.622Z	   │ 
+2026-12-14T18:35:31.622Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.622Z	───╯
+2026-12-14T18:35:31.622Z	
+2026-12-14T18:35:31.623Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/utils/use-instant-transition.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.623Z	   ╭─[ node_modules/framer-motion/dist/es/utils/use-instant-transition.mjs:1:1 ]
+2026-12-14T18:35:31.623Z	   │
+2026-12-14T18:35:31.623Z	 1 │ "use client";
+2026-12-14T18:35:31.623Z	   │ ──────┬──────  
+2026-12-14T18:35:31.623Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.623Z	   │ 
+2026-12-14T18:35:31.623Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.623Z	───╯
+2026-12-14T18:35:31.623Z	
+2026-12-14T18:35:31.623Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/utils/use-page-in-view.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.623Z	   ╭─[ node_modules/framer-motion/dist/es/utils/use-page-in-view.mjs:1:1 ]
+2026-12-14T18:35:31.624Z	   │
+2026-12-14T18:35:31.624Z	 1 │ "use client";
+2026-12-14T18:35:31.624Z	   │ ──────┬──────  
+2026-12-14T18:35:31.624Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.624Z	   │ 
+2026-12-14T18:35:31.624Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.624Z	───╯
+2026-12-14T18:35:31.624Z	
+2026-12-14T18:35:31.625Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/context/LayoutGroupContext.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.625Z	   ╭─[ node_modules/framer-motion/dist/es/context/LayoutGroupContext.mjs:1:1 ]
+2026-12-14T18:35:31.625Z	   │
+2026-12-14T18:35:31.625Z	 1 │ "use client";
+2026-12-14T18:35:31.625Z	   │ ──────┬──────  
+2026-12-14T18:35:31.625Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.625Z	   │ 
+2026-12-14T18:35:31.625Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.625Z	───╯
+2026-12-14T18:35:31.625Z	
+2026-12-14T18:35:31.626Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/utils/use-animation-frame.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.626Z	   ╭─[ node_modules/framer-motion/dist/es/utils/use-animation-frame.mjs:1:1 ]
+2026-12-14T18:35:31.626Z	   │
+2026-12-14T18:35:31.626Z	 1 │ "use client";
+2026-12-14T18:35:31.626Z	   │ ──────┬──────  
+2026-12-14T18:35:31.626Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.626Z	   │ 
+2026-12-14T18:35:31.626Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.626Z	───╯
+2026-12-14T18:35:31.626Z	
+2026-12-14T18:35:31.626Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/utils/use-cycle.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.627Z	   ╭─[ node_modules/framer-motion/dist/es/utils/use-cycle.mjs:1:1 ]
+2026-12-14T18:35:31.627Z	   │
+2026-12-14T18:35:31.627Z	 1 │ "use client";
+2026-12-14T18:35:31.627Z	   │ ──────┬──────  
+2026-12-14T18:35:31.627Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.627Z	   │ 
+2026-12-14T18:35:31.627Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.627Z	───╯
+2026-12-14T18:35:31.627Z	
+2026-12-14T18:35:31.627Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/context/MotionConfigContext.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.627Z	   ╭─[ node_modules/framer-motion/dist/es/context/MotionConfigContext.mjs:1:1 ]
+2026-12-14T18:35:31.627Z	   │
+2026-12-14T18:35:31.627Z	 1 │ "use client";
+2026-12-14T18:35:31.628Z	   │ ──────┬──────  
+2026-12-14T18:35:31.628Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.628Z	   │ 
+2026-12-14T18:35:31.628Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.628Z	───╯
+2026-12-14T18:35:31.628Z	
+2026-12-14T18:35:31.628Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/context/MotionContext/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.628Z	   ╭─[ node_modules/framer-motion/dist/es/context/MotionContext/index.mjs:1:1 ]
+2026-12-14T18:35:31.628Z	   │
+2026-12-14T18:35:31.628Z	 1 │ "use client";
+2026-12-14T18:35:31.628Z	   │ ──────┬──────  
+2026-12-14T18:35:31.628Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.629Z	   │ 
+2026-12-14T18:35:31.629Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.629Z	───╯
+2026-12-14T18:35:31.629Z	
+2026-12-14T18:35:31.629Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/context/PresenceContext.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.629Z	   ╭─[ node_modules/framer-motion/dist/es/context/PresenceContext.mjs:1:1 ]
+2026-12-14T18:35:31.629Z	   │
+2026-12-14T18:35:31.629Z	 1 │ "use client";
+2026-12-14T18:35:31.629Z	   │ ──────┬──────  
+2026-12-14T18:35:31.629Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.629Z	   │ 
+2026-12-14T18:35:31.629Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.629Z	───╯
+2026-12-14T18:35:31.630Z	
+2026-12-14T18:35:31.630Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/context/SwitchLayoutGroupContext.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.630Z	   ╭─[ node_modules/framer-motion/dist/es/context/SwitchLayoutGroupContext.mjs:1:1 ]
+2026-12-14T18:35:31.630Z	   │
+2026-12-14T18:35:31.630Z	 1 │ "use client";
+2026-12-14T18:35:31.630Z	   │ ──────┬──────  
+2026-12-14T18:35:31.630Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.630Z	   │ 
+2026-12-14T18:35:31.630Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.630Z	───╯
+2026-12-14T18:35:31.630Z	
+2026-12-14T18:35:31.630Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/animation/hooks/use-animated-state.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.631Z	   ╭─[ node_modules/framer-motion/dist/es/animation/hooks/use-animated-state.mjs:1:1 ]
+2026-12-14T18:35:31.631Z	   │
+2026-12-14T18:35:31.631Z	 1 │ "use client";
+2026-12-14T18:35:31.631Z	   │ ──────┬──────  
+2026-12-14T18:35:31.631Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.631Z	   │ 
+2026-12-14T18:35:31.631Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.631Z	───╯
+2026-12-14T18:35:31.631Z	
+2026-12-14T18:35:31.631Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/components/AnimateSharedLayout.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.631Z	   ╭─[ node_modules/framer-motion/dist/es/components/AnimateSharedLayout.mjs:1:1 ]
+2026-12-14T18:35:31.632Z	   │
+2026-12-14T18:35:31.632Z	 1 │ "use client";
+2026-12-14T18:35:31.632Z	   │ ──────┬──────  
+2026-12-14T18:35:31.632Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.632Z	   │ 
+2026-12-14T18:35:31.632Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.632Z	───╯
+2026-12-14T18:35:31.632Z	
+2026-12-14T18:35:31.632Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/context/DeprecatedLayoutGroupContext.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.632Z	   ╭─[ node_modules/framer-motion/dist/es/context/DeprecatedLayoutGroupContext.mjs:1:1 ]
+2026-12-14T18:35:31.632Z	   │
+2026-12-14T18:35:31.632Z	 1 │ "use client";
+2026-12-14T18:35:31.633Z	   │ ──────┬──────  
+2026-12-14T18:35:31.633Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.633Z	   │ 
+2026-12-14T18:35:31.633Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.633Z	───╯
+2026-12-14T18:35:31.633Z	
+2026-12-14T18:35:31.633Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/value/use-inverted-scale.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.633Z	   ╭─[ node_modules/framer-motion/dist/es/value/use-inverted-scale.mjs:1:1 ]
+2026-12-14T18:35:31.633Z	   │
+2026-12-14T18:35:31.634Z	 1 │ "use client";
+2026-12-14T18:35:31.634Z	   │ ──────┬──────  
+2026-12-14T18:35:31.634Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.634Z	   │ 
+2026-12-14T18:35:31.634Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.634Z	───╯
+2026-12-14T18:35:31.634Z	
+2026-12-14T18:35:31.634Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/components/Reorder/namespace.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.634Z	   ╭─[ node_modules/framer-motion/dist/es/components/Reorder/namespace.mjs:1:1 ]
+2026-12-14T18:35:31.635Z	   │
+2026-12-14T18:35:31.635Z	 1 │ "use client";
+2026-12-14T18:35:31.635Z	   │ ──────┬──────  
+2026-12-14T18:35:31.635Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.635Z	   │ 
+2026-12-14T18:35:31.635Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.635Z	───╯
+2026-12-14T18:35:31.635Z	
+2026-12-14T18:35:31.635Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/components/AnimatePresence/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.636Z	   ╭─[ node_modules/framer-motion/dist/es/components/AnimatePresence/index.mjs:1:1 ]
+2026-12-14T18:35:31.636Z	   │
+2026-12-14T18:35:31.636Z	 1 │ "use client";
+2026-12-14T18:35:31.636Z	   │ ──────┬──────  
+2026-12-14T18:35:31.636Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.636Z	   │ 
+2026-12-14T18:35:31.636Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.636Z	───╯
+2026-12-14T18:35:31.636Z	
+2026-12-14T18:35:31.636Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/components/AnimatePresence/PopChild.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.637Z	   ╭─[ node_modules/framer-motion/dist/es/components/AnimatePresence/PopChild.mjs:1:1 ]
+2026-12-14T18:35:31.637Z	   │
+2026-12-14T18:35:31.637Z	 1 │ "use client";
+2026-12-14T18:35:31.637Z	   │ ──────┬──────  
+2026-12-14T18:35:31.637Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.637Z	   │ 
+2026-12-14T18:35:31.637Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.637Z	───╯
+2026-12-14T18:35:31.637Z	
+2026-12-14T18:35:31.640Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-checkbox/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.640Z	   ╭─[ node_modules/@radix-ui/react-checkbox/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.640Z	   │
+2026-12-14T18:35:31.640Z	 1 │ "use client";
+2026-12-14T18:35:31.640Z	   │ ──────┬──────  
+2026-12-14T18:35:31.641Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.641Z	   │ 
+2026-12-14T18:35:31.641Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.641Z	───╯
+2026-12-14T18:35:31.641Z	
+2026-12-14T18:35:31.641Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/components/AnimatePresence/PresenceChild.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.641Z	   ╭─[ node_modules/framer-motion/dist/es/components/AnimatePresence/PresenceChild.mjs:1:1 ]
+2026-12-14T18:35:31.641Z	   │
+2026-12-14T18:35:31.641Z	 1 │ "use client";
+2026-12-14T18:35:31.641Z	   │ ──────┬──────  
+2026-12-14T18:35:31.641Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.641Z	   │ 
+2026-12-14T18:35:31.641Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.641Z	───╯
+2026-12-14T18:35:31.642Z	
+2026-12-14T18:35:31.642Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/components/LayoutGroup/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.642Z	   ╭─[ node_modules/framer-motion/dist/es/components/LayoutGroup/index.mjs:1:1 ]
+2026-12-14T18:35:31.642Z	   │
+2026-12-14T18:35:31.642Z	 1 │ "use client";
+2026-12-14T18:35:31.642Z	   │ ──────┬──────  
+2026-12-14T18:35:31.642Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.642Z	   │ 
+2026-12-14T18:35:31.642Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.642Z	───╯
+2026-12-14T18:35:31.642Z	
+2026-12-14T18:35:31.642Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/components/LazyMotion/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.642Z	   ╭─[ node_modules/framer-motion/dist/es/components/LazyMotion/index.mjs:1:1 ]
+2026-12-14T18:35:31.642Z	   │
+2026-12-14T18:35:31.642Z	 1 │ "use client";
+2026-12-14T18:35:31.642Z	   │ ──────┬──────  
+2026-12-14T18:35:31.642Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.642Z	   │ 
+2026-12-14T18:35:31.642Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.643Z	───╯
+2026-12-14T18:35:31.643Z	
+2026-12-14T18:35:31.643Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/components/MotionConfig/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.643Z	   ╭─[ node_modules/framer-motion/dist/es/components/MotionConfig/index.mjs:1:1 ]
+2026-12-14T18:35:31.643Z	   │
+2026-12-14T18:35:31.643Z	 1 │ "use client";
+2026-12-14T18:35:31.643Z	   │ ──────┬──────  
+2026-12-14T18:35:31.643Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.643Z	   │ 
+2026-12-14T18:35:31.643Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.643Z	───╯
+2026-12-14T18:35:31.643Z	
+2026-12-14T18:35:31.643Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/errorBoundaryUtils.js" may not be preserved when bundling.
+2026-12-14T18:35:31.643Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/errorBoundaryUtils.js:1:1 ]
+2026-12-14T18:35:31.643Z	   │
+2026-12-14T18:35:31.643Z	 1 │ "use client";
+2026-12-14T18:35:31.643Z	   │ ──────┬──────  
+2026-12-14T18:35:31.643Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.643Z	   │ 
+2026-12-14T18:35:31.644Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.644Z	───╯
+2026-12-14T18:35:31.644Z	
+2026-12-14T18:35:31.644Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@tanstack/react-query/build/modern/useBaseQuery.js" may not be preserved when bundling.
+2026-12-14T18:35:31.644Z	   ╭─[ node_modules/@tanstack/react-query/build/modern/useBaseQuery.js:1:1 ]
+2026-12-14T18:35:31.644Z	   │
+2026-12-14T18:35:31.644Z	 1 │ "use client";
+2026-12-14T18:35:31.644Z	   │ ──────┬──────  
+2026-12-14T18:35:31.644Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.644Z	   │ 
+2026-12-14T18:35:31.644Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.644Z	───╯
+2026-12-14T18:35:31.644Z	
+2026-12-14T18:35:31.644Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/framer-motion/dist/es/motion/utils/use-visual-state.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.644Z	   ╭─[ node_modules/framer-motion/dist/es/motion/utils/use-visual-state.mjs:1:1 ]
+2026-12-14T18:35:31.644Z	   │
+2026-12-14T18:35:31.644Z	 1 │ "use client";
+2026-12-14T18:35:31.644Z	   │ ──────┬──────  
+2026-12-14T18:35:31.645Z	   │       ╰──────── module level directive may not be preserved
+2026-12-14T18:35:31.645Z	   │ 
+2026-12-14T18:35:31.645Z	   │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+2026-12-14T18:35:31.645Z	───╯
+2026-12-14T18:35:31.645Z	
+2026-12-14T18:35:31.645Z	[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use client" in "node_modules/@radix-ui/react-select/dist/index.mjs" may not be preserved when bundling.
+2026-12-14T18:35:31.645Z	   ╭─[ node_modules/@radix-ui/react-select/dist/index.mjs:1:1 ]
+2026-12-14T18:35:31.645Z	   │
+2026-12-14T18:35:31.645Z	 1 │ "use client";
+2026-12-14T18:35:31.645Z	   │ ──────┬──────  
+2026-12-14T18:35:31.646Z	   │       ╰──────── module level directive may not be preserved

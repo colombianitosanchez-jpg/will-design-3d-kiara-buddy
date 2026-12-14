@@ -10,6 +10,7 @@ Tiempo aproximado: 30–45 minutos.
 | `migrar-imagenes.mjs` | Copia tus fotos, videos y GIF al Supabase nuevo y actualiza sus direcciones. |
 | `supabase/02-hacerme-super-admin.sql` | Solo si no restauraste usuarios: te da acceso total al panel. |
 | `supabase/03-avisos-programados.sql` | Activa el envío automático de la cola de avisos cada 15 minutos. |
+| `supabase/04-endurecimiento-opcional.sql` | Script opcional de mínimo privilegio (revoca permisos de `anon` en secretos y refuerza `verify_cron_secret`). |
 
 > ⚠️ No uses `supabase/migrations/` ni los archivos SQL que te di antes: les faltaban tablas
 > (`site_services`, `messaging_settings`, `message_templates`) y abrían los contenedores de fotos al público.

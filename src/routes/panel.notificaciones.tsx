@@ -27,6 +27,7 @@ import {
   normalizeQueueStatusLabel,
   TELEGRAM_EVENT_LABELS,
 } from "@/lib/notification-templates";
+import { isOptionalSafePublicHttpsUrl } from "@/lib/outbound-url";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -94,8 +95,8 @@ function NotificationsPage() {
   const [testingTg, setTestingTg] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [showBotToken, setShowBotToken] = useState(false);
-  const [savedTelegram, setSavedTelegram] = useState<{ token: string; chatId: string }>({
-    token: "",
+  const [hasSavedBotToken, setHasSavedBotToken] = useState(false);
+  const [savedTelegram, setSavedTelegram] = useState<{ chatId: string }>({
     chatId: "",
   });
 
@@ -106,8 +107,10 @@ function NotificationsPage() {
       setCfg(res.settings);
       setQueue(res.queue);
       setIsSuperAdmin(res.isSuperAdmin);
+      setHasSavedBotToken(
+        Boolean(res.settings.telegram_bot_token_configured ?? res.telegram_diagnostics?.saved_configured),
+      );
       setSavedTelegram({
-        token: res.settings.telegram_bot_token.trim(),
         chatId: res.settings.telegram_chat_id.trim(),
       });
     } catch (err) {
@@ -123,7 +126,12 @@ function NotificationsPage() {
 
   async function handleSave() {
     if (!cfg) return;
+    if (!isOptionalSafePublicHttpsUrl(cfg.whatsapp_api_url)) {
+      toast.error("URL de API de WhatsApp no permitida: usa https:// y un dominio público");
+      return;
+    }
     setSaving(true);
+    const submittedToken = cfg.telegram_bot_token.trim();
     try {
       await saveFn({
         data: {
@@ -135,12 +143,16 @@ function NotificationsPage() {
           whatsapp_api_url: cfg.whatsapp_api_url,
           events: cfg.events,
           templates: cfg.templates,
-          telegram_bot_token: cfg.telegram_bot_token,
+          telegram_bot_token: submittedToken,
           telegram_chat_id: cfg.telegram_chat_id,
         },
       });
+      if (submittedToken) {
+        setHasSavedBotToken(true);
+        setCfg((prev) => (prev ? { ...prev, telegram_bot_token: "" } : prev));
+        setShowBotToken(false);
+      }
       setSavedTelegram({
-        token: cfg.telegram_bot_token.trim(),
         chatId: cfg.telegram_chat_id.trim(),
       });
       toast.success("Configuración de alertas y notificaciones guardada");
@@ -154,18 +166,21 @@ function NotificationsPage() {
   async function handleTelegramTest() {
     if (!cfg) return;
     setTestingTg(true);
+    const submittedToken = cfg.telegram_bot_token.trim();
     try {
       const res = await testTgFn({
         data: {
-          telegram_bot_token: cfg.telegram_bot_token,
+          telegram_bot_token: submittedToken,
           telegram_chat_id: cfg.telegram_chat_id,
         },
       });
-      if (res.autoSaved) {
-        setSavedTelegram({
-          token: cfg.telegram_bot_token.trim(),
-          chatId: cfg.telegram_chat_id.trim(),
-        });
+      if (res.autoSaved || submittedToken) {
+        setHasSavedBotToken(true);
+        setCfg((prev) => (prev ? { ...prev, telegram_bot_token: "" } : prev));
+        setShowBotToken(false);
+      }
+      if (cfg.telegram_chat_id.trim()) {
+        setSavedTelegram({ chatId: cfg.telegram_chat_id.trim() });
       }
       if (!res.tgNewOrderEnabled) {
         toast.warning(
@@ -249,14 +264,14 @@ function NotificationsPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {isSuperAdmin &&
-                (cfg.telegram_bot_token.trim() !== savedTelegram.token ||
+                (cfg.telegram_bot_token.trim().length > 0 ||
                   cfg.telegram_chat_id.trim() !== savedTelegram.chatId) && (
                   <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300">
                     Cambios sin guardar
                   </Badge>
                 )}
-              <Badge variant={savedTelegram.token && savedTelegram.chatId ? "default" : "outline"}>
-                {savedTelegram.token && savedTelegram.chatId ? "Guardado y activo" : "Pendiente"}
+              <Badge variant={hasSavedBotToken && savedTelegram.chatId ? "default" : "outline"}>
+                {hasSavedBotToken && savedTelegram.chatId ? "Guardado y activo" : "Pendiente"}
               </Badge>
             </div>
           </div>
@@ -275,7 +290,11 @@ function NotificationsPage() {
                       type={showBotToken ? "text" : "password"}
                       value={cfg.telegram_bot_token}
                       onChange={(e) => setCfg({ ...cfg, telegram_bot_token: e.target.value })}
-                      placeholder="1234567890:ABCdef..."
+                      placeholder={
+                        hasSavedBotToken
+                          ? "Token guardado y protegido · escribe uno nuevo para reemplazarlo"
+                          : "1234567890:ABCdef..."
+                      }
                       autoComplete="off"
                     />
                     <Button
@@ -288,6 +307,11 @@ function NotificationsPage() {
                       {showBotToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </Button>
                   </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    {hasSavedBotToken
+                      ? "El token guardado permanece protegido en el servidor y no vuelve al navegador. Déjalo vacío para conservarlo."
+                      : "Pega el token que te entrega @BotFather para activar las alertas."}
+                  </p>
                 </div>
 
                 <div className="space-y-1.5">

@@ -12,6 +12,7 @@ function createFakeSupabase(order: {
   total_cop: number;
   payment_method_name: string | null;
   payment_status: string | null;
+  payment_reference?: string | null;
 } | null) {
   const updates: Array<{ patch: Record<string, unknown>; id: string }> = [];
   const supabaseAdmin = {
@@ -163,5 +164,37 @@ describe("payment-webhook", () => {
     expect(updates[0].patch.payment_status).toBe("pagado");
     expect(updates[0].patch.payment_reference).toBe("TX-OK-120");
     expect(notifyTelegram).toHaveBeenCalledTimes(1);
+  });
+
+  it("evita reprocesar y re-notificar un rechazo duplicado con la misma referencia (anti-replay)", async () => {
+    const { supabaseAdmin, updates } = createFakeSupabase({
+      id: orderId,
+      customer_name: "Mario",
+      total_cop: 75000,
+      payment_method_name: "Pasarela",
+      payment_status: "rechazado",
+      payment_reference: "TX-REJ-1",
+    });
+    const notifyTelegram = vi.fn(async () => undefined);
+    const notifyRejected = vi.fn(async () => undefined);
+
+    const rawBody = JSON.stringify({
+      order_id: orderId,
+      status: "rejected",
+      reference: "TX-REJ-1",
+    });
+    const res = await processPaymentWebhook({
+      rawBody,
+      signature: sign(rawBody, secret),
+      secret,
+      supabaseAdmin,
+      notifyTelegram,
+      notifyRejected,
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ok: true, already_processed: true, order_id: orderId });
+    expect(updates).toHaveLength(0);
+    expect(notifyRejected).not.toHaveBeenCalled();
   });
 });

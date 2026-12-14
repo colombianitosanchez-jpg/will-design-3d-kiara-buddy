@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { buildWompiChecksumInput } from "@/lib/payment-config";
+import { safeSecretEqual } from "@/lib/secret-compare.server";
 
 const wompiEventSchema = z.object({
   event: z.string(),
@@ -22,9 +23,25 @@ const wompiEventSchema = z.object({
 });
 
 function verifyChecksum(expectedHex: string, actualHex: string): boolean {
-  const a = Buffer.from(expectedHex.trim().toLowerCase());
-  const b = Buffer.from(actualHex.trim().toLowerCase());
-  return a.length === b.length && timingSafeEqual(a, b);
+  return safeSecretEqual(expectedHex.trim().toLowerCase(), actualHex.trim().toLowerCase());
+}
+
+function isSaneEventTimestamp(raw: number | string, nowMs = Date.now()): boolean {
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw <= 0) return false;
+    const ms = raw > 1e12 ? raw : raw * 1000;
+    return ms <= nowMs + 15 * 60_000;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (/^\d+$/.test(trimmed)) {
+    const num = Number(trimmed);
+    if (!Number.isFinite(num) || num <= 0) return false;
+    const ms = num > 1e12 ? num : num * 1000;
+    return ms <= nowMs + 15 * 60_000;
+  }
+  const parsedMs = Date.parse(trimmed);
+  return Number.isFinite(parsedMs) && parsedMs > 0 && parsedMs <= nowMs + 15 * 60_000;
 }
 
 async function resolveWompiEventsSecret(): Promise<string> {
@@ -71,12 +88,16 @@ export const Route = createFileRoute("/api/public/wompi-webhook")({
           return new Response("Invalid Wompi payload", { status: 400 });
         }
 
+        const event = parsedRes.data;
+        if (!isSaneEventTimestamp(event.timestamp)) {
+          return new Response("Invalid timestamp", { status: 400 });
+        }
+
         const secret = await resolveWompiEventsSecret();
         if (!secret) {
           return new Response("Wompi events secret not configured", { status: 503 });
         }
 
-        const event = parsedRes.data;
         const headerChecksum = request.headers.get("x-event-checksum");
         const providedChecksum = headerChecksum || event.signature.checksum;
         const rawToHash = buildWompiChecksumInput(
@@ -96,6 +117,7 @@ export const Route = createFileRoute("/api/public/wompi-webhook")({
         }
 
         const tx = event.data.transaction;
+        const txRef = `Wompi ${tx.id}`;
         const ref = tx.reference.trim();
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -107,12 +129,13 @@ export const Route = createFileRoute("/api/public/wompi-webhook")({
           total_cop: number;
           payment_method_name: string | null;
           payment_status: string;
+          payment_reference: string | null;
         } | null = null;
 
         if (uuidMatch) {
           const { data } = await supabaseAdmin
             .from("orders")
-            .select("id, customer_name, total_cop, payment_method_name, payment_status")
+            .select("id, customer_name, total_cop, payment_method_name, payment_status, payment_reference")
             .or(`id.eq.${ref},public_token.eq.${ref}`)
             .maybeSingle();
           orderRow = data;
@@ -121,7 +144,7 @@ export const Route = createFileRoute("/api/public/wompi-webhook")({
           if (cleanCode.length >= 8) {
             const { data: candidates } = await supabaseAdmin
               .from("orders")
-              .select("id, customer_name, total_cop, payment_method_name, payment_status")
+              .select("id, customer_name, total_cop, payment_method_name, payment_status, payment_reference")
               .order("created_at", { ascending: false })
               .limit(100);
             orderRow =
@@ -140,11 +163,22 @@ export const Route = createFileRoute("/api/public/wompi-webhook")({
           }
           const expectedCents = Math.round(orderRow.total_cop * 100);
           if (typeof tx.amount_in_cents !== "number" || tx.amount_in_cents < expectedCents) {
+            if (
+              orderRow.payment_status === "comprobante_enviado" &&
+              orderRow.payment_reference === txRef
+            ) {
+              return Response.json({
+                ok: true,
+                already_processed: true,
+                amount_mismatch: true,
+                order_id: orderRow.id,
+              });
+            }
             await supabaseAdmin
               .from("orders")
               .update({
                 payment_status: "comprobante_enviado",
-                payment_reference: `Wompi ${tx.id}`,
+                payment_reference: txRef,
                 payment_note: `Wompi aprobó ${(tx.amount_in_cents ?? 0) / 100} COP pero el pedido es de ${orderRow.total_cop} COP. Revisar manualmente.`,
               })
               .eq("id", orderRow.id);
@@ -155,7 +189,7 @@ export const Route = createFileRoute("/api/public/wompi-webhook")({
             .update({
               payment_status: "pagado",
               payment_confirmed_at: new Date().toISOString(),
-              payment_reference: `Wompi ${tx.id}`,
+              payment_reference: txRef,
               payment_note: null,
             })
             .eq("id", orderRow.id);
@@ -175,11 +209,14 @@ export const Route = createFileRoute("/api/public/wompi-webhook")({
             console.error("[Telegram] Wompi webhook alert error:", err);
           }
         } else if (["DECLINED", "VOIDED", "ERROR"].includes(txStatus) && orderRow.payment_status !== "pagado") {
+          if (orderRow.payment_status === "rechazado" && orderRow.payment_reference === txRef) {
+            return Response.json({ ok: true, already_processed: true, order_id: orderRow.id });
+          }
           await supabaseAdmin
             .from("orders")
             .update({
               payment_status: "rechazado",
-              payment_reference: `Wompi ${tx.id}`,
+              payment_reference: txRef,
               payment_note: `Wompi reportó estado ${txStatus}.`,
             })
             .eq("id", orderRow.id);

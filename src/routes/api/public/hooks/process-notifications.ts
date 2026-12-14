@@ -16,9 +16,13 @@ export const Route = createFileRoute("/api/public/hooks/process-notifications")(
         const cronSecret = (request.headers.get("x-cron-secret") ?? "").trim();
         const envSecret = (process.env["NOTIFICATIONS_CRON_SECRET"] ?? "").trim();
 
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const [{ supabaseAdmin }, { safeSecretEqual }, { isSafePublicHttpsUrl }] = await Promise.all([
+          import("@/integrations/supabase/client.server"),
+          import("@/lib/secret-compare.server"),
+          import("@/lib/outbound-url"),
+        ]);
 
-        let authorized = Boolean(cronSecret) && Boolean(envSecret) && cronSecret === envSecret;
+        let authorized = safeSecretEqual(envSecret, cronSecret);
         if (!authorized && cronSecret) {
           const { data: ok } = await supabaseAdmin.rpc("verify_cron_secret", {
             _secret: cronSecret,
@@ -80,10 +84,19 @@ export const Route = createFileRoute("/api/public/hooks/process-notifications")(
               .eq("id", row.id);
             continue;
           }
+          if (!isSafePublicHttpsUrl(endpoint)) {
+            await supabaseAdmin
+              .from("notifications_queue")
+              .update({ status: "failed", error: "URL de API de WhatsApp no permitida: requiere https:// público" })
+              .eq("id", row.id);
+            failed++;
+            continue;
+          }
 
           try {
             const res = await fetch(endpoint, {
               method: "POST",
+              redirect: "manual",
               headers: { "Content-Type": "application/json" },
               // Payload estándar tipo WhatsApp Cloud API
               body: JSON.stringify({

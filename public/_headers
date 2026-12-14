@@ -1,0 +1,21 @@
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Content-Security-Policy: upgrade-insecure-requests; object-src 'none'; base-uri 'self'
+
+/pedido/*
+  Referrer-Policy: no-referrer
+
+/reset-password
+  Referrer-Policy: no-referrer
+  Cache-Control: private, no-store, max-age=0
+
+/auth
+  Referrer-Policy: no-referrer
+  Cache-Control: private, no-store, max-age=0
+
+/recuperar-contrasena
+  Referrer-Policy: no-referrer
+  Cache-Control: private, no-store, max-age=0

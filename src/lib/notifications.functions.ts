@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { DEFAULT_ORDER_TEMPLATES } from "@/lib/notification-templates";
 import { authorizeShippingGuide, shippingGuideSchema } from "@/lib/shipping-guide";
+import { isOptionalSafePublicHttpsUrl } from "@/lib/outbound-url";
 
 export type NotificationSettingsDTO = {
   id: string;
@@ -15,6 +16,7 @@ export type NotificationSettingsDTO = {
   events: Record<string, boolean>;
   templates: Record<string, string>;
   telegram_bot_token: string;
+  telegram_bot_token_configured?: boolean;
   telegram_chat_id: string;
 };
 
@@ -135,8 +137,10 @@ export const getNotificationAdminData = createServerFn({ method: "GET" })
         ...rawEvents,
       },
       templates: mergedTemplates,
-      // El token solo se devuelve al super_admin autenticado para permitir mostrar/ocultar en /panel/notificaciones
-      telegram_bot_token: role === "super_admin" ? (_telegram_bot_token ?? "") : "",
+      // El Bot Token es un secreto de servidor: nunca vuelve en claro al navegador.
+      telegram_bot_token: "",
+      telegram_bot_token_configured:
+        role === "super_admin" ? Boolean(_telegram_bot_token?.trim()) : false,
       telegram_chat_id: role === "super_admin" ? (_telegram_chat_id ?? "") : "",
     };
 
@@ -177,7 +181,16 @@ const saveSettingsSchema = z.object({
   working_days: z.array(z.number().int().min(0).max(6)),
   work_start_hour: z.number().int().min(0).max(23),
   work_end_hour: z.number().int().min(1).max(24),
-  whatsapp_api_url: z.string().trim().max(500).optional().default(""),
+  whatsapp_api_url: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .default("")
+    .refine(
+      isOptionalSafePublicHttpsUrl,
+      "URL de API de WhatsApp no permitida: usa https:// y un dominio público",
+    ),
   events: z.record(z.string(), z.boolean()),
   templates: z.record(z.string(), z.string()),
   telegram_bot_token: z.string().trim().max(300).optional().default(""),
@@ -198,13 +211,17 @@ export const saveNotificationSettingsAdmin = createServerFn({ method: "POST" })
     for (const [k, v] of Object.entries(data.templates)) {
       if (!k.startsWith("_telegram_")) safeTemplates[k] = v;
     }
-    const { error: secErr } = await supabaseAdmin.from("integration_secrets").upsert(
-      [
-        { key: "telegram_bot_token", value: data.telegram_bot_token, updated_at: new Date().toISOString() },
-        { key: "telegram_chat_id", value: data.telegram_chat_id, updated_at: new Date().toISOString() },
-      ],
-      { onConflict: "key" },
-    );
+    const nowIso = new Date().toISOString();
+    const trimmedToken = data.telegram_bot_token.trim();
+    const secretRows: Array<{ key: string; value: string; updated_at: string }> = [
+      { key: "telegram_chat_id", value: data.telegram_chat_id, updated_at: nowIso },
+    ];
+    if (trimmedToken) {
+      secretRows.push({ key: "telegram_bot_token", value: trimmedToken, updated_at: nowIso });
+    }
+    const { error: secErr } = await supabaseAdmin
+      .from("integration_secrets")
+      .upsert(secretRows, { onConflict: "key" });
     if (secErr) throw new Error(secErr.message);
 
     const { error } = await supabaseAdmin
@@ -246,17 +263,16 @@ export const sendTelegramTestAdmin = createServerFn({ method: "POST" })
     const chatId = data.telegram_chat_id.trim();
     let autoSaved = false;
 
-    if (token && chatId) {
-      const nowIso = new Date().toISOString();
-      const { error: secErr } = await supabaseAdmin.from("integration_secrets").upsert(
-        [
-          { key: "telegram_bot_token", value: token, updated_at: nowIso },
-          { key: "telegram_chat_id", value: chatId, updated_at: nowIso },
-        ],
-        { onConflict: "key" },
-      );
+    const secretRows: Array<{ key: string; value: string; updated_at: string }> = [];
+    const nowIso = new Date().toISOString();
+    if (token) secretRows.push({ key: "telegram_bot_token", value: token, updated_at: nowIso });
+    if (chatId) secretRows.push({ key: "telegram_chat_id", value: chatId, updated_at: nowIso });
+    if (secretRows.length > 0 && (token || chatId)) {
+      const { error: secErr } = await supabaseAdmin
+        .from("integration_secrets")
+        .upsert(secretRows, { onConflict: "key" });
       if (secErr) throw new Error(secErr.message);
-      autoSaved = true;
+      autoSaved = Boolean(token);
     }
 
     const cfg = await getTelegramConfig();
@@ -269,6 +285,8 @@ export const sendTelegramTestAdmin = createServerFn({ method: "POST" })
         "Tu canal de alertas en tiempo real para pedidos, comprobantes y pagos está activo.",
         `🕒 ${nowText}`,
       ].join("\n"),
+      overrideToken: token || undefined,
+      overrideChatId: chatId || undefined,
     });
 
     if (!res.ok) {

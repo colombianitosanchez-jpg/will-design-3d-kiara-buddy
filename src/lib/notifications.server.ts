@@ -5,6 +5,7 @@ import {
 } from "@/lib/notification-templates";
 import { notifyTelegramStatusChange } from "@/lib/telegram.server";
 import { shippingGuideSchema } from "@/lib/shipping-guide";
+import { isSafePublicHttpsUrl } from "@/lib/outbound-url";
 
 export async function sendCustomerWhatsAppApi(params: {
   endpoint: string;
@@ -19,10 +20,14 @@ export async function sendCustomerWhatsAppApi(params: {
   if (!url) {
     return { ok: false, error: "Sin URL de API de WhatsApp configurada" };
   }
+  if (!isSafePublicHttpsUrl(url)) {
+    return { ok: false, error: "URL de API de WhatsApp no permitida: requiere https:// público" };
+  }
 
   try {
     const res = await fetch(url, {
       method: "POST",
+      redirect: "manual",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         messaging_product: "whatsapp",
