@@ -53,6 +53,7 @@ export function canReportPayment(order: { status: string; payment_status: string
 export function rejectableStatuses(
   role: string,
 ): Array<"esperando_pago" | "comprobante_enviado" | "pagado"> {
-  const pending = ["esperando_pago", "comprobante_enviado"] as const;
-  return role === "super_admin" ? [...pending, "pagado"] : pending;
+  return role === "super_admin"
+    ? ["esperando_pago", "comprobante_enviado", "pagado"]
+    : ["esperando_pago", "comprobante_enviado"];
 }
