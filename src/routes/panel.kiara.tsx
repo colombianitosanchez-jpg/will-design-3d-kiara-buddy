@@ -47,6 +47,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   listLlmProviders,
   saveLlmProvider,
@@ -56,6 +57,13 @@ import {
   testLlmProvider,
   type LlmProviderRow,
 } from "@/lib/llm-providers.functions";
+import {
+  listKnowledgeBase,
+  saveKnowledgeBaseItem,
+  toggleKnowledgeBaseItem,
+  deleteKnowledgeBaseItem,
+} from "@/lib/knowledge-base.functions";
+import type { KbCategory, KbRow } from "@/lib/knowledge-base-security";
 
 export const Route = createFileRoute("/panel/kiara")({
   ssr: false,
@@ -65,17 +73,6 @@ export const Route = createFileRoute("/panel/kiara")({
 // -----------------------------------------------------------------------------
 // TYPES & CONSTANTS FOR KNOWLEDGE BASE
 // -----------------------------------------------------------------------------
-type KbCategory = "internal_team" | "public_web" | "all";
-
-type KbRow = {
-  id: string;
-  category: KbCategory;
-  title: string;
-  content: string;
-  is_active: boolean;
-  updated_at: string;
-};
-
 type KbDraft = {
   id: string | null;
   category: KbCategory;
@@ -382,6 +379,8 @@ function TabProveedorLlm() {
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, string>>({});
+  const [pendingDeleteProvider, setPendingDeleteProvider] = useState<LlmProviderRow | null>(null);
+  const [deletingProvider, setDeletingProvider] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -569,11 +568,7 @@ function TabProveedorLlm() {
                               max_tokens: r.max_tokens ? String(r.max_tokens) : "",
                             })
                           }
-                          onDelete={async () => {
-                            if (!confirm(`¿Eliminar el proveedor "${r.name}"?`)) return;
-                            await del({ data: { id: r.id } });
-                            await load();
-                          }}
+                          onDelete={() => setPendingDeleteProvider(r)}
                         />
                       ))}
                     </tbody>
@@ -732,6 +727,37 @@ function TabProveedorLlm() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteProvider)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteProvider(null);
+        }}
+        title={
+          pendingDeleteProvider
+            ? `¿Eliminar el proveedor "${pendingDeleteProvider.name}"?`
+            : "¿Eliminar proveedor?"
+        }
+        description="Kiara dejará de utilizar este modelo en su cascada de respaldo."
+        confirmLabel="Eliminar proveedor"
+        busy={deletingProvider}
+        onConfirm={async () => {
+          if (!pendingDeleteProvider) return;
+          setDeletingProvider(true);
+          try {
+            await del({ data: { id: pendingDeleteProvider.id } });
+            setPendingDeleteProvider(null);
+            toast.success("Proveedor eliminado");
+            await load();
+          } catch (error) {
+            toast.error(
+              error instanceof Error ? error.message : "No se pudo eliminar el proveedor",
+            );
+          } finally {
+            setDeletingProvider(false);
+          }
+        }}
+      />
     </div>
   );
 }
@@ -963,25 +989,37 @@ function TabPromptsSistema() {
 // TAB 4: BASE DE CONOCIMIENTO
 // =============================================================================
 function TabBaseConocimiento() {
+  const listKb = useServerFn(listKnowledgeBase);
+  const saveKb = useServerFn(saveKnowledgeBaseItem);
+  const toggleKb = useServerFn(toggleKnowledgeBaseItem);
+  const deleteKb = useServerFn(deleteKnowledgeBaseItem);
+
   const [rows, setRows] = useState<KbRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState<KbDraft | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pendingDeleteKb, setPendingDeleteKb] = useState<KbRow | null>(null);
+  const [deletingKb, setDeletingKb] = useState(false);
 
   async function load() {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("knowledge_base")
-      .select("id, category, title, content, is_active, updated_at")
-      .order("updated_at", { ascending: false });
-    if (error) toast.error("Error al cargar base de conocimientos: " + error.message);
-    setRows((data ?? []) as KbRow[]);
-    setLoading(false);
+    try {
+      const data = await listKb();
+      setRows(data);
+    } catch (error) {
+      toast.error(
+        "Error al cargar base de conocimientos: " +
+          (error instanceof Error ? error.message : String(error)),
+      );
+      setRows([]);
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
-    load();
+    void load();
   }, []);
 
   async function handleSubmitDraft() {
@@ -997,23 +1035,26 @@ function TabBaseConocimiento() {
       return;
     }
     setBusy(true);
-    const payload = {
-      category: draft.category,
-      title,
-      content,
-      is_active: draft.is_active,
-    };
-    const { error } = draft.id
-      ? await supabase.from("knowledge_base").update(payload).eq("id", draft.id)
-      : await supabase.from("knowledge_base").insert(payload);
-    setBusy(false);
-    if (error) {
-      toast.error("Error al guardar: " + error.message);
-      return;
+    try {
+      await saveKb({
+        data: {
+          id: draft.id,
+          category: draft.category,
+          title,
+          content,
+          is_active: draft.is_active,
+        },
+      });
+      setDraft(null);
+      toast.success("Documento guardado exitosamente");
+      await load();
+    } catch (error) {
+      toast.error(
+        "Error al guardar: " + (error instanceof Error ? error.message : String(error)),
+      );
+    } finally {
+      setBusy(false);
     }
-    setDraft(null);
-    toast.success("Documento guardado exitosamente");
-    await load();
   }
 
   const filteredRows = rows.filter((r) => {
@@ -1093,11 +1134,16 @@ function TabBaseConocimiento() {
                       <td className="px-4 py-3">
                         <button
                           onClick={async () => {
-                            await supabase
-                              .from("knowledge_base")
-                              .update({ is_active: !r.is_active })
-                              .eq("id", r.id);
-                            await load();
+                            try {
+                              await toggleKb({ data: { id: r.id, is_active: !r.is_active } });
+                              await load();
+                            } catch (error) {
+                              toast.error(
+                                error instanceof Error
+                                  ? error.message
+                                  : "No se pudo cambiar el estado",
+                              );
+                            }
                           }}
                           className={`relative h-6 w-11 rounded-full transition ${
                             r.is_active ? "bg-[var(--brand-teal)]" : "bg-muted-foreground/30"
@@ -1133,11 +1179,7 @@ function TabBaseConocimiento() {
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8 text-red-500 hover:text-red-600 hover:bg-muted"
-                            onClick={async () => {
-                              if (!confirm(`¿Eliminar "${r.title}"?`)) return;
-                              await supabase.from("knowledge_base").delete().eq("id", r.id);
-                              await load();
-                            }}
+                            onClick={() => setPendingDeleteKb(r)}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -1229,6 +1271,33 @@ function TabBaseConocimiento() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteKb)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteKb(null);
+        }}
+        title={pendingDeleteKb ? `¿Eliminar "${pendingDeleteKb.title}"?` : "¿Eliminar documento?"}
+        description="Kiara dejará de consultar este documento en futuras respuestas."
+        confirmLabel="Eliminar documento"
+        busy={deletingKb}
+        onConfirm={async () => {
+          if (!pendingDeleteKb) return;
+          setDeletingKb(true);
+          try {
+            await deleteKb({ data: { id: pendingDeleteKb.id } });
+            setPendingDeleteKb(null);
+            toast.success("Documento eliminado");
+            await load();
+          } catch (error) {
+            toast.error(
+              error instanceof Error ? error.message : "No se pudo eliminar el documento",
+            );
+          } finally {
+            setDeletingKb(false);
+          }
+        }}
+      />
     </div>
   );
 }

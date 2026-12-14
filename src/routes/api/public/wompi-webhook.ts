@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createHash, timingSafeEqual } from "crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { buildWompiChecksumInput } from "@/lib/payment-config";
 

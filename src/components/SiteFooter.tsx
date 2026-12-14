@@ -9,18 +9,14 @@ import { siteContentQuery, categoriesQuery, getContactInfo, waLink, type Categor
 import { parseContactChannels, resolveFooterSocialLinks } from "@/lib/contact-config";
 import { menuItemsQuery, selectFooterMenuLinks, type MenuNodeData } from "@/lib/menu";
 import { openExternalUrl } from "@/lib/whatsapp";
+import type { Database } from "@/integrations/supabase/types";
 import { siteServicesQuery } from "@/routes/servicios";
 
-type FooterServiceItem = {
-  id?: string;
-  slug?: string | null;
-  title?: string | null;
-  is_active?: boolean | null;
-};
+type SiteServiceRow = Database["public"]["Tables"]["site_services"]["Row"];
 
 type RootLoaderData = {
   siteContent?: Record<string, string>;
-  siteServices?: FooterServiceItem[];
+  siteServices?: SiteServiceRow[];
   categories?: Category[];
   menuItems?: MenuNodeData[];
 };
@@ -57,7 +53,7 @@ export function SiteFooter() {
   const businessName = content?.site_business_name?.trim() || "Will Design 3D";
   const footerDesc = content?.site_description?.trim() || "";
 
-  const publishedServices = (dbServices as FooterServiceItem[])
+  const publishedServices = dbServices
     .filter((s) => s.is_active !== false)
     .slice(0, 6);
   const publishedCategories = allCategories

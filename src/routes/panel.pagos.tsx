@@ -48,6 +48,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Select,
   SelectContent,
@@ -295,6 +296,8 @@ function PagosPage() {
   const [showCreds, setShowCreds] = useState(false);
   const [uploadingQr, setUploadingQr] = useState(false);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<AdminPaymentMethod | null>(null);
+  const [deletingMethod, setDeletingMethod] = useState(false);
   const qrInputRef = useRef<HTMLInputElement>(null);
 
   const sensors = useSensors(
@@ -451,15 +454,20 @@ function PagosPage() {
     }
   }
 
-  async function onDelete(m: AdminPaymentMethod) {
-    if (!confirm(`¿Eliminar el método "${m.name}"?`)) return;
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+    const target = pendingDelete;
+    setDeletingMethod(true);
     try {
-      await remove({ data: { id: m.id } });
-      setRows((r) => r.filter((x) => x.id !== m.id));
+      await remove({ data: { id: target.id } });
+      setRows((r) => r.filter((x) => x.id !== target.id));
       invalidatePaymentCaches();
+      setPendingDelete(null);
       toast.success("Método eliminado");
     } catch (err) {
       toast.error((err as Error).message);
+    } finally {
+      setDeletingMethod(false);
     }
   }
 
@@ -1037,7 +1045,7 @@ function PagosPage() {
                       m={m}
                       onToggle={onToggle}
                       onEdit={edit}
-                      onDelete={onDelete}
+                      onDelete={(method) => setPendingDelete(method)}
                     />
                   ))}
                 </div>
@@ -1046,6 +1054,18 @@ function PagosPage() {
           )}
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        title={pendingDelete ? `¿Eliminar el método "${pendingDelete.name}"?` : "¿Eliminar método?"}
+        description="Esta acción quitará este método de pago del proceso de compra."
+        confirmLabel="Eliminar método"
+        busy={deletingMethod}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

@@ -18,6 +18,13 @@ function getSupabaseRestCredentials(): { url: string; key: string } | null {
   return { url, key };
 }
 
+function buildRestHeaders(key: string): Record<string, string> {
+  if (key.startsWith("sb_publishable_") || key.startsWith("sb_secret_")) {
+    return { apikey: key };
+  }
+  return { apikey: key, Authorization: `Bearer ${key}` };
+}
+
 export async function fetchSiteContentMapServer(keys?: string[]): Promise<Record<string, string>> {
   const creds = getSupabaseRestCredentials();
   if (!creds) return {};
@@ -28,7 +35,7 @@ export async function fetchSiteContentMapServer(keys?: string[]): Promise<Record
 
   try {
     const res = await fetch(`${creds.url}/rest/v1/site_content?select=key,value${filter}`, {
-      headers: { apikey: creds.key, Authorization: `Bearer ${creds.key}` },
+      headers: buildRestHeaders(creds.key),
     });
     if (!res.ok) return {};
     const rows = (await res.json()) as Array<{ key?: string; value?: string | null }>;
@@ -52,7 +59,7 @@ export async function fetchActiveProductsServer(): Promise<
   try {
     const res = await fetch(
       `${creds.url}/rest/v1/products?select=slug,name,price_cop,short,description,quote_only,created_at,updated_at&active=eq.true&order=featured.desc,sort_order.asc,name.asc`,
-      { headers: { apikey: creds.key, Authorization: `Bearer ${creds.key}` } },
+      { headers: buildRestHeaders(creds.key) },
     );
     if (!res.ok) return [];
     const data = await res.json();
@@ -70,7 +77,7 @@ export async function fetchActiveServicesServer(): Promise<
   try {
     const res = await fetch(
       `${creds.url}/rest/v1/site_services?select=slug,title,lead,created_at,updated_at&is_active=eq.true&order=sort_order.asc,title.asc`,
-      { headers: { apikey: creds.key, Authorization: `Bearer ${creds.key}` } },
+      { headers: buildRestHeaders(creds.key) },
     );
     if (!res.ok) return [];
     const data = await res.json();

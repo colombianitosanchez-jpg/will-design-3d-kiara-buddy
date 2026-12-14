@@ -53,7 +53,9 @@ export const Route = createFileRoute("/api/public/health")({
 
         const supabaseHost = safeHostname(supabaseUrl);
         const clientConfigured = Boolean(supabaseUrl && supabaseAnonKey);
-        const serverAdminConfigured = Boolean(readEnv("SUPABASE_URL") && serverServiceKey);
+        const serverAdminConfigured = Boolean(
+          (readEnv("SUPABASE_URL") || readEnv("VITE_SUPABASE_URL")) && serverServiceKey,
+        );
 
         let supabaseReachable = false;
         let supabaseStatus: number | null = null;
@@ -63,15 +65,26 @@ export const Route = createFileRoute("/api/public/health")({
           supabaseErrorCode = "MISSING_SUPABASE_ENV";
         } else {
           try {
-            const res = await fetch(`${supabaseUrl.replace(/\/+$/, "")}/rest/v1/`, {
-              method: "HEAD",
-              headers: { apikey: supabaseAnonKey },
-              signal: AbortSignal.timeout(3500),
-            });
+            const headers: Record<string, string> =
+              supabaseAnonKey.startsWith("sb_publishable_") ||
+              supabaseAnonKey.startsWith("sb_secret_")
+                ? { apikey: supabaseAnonKey }
+                : { apikey: supabaseAnonKey, Authorization: `Bearer ${supabaseAnonKey}` };
+            const res = await fetch(
+              `${supabaseUrl.replace(/\/+$/, "")}/rest/v1/site_content?select=key&limit=1`,
+              {
+                method: "GET",
+                headers,
+                signal: AbortSignal.timeout(3500),
+              },
+            );
             supabaseStatus = res.status;
             if (res.status >= 500) {
               supabaseReachable = false;
               supabaseErrorCode = res.status === 530 ? "CF_1016_ORIGIN_DNS" : `HTTP_${res.status}`;
+            } else if (!res.ok) {
+              supabaseReachable = false;
+              supabaseErrorCode = `HTTP_${res.status}`;
             } else {
               supabaseReachable = true;
             }

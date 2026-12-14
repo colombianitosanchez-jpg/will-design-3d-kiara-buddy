@@ -98,9 +98,7 @@ export type Product = {
 };
 
 const PRODUCT_SELECT =
-  "id,slug,name,price_cop,btn_text,show_whatsapp,hide_default_cta,accepts_3d_file,quote_only,custom_share_text,custom_buttons,variants,variant_label,short,description,kiara_tip,image_url,images,featured,active,stock,sku,specs," +
-  "category:categories(id,slug,name,parent_id),brand:brands(id,name,slug)," +
-  "attribute_links:product_attribute_values(text_value,attribute:attributes(slug,name),value:attribute_values(slug,label,color_hex))";
+  "id,slug,name,price_cop,btn_text,show_whatsapp,hide_default_cta,accepts_3d_file,quote_only,custom_share_text,custom_buttons,variants,variant_label,short,description,kiara_tip,image_url,images,featured,active,stock,sku,specs,category:categories(id,slug,name,parent_id),brand:brands(id,name,slug),attribute_links:product_attribute_values(text_value,attribute:attributes(slug,name),value:attribute_values(slug,label,color_hex))" as const;
 
 
 function normalize(row: Record<string, unknown>): Product {

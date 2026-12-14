@@ -10,12 +10,16 @@ function getEnv(key: "VITE_SUPABASE_URL" | "VITE_SUPABASE_PUBLISHABLE_KEY"): str
 }
 
 async function getFaviconUrl(): Promise<string | null> {
-  const url = getEnv("VITE_SUPABASE_URL");
+  const url = (getEnv("VITE_SUPABASE_URL") || "").replace(/\/+$/, "");
   const key = getEnv("VITE_SUPABASE_PUBLISHABLE_KEY");
   if (!url || !key) return null;
   try {
+    const headers: Record<string, string> =
+      key.startsWith("sb_publishable_") || key.startsWith("sb_secret_")
+        ? { apikey: key }
+        : { apikey: key, Authorization: `Bearer ${key}` };
     const res = await fetch(`${url}/rest/v1/site_content?key=eq.site_favicon_url&select=value`, {
-      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      headers,
     });
     if (!res.ok) return null;
     const data = await res.json();

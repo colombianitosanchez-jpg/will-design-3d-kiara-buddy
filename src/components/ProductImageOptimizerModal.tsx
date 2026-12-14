@@ -12,6 +12,7 @@ import { compressForWhatsapp, WHATSAPP_IMAGE_MAX_BYTES } from "@/lib/whatsapp-im
 import { Sparkles, Loader2, CheckCircle2, AlertTriangle, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { ProductMedia } from "@/components/ProductMedia";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 export interface ProductImageOptimizerModalProps {
   onComplete?: () => void;
@@ -397,18 +398,24 @@ export function ProductImageOptimizerModal({
     await scanProducts();
   };
 
-  const handleClose = () => {
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
+
+  const handleOpenChange = (nextOpen?: boolean) => {
+    if (nextOpen === true) {
+      onOpenChange?.(true);
+      return;
+    }
     if (optimizing) {
-      if (!confirm("Hay una optimización en curso. ¿Deseas cerrar el modal?")) {
-        return;
-      }
+      setConfirmCloseOpen(true);
+      return;
     }
     onOpenChange?.(false);
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+    <>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl font-bold">
             <Sparkles className="h-5 w-5 text-[var(--brand-orange)]" />
@@ -541,7 +548,7 @@ export function ProductImageOptimizerModal({
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={handleClose}
+              onClick={() => handleOpenChange(false)}
               disabled={optimizing}
               className="rounded-full border border-border px-5 py-2 text-xs font-semibold hover:bg-muted disabled:opacity-50"
             >
@@ -570,5 +577,20 @@ export function ProductImageOptimizerModal({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <ConfirmDialog
+      open={confirmCloseOpen}
+      onOpenChange={setConfirmCloseOpen}
+      title="Hay una optimización en curso"
+      description="Si cierras ahora esta ventana, dejarás de ver el progreso en pantalla aunque las imágenes ya procesadas se conservan."
+      confirmLabel="Cerrar ventana"
+      cancelLabel="Seguir esperando"
+      variant="default"
+      onConfirm={() => {
+        setConfirmCloseOpen(false);
+        onOpenChange?.(false);
+      }}
+    />
+  </>
   );
 }

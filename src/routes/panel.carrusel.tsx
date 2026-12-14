@@ -33,6 +33,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   DEFAULT_SLIDE_MS,
   HERO_MEDIA_BUCKET,
@@ -61,6 +62,8 @@ function CarruselAdmin() {
   const [over, setOver] = useState(false);
   const [durations, setDurations] = useState<Record<string, string>>({});
   const [actionUrls, setActionUrls] = useState<Record<string, string>>({});
+  const [pendingDelete, setPendingDelete] = useState<HeroSlide | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const sensors = useSensors(
@@ -204,20 +207,27 @@ function CarruselAdmin() {
     refreshPublic();
   }
 
-  async function remove(slide: HeroSlide) {
-    if (!confirm("¿Quitar este elemento del carrusel?")) return;
-    const { error } = await supabase.from("hero_carousel").delete().eq("id", slide.id);
-    if (error) {
-      toast.error("No pudimos eliminar", { description: error.message });
-      return;
+  async function confirmRemove() {
+    if (!pendingDelete) return;
+    const slide = pendingDelete;
+    setDeleting(true);
+    try {
+      const { error } = await supabase.from("hero_carousel").delete().eq("id", slide.id);
+      if (error) {
+        toast.error("No pudimos eliminar", { description: error.message });
+        return;
+      }
+      const match = slide.media_url.match(/\/object\/(?:sign|public)\/site-media\/([^?]+)/);
+      if (match) {
+        await supabase.storage.from(HERO_MEDIA_BUCKET).remove([decodeURIComponent(match[1])]);
+      }
+      setPendingDelete(null);
+      toast.success("Elemento eliminado");
+      await load();
+      refreshPublic();
+    } finally {
+      setDeleting(false);
     }
-    const match = slide.media_url.match(/\/object\/(?:sign|public)\/site-media\/([^?]+)/);
-    if (match) {
-      await supabase.storage.from(HERO_MEDIA_BUCKET).remove([decodeURIComponent(match[1])]);
-    }
-    toast.success("Elemento eliminado");
-    await load();
-    refreshPublic();
   }
 
   async function handleDragEnd(event: DragEndEvent) {
@@ -339,7 +349,7 @@ function CarruselAdmin() {
                       onActionUrlChange={(val) => setActionUrls((d) => ({ ...d, [s.id]: val }))}
                       onActionUrlSave={() => saveActionUrl(s)}
                       onToggleActive={() => toggleActive(s)}
-                      onRemove={() => remove(s)}
+                      onRemove={() => setPendingDelete(s)}
                     />
                   ))}
                 </ul>
@@ -348,6 +358,18 @@ function CarruselAdmin() {
           )}
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        title="¿Quitar elemento del carrusel?"
+        description="El archivo dejará de mostrarse en el carrusel principal de la tienda."
+        confirmLabel="Quitar elemento"
+        busy={deleting}
+        onConfirm={confirmRemove}
+      />
     </div>
   );
 }

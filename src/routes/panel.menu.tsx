@@ -53,6 +53,7 @@ import {
 } from "@/lib/catalog";
 import { applySiblingOrder, resolveSiblingReorder } from "@/lib/tree-reorder";
 import { HeaderControlsEditor } from "@/components/panel/HeaderControlsEditor";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 export const Route = createFileRoute("/panel/menu")({
   ssr: false,
@@ -97,6 +98,9 @@ function MenuAdmin() {
   const [editing, setEditing] = useState<Partial<Row> | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<Row | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmGenerateOpen, setConfirmGenerateOpen] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -133,7 +137,7 @@ function MenuAdmin() {
         .eq("is_active", true)
         .order("sort_order"),
     ]);
-    if (m.error) alert(m.error.message);
+    if (m.error) toast.error(m.error.message);
     setRows((m.data as unknown as Row[]) ?? []);
     setCategories((c.data as Category[]) ?? []);
     setBrands((b.data as Brand[]) ?? []);
@@ -171,7 +175,10 @@ function MenuAdmin() {
       .update({ is_active: !row.is_active })
       .eq("id", row.id);
     setBusy(null);
-    if (error) return alert(error.message);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     await reloadAndInvalidate();
   }
 
@@ -202,27 +209,29 @@ function MenuAdmin() {
     await reloadAndInvalidate();
   }
 
-  async function remove(row: Row) {
+  async function confirmRemove() {
+    if (!pendingDelete) return;
+    const row = pendingDelete;
     const kids = descendants(row.id);
-    const msg = kids.length
-      ? `“${row.label}” tiene ${kids.length} subítem(s). Si continúas, también se eliminarán todos sus hijos. ¿Eliminar de todas formas?`
-      : `¿Eliminar “${row.label}” del menú?`;
-    if (!confirm(msg)) return;
+    setDeleting(true);
     setBusy(row.id);
-    const { error } = await supabase.from("menu_items").delete().in("id", [...kids, row.id]);
-    setBusy(null);
-    if (error) return alert(error.message);
-    await reloadAndInvalidate();
+    try {
+      const { error } = await supabase.from("menu_items").delete().in("id", [...kids, row.id]);
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      setPendingDelete(null);
+      toast.success("Ítem eliminado del menú");
+      await reloadAndInvalidate();
+    } finally {
+      setBusy(null);
+      setDeleting(false);
+    }
   }
 
   /** Crea/completa la rama del menú a partir del árbol de categorías, sin tocar los ítems manuales. */
   async function generateFromCatalog() {
-    if (
-      !confirm(
-        "Se añadirán al menú las categorías que aún no estén enlazadas (no se borra ni se modifica nada de lo que ya creaste). ¿Continuar?",
-      )
-    )
-      return;
     setGenerating(true);
     try {
       const existing = new Set(rows.map((r) => r.category_id).filter(Boolean) as string[]);
@@ -252,10 +261,15 @@ function MenuAdmin() {
         menuByCategory.set(category.id, data.id);
         created++;
       }
-      alert(created ? `Se añadieron ${created} ítem(s) al menú.` : "El menú ya cubre todas las categorías.");
+      setConfirmGenerateOpen(false);
+      if (created) {
+        toast.success(`Se añadieron ${created} ítem(s) al menú.`);
+      } else {
+        toast.info("El menú ya cubre todas las categorías.");
+      }
       await reloadAndInvalidate();
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message);
     } finally {
       setGenerating(false);
     }
@@ -273,7 +287,7 @@ function MenuAdmin() {
         </div>
         <div className="flex gap-2">
           <button
-            onClick={generateFromCatalog}
+            onClick={() => setConfirmGenerateOpen(true)}
             disabled={generating}
             className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2.5 text-sm font-bold hover:bg-muted disabled:opacity-60"
           >
@@ -333,7 +347,7 @@ function MenuAdmin() {
                           busy={busy === node.id}
                           onToggleActive={() => toggleActive(node)}
                           onEdit={() => setEditing(node)}
-                          onRemove={() => remove(node)}
+                          onRemove={() => setPendingDelete(node)}
                         />
                       );
                     })}
@@ -346,6 +360,33 @@ function MenuAdmin() {
       </div>
 
       <HeaderControlsEditor />
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        title={pendingDelete ? `¿Eliminar “${pendingDelete.label}” del menú?` : "¿Eliminar ítem?"}
+        description={
+          pendingDelete && descendants(pendingDelete.id).length > 0
+            ? `Este ítem tiene ${descendants(pendingDelete.id).length} subítem(s). Si continúas, también se eliminarán todos sus hijos.`
+            : "Esta acción quitará el enlace del menú de navegación."
+        }
+        confirmLabel="Eliminar ítem"
+        busy={deleting}
+        onConfirm={confirmRemove}
+      />
+
+      <ConfirmDialog
+        open={confirmGenerateOpen}
+        onOpenChange={setConfirmGenerateOpen}
+        title="Generar menú desde el catálogo"
+        description="Se añadirán al menú las categorías activas que aún no estén enlazadas. No se borrará ni modificará nada de lo que ya creaste."
+        confirmLabel="Continuar"
+        variant="default"
+        busy={generating}
+        onConfirm={generateFromCatalog}
+      />
 
       {editing && (
         <MenuModal
@@ -559,7 +600,7 @@ function MenuModal({
       if (error) throw error;
       onSaved();
     } catch (err) {
-      alert((err as Error).message);
+      toast.error((err as Error).message);
     } finally {
       setSaving(false);
     }

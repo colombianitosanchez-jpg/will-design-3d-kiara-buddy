@@ -41,6 +41,7 @@ import {
   type CategoryAttribute,
 } from "@/lib/catalog";
 import { applySiblingOrder, resolveSiblingReorder } from "@/lib/tree-reorder";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 export const Route = createFileRoute("/panel/taxonomia")({
   ssr: false,
@@ -194,6 +195,8 @@ function CategoriesTab({
 }) {
   const [editing, setEditing] = useState<Partial<Category> | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Category | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const items = useMemo(() => flattenCategoryTree(buildCategoryTree(categories)), [categories]);
 
   const sensors = useSensors(
@@ -214,7 +217,10 @@ function CategoriesTab({
       .update({ is_active: !c.is_active })
       .eq("id", c.id);
     setBusy(null);
-    if (error) return alert(error.message);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     await reload();
   }
 
@@ -246,24 +252,36 @@ function CategoriesTab({
     await reload();
   }
 
-  async function remove(c: Category) {
-    const kids = descendants(c.id);
+  function requestRemove(c: Category) {
     const used = counts[c.id] ?? 0;
     if (used > 0) {
-      alert(
+      toast.error(
         `“${c.name}” tiene ${used} producto(s) asignado(s). Mueve esos productos a otra categoría antes de borrarla.`,
       );
       return;
     }
-    const msg = kids.length
-      ? `“${c.name}” tiene ${kids.length} subcategoría(s). Se borrarán también. ¿Continuar?`
-      : `¿Eliminar la categoría “${c.name}”?`;
-    if (!confirm(msg)) return;
+    setPendingDelete(c);
+  }
+
+  async function confirmRemove() {
+    if (!pendingDelete) return;
+    const c = pendingDelete;
+    const kids = descendants(c.id);
+    setDeleting(true);
     setBusy(c.id);
-    const { error } = await supabase.from("categories").delete().in("id", [...kids, c.id]);
-    setBusy(null);
-    if (error) return alert(error.message);
-    await reload();
+    try {
+      const { error } = await supabase.from("categories").delete().in("id", [...kids, c.id]);
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      setPendingDelete(null);
+      toast.success("Categoría eliminada");
+      await reload();
+    } finally {
+      setBusy(null);
+      setDeleting(false);
+    }
   }
 
   return (
@@ -312,7 +330,7 @@ function CategoriesTab({
                         busy={busy === c.id}
                         onToggle={() => toggleActive(c)}
                         onEdit={() => setEditing(c)}
-                        onRemove={() => remove(c)}
+                        onRemove={() => requestRemove(c)}
                       />
                     );
                   })}
@@ -336,6 +354,22 @@ function CategoriesTab({
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        title={pendingDelete ? `¿Eliminar la categoría “${pendingDelete.name}”?` : "¿Eliminar categoría?"}
+        description={
+          pendingDelete && descendants(pendingDelete.id).length > 0
+            ? `Esta categoría tiene ${descendants(pendingDelete.id).length} subcategoría(s) que también se eliminarán.`
+            : "Esta acción eliminará la categoría del catálogo."
+        }
+        confirmLabel="Eliminar categoría"
+        busy={deleting}
+        onConfirm={confirmRemove}
+      />
     </>
   );
 }
@@ -486,7 +520,7 @@ function CategoryModal({
           .in("attribute_id", toRemove);
       onSaved();
     } catch (err) {
-      alert((err as Error).message);
+      toast.error((err as Error).message);
     } finally {
       setSaving(false);
     }
@@ -593,6 +627,8 @@ function BrandsTab({
   reload: () => Promise<void> | void;
 }) {
   const [editing, setEditing] = useState<Partial<Brand> | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Brand | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -600,20 +636,39 @@ function BrandsTab({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  async function remove(b: Brand) {
+  function requestRemove(b: Brand) {
     if ((counts[b.id] ?? 0) > 0) {
-      alert(`“${b.name}” tiene ${counts[b.id]} producto(s). Reasigna esos productos antes de borrarla.`);
+      toast.error(
+        `“${b.name}” tiene ${counts[b.id]} producto(s). Reasigna esos productos antes de borrarla.`,
+      );
       return;
     }
-    if (!confirm(`¿Eliminar la marca “${b.name}”?`)) return;
-    const { error } = await supabase.from("brands").delete().eq("id", b.id);
-    if (error) return alert(error.message);
-    await reload();
+    setPendingDelete(b);
+  }
+
+  async function confirmRemove() {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    try {
+      const { error } = await supabase.from("brands").delete().eq("id", pendingDelete.id);
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      setPendingDelete(null);
+      toast.success("Marca eliminada");
+      await reload();
+    } finally {
+      setDeleting(false);
+    }
   }
 
   async function toggle(b: Brand) {
     const { error } = await supabase.from("brands").update({ is_active: !b.is_active }).eq("id", b.id);
-    if (error) return alert(error.message);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     await reload();
   }
 
@@ -678,7 +733,7 @@ function BrandsTab({
                     productCount={counts[b.id] ?? 0}
                     onToggle={() => toggle(b)}
                     onEdit={() => setEditing(b)}
-                    onRemove={() => remove(b)}
+                    onRemove={() => requestRemove(b)}
                   />
                 ))}
               </tbody>
@@ -697,6 +752,18 @@ function BrandsTab({
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        title={pendingDelete ? `¿Eliminar la marca “${pendingDelete.name}”?` : "¿Eliminar marca?"}
+        description="Esta acción eliminará la marca del catálogo."
+        confirmLabel="Eliminar marca"
+        busy={deleting}
+        onConfirm={confirmRemove}
+      />
     </>
   );
 }
@@ -793,7 +860,7 @@ function BrandModal({
       if (signed.error) throw signed.error;
       setForm((f) => ({ ...f, logo_url: signed.data.signedUrl }));
     } catch (e) {
-      alert((e as Error).message);
+      toast.error((e as Error).message);
     } finally {
       setUploading(false);
     }
@@ -818,7 +885,7 @@ function BrandModal({
       if (error) throw error;
       onSaved();
     } catch (err) {
-      alert((err as Error).message);
+      toast.error((err as Error).message);
     } finally {
       setSaving(false);
     }
@@ -884,12 +951,24 @@ function BrandModal({
 
 function AttributesTab({ attributes, reload }: { attributes: Attribute[]; reload: () => void }) {
   const [editing, setEditing] = useState<Partial<Attribute> | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Attribute | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  async function remove(a: Attribute) {
-    if (!confirm(`¿Eliminar el atributo “${a.name}” y todas sus opciones?`)) return;
-    const { error } = await supabase.from("attributes").delete().eq("id", a.id);
-    if (error) return alert(error.message);
-    reload();
+  async function confirmRemove() {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    try {
+      const { error } = await supabase.from("attributes").delete().eq("id", pendingDelete.id);
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      setPendingDelete(null);
+      toast.success("Atributo eliminado");
+      reload();
+    } finally {
+      setDeleting(false);
+    }
   }
 
   return (
@@ -920,7 +999,7 @@ function AttributesTab({ attributes, reload }: { attributes: Attribute[]; reload
                   <Pencil className="h-3 w-3" />
                 </button>
                 <button
-                  onClick={() => remove(a)}
+                  onClick={() => setPendingDelete(a)}
                   className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
                 >
                   <Trash2 className="h-3 w-3" />
@@ -958,11 +1037,27 @@ function AttributesTab({ attributes, reload }: { attributes: Attribute[]; reload
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        title={
+          pendingDelete
+            ? `¿Eliminar el atributo “${pendingDelete.name}” y todas sus opciones?`
+            : "¿Eliminar atributo?"
+        }
+        description="Se quitará este atributo de las categorías y productos asociados."
+        confirmLabel="Eliminar atributo"
+        busy={deleting}
+        onConfirm={confirmRemove}
+      />
     </>
   );
 }
 
-type DraftValue = { id?: string; slug: string; label: string; color_hex: string | null; image_url?: string | null };
+type DraftValue = { id?: string; slug: string; label: string; color_hex: string | null };
 
 function AttributeModal({
   attribute,
@@ -980,7 +1075,6 @@ function AttributeModal({
       slug: v.slug,
       label: v.label,
       color_hex: v.color_hex,
-      image_url: v.image_url,
     })),
   );
   const [saving, setSaving] = useState(false);
@@ -1017,7 +1111,6 @@ function AttributeModal({
           slug: v.slug || slugify(v.label),
           label: v.label.trim(),
           color_hex: v.color_hex?.trim() || null,
-          image_url: v.image_url?.trim() || null,
           sort_order: i,
         };
         const q = v.id
@@ -1028,7 +1121,7 @@ function AttributeModal({
       }
       onSaved();
     } catch (err) {
-      alert((err as Error).message);
+      toast.error((err as Error).message);
     } finally {
       setSaving(false);
     }
@@ -1074,7 +1167,7 @@ function AttributeModal({
       <Field label="Opciones">
         <div className="grid gap-3">
           {values.map((v, i) => (
-            <div key={i} className="rounded-2xl border border-border bg-muted/20 p-3 space-y-2">
+            <div key={i} className="rounded-2xl border border-border bg-muted/20 p-3">
               <div className="flex items-center gap-2">
                 <input
                   value={v.label}
@@ -1108,23 +1201,11 @@ function AttributeModal({
                   Quitar
                 </button>
               </div>
-              <div className="flex items-center gap-2 text-xs">
-                <input
-                  value={v.image_url || ""}
-                  onChange={(e) =>
-                    setValues((list) =>
-                      list.map((x, j) => (j === i ? { ...x, image_url: e.target.value } : x)),
-                    )
-                  }
-                  placeholder="URL Imagen / GIF / Video opcional (ej. https://.../closed_printer.gif)"
-                  className={inputCls}
-                />
-              </div>
             </div>
           ))}
           <button
             type="button"
-            onClick={() => setValues((l) => [...l, { slug: "", label: "", color_hex: null, image_url: null }])}
+            onClick={() => setValues((l) => [...l, { slug: "", label: "", color_hex: null }])}
             className="justify-self-start rounded-full border border-border px-4 py-1.5 text-xs font-semibold hover:bg-muted"
           >
             + Añadir opción
