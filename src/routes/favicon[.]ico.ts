@@ -1,12 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-function getEnv(key: string): string | undefined {
+function getEnv(key: "VITE_SUPABASE_URL" | "VITE_SUPABASE_PUBLISHABLE_KEY"): string | undefined {
   if (typeof process !== "undefined" && process.env && process.env[key]) {
     return process.env[key];
   }
-  if (typeof import.meta !== "undefined" && (import.meta as any).env) {
-    return (import.meta as any).env[key];
-  }
+  if (key === "VITE_SUPABASE_URL") return import.meta.env?.VITE_SUPABASE_URL;
+  if (key === "VITE_SUPABASE_PUBLISHABLE_KEY") return import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY;
   return undefined;
 }
 

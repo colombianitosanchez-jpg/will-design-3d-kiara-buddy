@@ -31,27 +31,47 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 }
 
 function makeMissingSupabaseClient() {
-  const noopQuery = async () => ({ data: null, error: null });
-  const chain = {
-    select: async () => ({ data: null, error: null }),
-    eq: async () => ({ data: null, error: null }),
-    order: async () => ({ data: null, error: null }),
-    limit: async () => ({ data: null, error: null }),
-    maybeSingle: async () => ({ data: null, error: null }),
-    single: async () => ({ data: null, error: null }),
-    insert: async () => ({ data: null, error: null }),
-    update: async () => ({ data: null, error: null }),
-    delete: async () => ({ data: null, error: null }),
-    then: async (resolve: (value: unknown) => unknown) => resolve({ data: null, error: null }),
+  const emptyResult = { data: null, error: null, count: 0 };
+  type Chain = Promise<typeof emptyResult> & Record<string, (...args: unknown[]) => Chain>;
+  const makeChain = (): Chain => {
+    const target = {
+      then: (
+        resolve: (value: typeof emptyResult) => unknown,
+        reject?: (err: unknown) => unknown,
+      ) => Promise.resolve(emptyResult).then(resolve, reject),
+      catch: (reject: (err: unknown) => unknown) => Promise.resolve(emptyResult).catch(reject),
+      finally: (cb: () => void) => Promise.resolve(emptyResult).finally(cb),
+    };
+    const proxy: Chain = new Proxy(target as unknown as Chain, {
+      get(obj, prop) {
+        if (prop in obj) return Reflect.get(obj, prop);
+        return () => proxy;
+      },
+    });
+    return proxy;
+  };
+
+  const noopChannel = {
+    on: () => noopChannel,
+    subscribe: () => noopChannel,
+    unsubscribe: async () => "ok",
   };
 
   return {
     auth: {
       getSession: async () => ({ data: { session: null }, error: null }),
       getUser: async () => ({ data: { user: null }, error: null }),
-      signInWithPassword: async () => ({ data: { session: null, user: null }, error: null }),
-      signUp: async () => ({ data: { session: null, user: null }, error: null }),
+      signInWithPassword: async () => ({
+        data: { session: null, user: null },
+        error: { message: "Supabase not configured" },
+      }),
+      signUp: async () => ({
+        data: { session: null, user: null },
+        error: { message: "Supabase not configured" },
+      }),
       signOut: async () => ({ error: null }),
+      resetPasswordForEmail: async () => ({ data: {}, error: null }),
+      updateUser: async () => ({ data: { user: null }, error: null }),
       onAuthStateChange: () => ({
         data: {
           subscription: {
@@ -60,14 +80,20 @@ function makeMissingSupabaseClient() {
         },
       }),
     },
-    from: () => chain,
+    from: () => makeChain(),
+    rpc: () => makeChain(),
+    channel: () => noopChannel,
+    removeChannel: async () => "ok",
     storage: {
       from: () => ({
-        upload: noopQuery,
+        upload: async () => ({ data: null, error: { message: "Supabase not configured" } }),
+        remove: async () => ({ data: null, error: null }),
+        list: async () => ({ data: [], error: null }),
+        getPublicUrl: (path: string) => ({ data: { publicUrl: path || "" } }),
         createSignedUrl: async () => ({ data: { signedUrl: "" }, error: null }),
       }),
     },
-  } as any;
+  } as unknown as ReturnType<typeof createClient<Database>>;
 }
 
 function createSupabaseClient() {

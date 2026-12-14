@@ -132,6 +132,12 @@ const slugify = (s: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
 
+export function extractSearchTerms(query: string): string[] {
+  return slugify(query)
+    .split("-")
+    .filter((t) => t.length >= 2 || /\d/.test(t));
+}
+
 export async function runKiaraTool(name: string, rawArgs: string): Promise<ToolOutcome> {
   let args: Record<string, unknown> = {};
   try {
@@ -185,8 +191,14 @@ export async function runKiaraTool(name: string, rawArgs: string): Promise<ToolO
     }
 
     const vars = await getQuotingVars();
-    const quote = computeQuote(service, values, Number(args.quantity) || 1, vars as any);
+    const quote = computeQuote(
+      service,
+      values,
+      Number(args.quantity) || 1,
+      vars as Parameters<typeof computeQuote>[3],
+    );
     const isBreakdown = service.price_display === "breakdown";
+    const requiresApproval = Boolean(quote.requires_approval);
     const data = {
       service_slug: service.slug,
       project_name: service.name,
@@ -196,10 +208,13 @@ export async function runKiaraTool(name: string, rawArgs: string): Promise<ToolO
       unit_price_cop: quote.unit_price_cop,
       total_cop: quote.total_cop,
       total_formatted: formatCOP(quote.total_cop),
+      requires_approval: requiresApproval,
     };
 
     return {
-      text: `Listo 🐾 ${service.name}: cotización estimada de ${money(quote.total_cop)}.`,
+      text: requiresApproval
+        ? `Listo 🐾 ${service.name}: estimado preliminar de ${money(quote.total_cop)}. Este servicio requiere revisión del taller antes de confirmar el pedido.`
+        : `Listo 🐾 ${service.name}: cotización estimada de ${money(quote.total_cop)}.`,
       data,
       result: data,
     };
@@ -222,7 +237,7 @@ export async function runKiaraTool(name: string, rawArgs: string): Promise<ToolO
     const { data: all } = await builder.order("featured", { ascending: false }).limit(200);
     const rows = (all ?? []) as ProductRow[];
 
-    const terms = slugify(q).split("-").filter((t) => t.length >= 3);
+    const terms = extractSearchTerms(q);
     const score = (p: ProductRow) => {
       const activeVars = parseVariants(p.variants)
         .filter((v) => v.is_active !== false && v.name.trim())
@@ -366,9 +381,18 @@ export async function runKiaraTool(name: string, rawArgs: string): Promise<ToolO
         result: { error: error.message },
       };
 
-    await supabaseAdmin
+    const { error: itemsError } = await supabaseAdmin
       .from("order_items")
       .insert(items.map((it) => ({ order_id: order.id, ...it })));
+
+    if (itemsError) {
+      await supabaseAdmin.from("orders").delete().eq("id", order.id);
+      return {
+        text: `No pude registrar los ítems del pedido: ${itemsError.message}`,
+        data: null,
+        result: { error: itemsError.message },
+      };
+    }
 
     try {
       const { notifyTelegramNewOrder } = await import("@/lib/telegram.server");

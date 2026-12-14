@@ -23,10 +23,27 @@ import { ProductImageOptimizerModal } from "@/components/ProductImageOptimizerMo
 import { ImageDropzone } from "@/components/ImageDropzone";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ProductControlSection } from "@/components/ProductControlSection";
 import { PaymentMethodsPicker } from "@/components/PaymentMethodsPicker";
 import { UnifiedButton } from "@/components/UnifiedButton";
 import { normalizeMethodIds } from "@/lib/payment-rules";
+import {
+  clearProductDraft,
+  getProductDraftKey,
+  readProductDraft,
+  sanitizeProductDraft,
+  writeProductDraft,
+} from "@/lib/product-draft";
 import {
   DndContext,
   PointerSensor,
@@ -85,8 +102,6 @@ export const Route = createFileRoute("/panel/productos")({
   head: () => ({ meta: [{ title: "Productos del panel — Will Design 3D" }, { name: "description", content: "Administración de productos, variantes y orden del catálogo." }, { property: "og:title", content: "Productos del panel — Will Design 3D" }, { property: "og:description", content: "Administración de productos y variantes." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: ProductosAdmin,
 });
-
-const STORAGE_KEY = "will_product_draft_v1";
 
 type ProductAttrRow = { product_id: string; attribute_id: string; attribute_value_id: string | null };
 
@@ -220,6 +235,12 @@ function ProductosAdmin() {
   const [moving, setMoving] = useState(false);
   const [undoStack, setUndoStack] = useState<{ id: string; label: string }[]>([]);
   const [actionPrompt, setActionPrompt] = useState<HierarchyActionPrompt | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<
+    | { type: "product"; product: Product }
+    | { type: "variant"; product: Product; variant: ProductVariant }
+    | null
+  >(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -314,40 +335,45 @@ function ProductosAdmin() {
 
   useEffect(() => {
     load();
-    try {
-      const savedDraft = sessionStorage.getItem(STORAGE_KEY);
-      if (savedDraft && !editing) {
-        const parsed = JSON.parse(savedDraft);
-        if (parsed && typeof parsed === "object") {
-          setEditing(parsed);
-        }
-      }
-    } catch (e) {
-      console.error("Error al restaurar borrador", e);
+    const savedDraft = readProductDraft<Product>(sessionStorage, null);
+    if (savedDraft && !editing) {
+      setEditing({ ...empty, ...savedDraft, id: undefined });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function remove(id: string) {
-    if (!confirm("¿Eliminar este producto?")) return;
-    const { error } = await supabase.from("products").delete().eq("id", id);
-    if (error) return alert(error.message);
-    load(true);
-  }
-
-  // Eliminar una variante de un producto principal desde la tabla
-  async function handleRemoveVariant(product: Product, variantId: string) {
-    if (!confirm("¿Eliminar esta variante?")) return;
-    const nextVariants = (product.variants ?? []).filter((v) => v.id !== variantId);
-    const { error } = await supabase
-      .from("products")
-      .update({ variants: nextVariants })
-      .eq("id", product.id);
-    if (error) {
-      toast.error("Error al eliminar variante: " + error.message);
-      return;
+  async function executeDeleteTarget() {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    try {
+      if (deleteTarget.type === "product") {
+        const { error } = await supabase.from("products").delete().eq("id", deleteTarget.product.id);
+        if (error) {
+          toast.error("Error al eliminar producto: " + error.message);
+          return;
+        }
+        clearProductDraft(sessionStorage, deleteTarget.product.id);
+        toast.success("Producto eliminado");
+        setDeleteTarget(null);
+        await load(true);
+      } else {
+        const { product, variant } = deleteTarget;
+        const nextVariants = (product.variants ?? []).filter((v) => v.id !== variant.id);
+        const { error } = await supabase
+          .from("products")
+          .update({ variants: nextVariants })
+          .eq("id", product.id);
+        if (error) {
+          toast.error("Error al eliminar variante: " + error.message);
+          return;
+        }
+        toast.success("Variante eliminada");
+        setDeleteTarget(null);
+        await load(true);
+      }
+    } finally {
+      setDeleting(false);
     }
-    toast.success("Variante eliminada");
-    load(true);
   }
 
   type MoveChange = { id: string; updated_at: string; variants?: ProductVariant[]; sort_order?: number; active?: boolean; absorbed_by?: string | null };
@@ -586,7 +612,11 @@ function ProductosAdmin() {
             <Sparkles className="h-4 w-4" /> Optimizar imágenes WhatsApp
           </button>
           <button
-            onClick={() => setEditing({ ...empty })}
+            type="button"
+            onClick={() => {
+              setTargetVariantId(null);
+              setEditing({ ...empty, id: undefined });
+            }}
             className="inline-flex items-center gap-2 rounded-full bg-[var(--brand-orange)] px-5 py-2.5 text-sm font-bold text-white hover:opacity-90"
           >
             <Plus className="h-4 w-4" /> Añadir producto
@@ -698,7 +728,7 @@ function ProductosAdmin() {
                         onEditProduct={(varId) => handleEditProduct(p, varId)}
                         onRemove={() => {
                           scrollPosRef.current = window.scrollY;
-                          remove(p.id);
+                          setDeleteTarget({ type: "product", product: p });
                         }}
                       />
 
@@ -729,7 +759,7 @@ function ProductosAdmin() {
                                     parentProduct={p}
                                     index={idx}
                                     onEdit={() => handleEditProduct(p, v.id)}
-                                    onRemove={() => handleRemoveVariant(p, v.id)}
+                                    onRemove={() => setDeleteTarget({ type: "variant", product: p, variant: v })}
                                     onSaved={() => load(true)}
                                   />
                                   </React.Fragment>
@@ -791,8 +821,50 @@ function ProductosAdmin() {
         />
       )}
 
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {deleteTarget?.type === "variant" ? "¿Eliminar variante?" : "¿Eliminar producto?"}
+            </DialogTitle>
+            <DialogDescription>
+              {deleteTarget?.type === "variant"
+                ? `Se eliminará la variante «${deleteTarget.variant.name || "Sin nombre"}» del producto «${deleteTarget.product.name}». Esta acción no se puede deshacer.`
+                : deleteTarget?.type === "product"
+                  ? `Se eliminará permanentemente «${deleteTarget.product.name}» del catálogo. Esta acción no se puede deshacer.`
+                  : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleting}
+              onClick={() => setDeleteTarget(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleting}
+              onClick={() => void executeDeleteTarget()}
+            >
+              {deleting ? (
+                <>
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> Eliminando…
+                </>
+              ) : (
+                "Eliminar"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {editing && (
         <ProductModal
+          key={editing.id ?? "new"}
           product={editing}
           targetVariantId={targetVariantId}
           categories={categories}
@@ -804,6 +876,7 @@ function ProductosAdmin() {
               .filter((r) => r.product_id === editing.id && r.attribute_value_id)
               .flatMap((r) => r.attribute_value_id ? [[r.attribute_id, r.attribute_value_id]] : []),
           )}
+          onTaxonomyRefresh={() => void load(true)}
           onClose={() => {
             const savedScroll = scrollPosRef.current;
             setEditing(null);
@@ -1244,6 +1317,7 @@ function ProductModal({
   attributes,
   catAttrs,
   initialAttrs,
+  onTaxonomyRefresh,
   onClose,
   onSaved,
 }: {
@@ -1254,40 +1328,45 @@ function ProductModal({
   attributes: Attribute[];
   catAttrs: CategoryAttribute[];
   initialAttrs: Record<string, string>;
+  onTaxonomyRefresh?: () => void;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<Partial<Product>>(product);
+  const initialProductId = product.id ?? null;
+  const [form, setForm] = useState<Partial<Product>>(() =>
+    sanitizeProductDraft(product, initialProductId),
+  );
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [attrSel, setAttrSel] = useState<Record<string, string>>(initialAttrs);
   const [buttons, setButtons] = useState<ProductButton[]>(product.custom_buttons ?? []);
-  const [hasDraft, setHasDraft] = useState<boolean>(() => {
-    try {
-      return !!sessionStorage.getItem(STORAGE_KEY);
-    } catch {
-      return false;
-    }
-  });
+  const activeDraftId = form.id ?? initialProductId;
+  const [hasDraft, setHasDraft] = useState<boolean>(() =>
+    Boolean(readProductDraft<Product>(sessionStorage, initialProductId)),
+  );
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [createAsSubcategory, setCreateAsSubcategory] = useState(true);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [creatingCategory, setCreatingCategory] = useState(false);
+
+  const [brandDialogOpen, setBrandDialogOpen] = useState(false);
+  const [newBrandName, setNewBrandName] = useState("");
+  const [brandError, setBrandError] = useState<string | null>(null);
+  const [creatingBrand, setCreatingBrand] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem(STORAGE_KEY);
-      if (saved && (!product || (!product.id && !product.name))) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === "object") {
-          setForm((prev) => ({ ...prev, ...parsed }));
-          if (Array.isArray(parsed.custom_buttons)) {
-            setButtons(parsed.custom_buttons);
-          }
-          setHasDraft(true);
-        }
-      }
-    } catch (e) {
-      console.error("Error al cargar borrador en ProductModal", e);
+    const saved = readProductDraft<Product>(sessionStorage, initialProductId);
+    if (!saved) return;
+    if (!initialProductId && product.name) return;
+    setForm((prev) => sanitizeProductDraft({ ...prev, ...saved }, initialProductId));
+    if (Array.isArray(saved.custom_buttons)) {
+      setButtons(saved.custom_buttons);
     }
-  }, []);
+    setHasDraft(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialProductId]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -1296,21 +1375,17 @@ function ProductModal({
         (form.description && form.description.trim().length > 0)
       ) {
         const draftData = { ...form, custom_buttons: buttons };
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(draftData));
-        setHasDraft(true);
+        const writtenKey = writeProductDraft(sessionStorage, draftData, activeDraftId);
+        if (writtenKey) setHasDraft(true);
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [form, buttons]);
+  }, [form, buttons, activeDraftId]);
 
   function handleDiscardDraft() {
-    try {
-      sessionStorage.removeItem(STORAGE_KEY);
-    } catch (e) {
-      console.error("Error removiendo borrador", e);
-    }
+    clearProductDraft(sessionStorage, initialProductId, form.id);
     setHasDraft(false);
-    setForm(product);
+    setForm(sanitizeProductDraft(product, initialProductId));
     setButtons(product.custom_buttons ?? []);
     toast.info("Borrador descartado");
   }
@@ -1354,36 +1429,88 @@ function ProductModal({
     setForm((f) => ({ ...f, [k]: v }));
   }
 
-  async function quickCreateCategory() {
-    const name = prompt("Nombre de la nueva categoría o subcategoría:")?.trim();
-    if (!name) return;
-    const parentName = form.category_id
-      ? categories.find((c) => c.id === form.category_id)?.name
-      : null;
-    const asChild =
-      parentName && confirm(`¿Crear “${name}” como subcategoría de “${parentName}”?`) ? form.category_id : null;
-    const { data, error } = await supabase
-      .from("categories")
-      .insert({ name, slug: slugifyValue(name), parent_id: asChild })
-      .select("id")
-      .single();
-    if (error) return alert(error.message);
-    set("category_id", data.id);
-    void queryClient.invalidateQueries({ queryKey: ["categories"] });
-    alert("Categoría creada. Se verá en toda la tienda al guardar el producto.");
+  function openCategoryDialog() {
+    setNewCategoryName("");
+    setCategoryError(null);
+    setCreateAsSubcategory(Boolean(form.category_id));
+    setCategoryDialogOpen(true);
   }
 
-  async function quickCreateBrand() {
-    const name = prompt("Nombre de la nueva marca:")?.trim();
-    if (!name) return;
-    const { data, error } = await supabase
-      .from("brands")
-      .insert({ name, slug: slugifyValue(name) })
-      .select("id")
-      .single();
-    if (error) return alert(error.message);
-    set("brand_id", data.id);
-    void queryClient.invalidateQueries({ queryKey: ["brands"] });
+  async function submitCreateCategory(e: React.FormEvent) {
+    e.preventDefault();
+    const name = newCategoryName.trim();
+    if (name.length < 2) {
+      setCategoryError("Ingresa un nombre de al menos 2 caracteres.");
+      return;
+    }
+    const slug = slugifyValue(name);
+    if (!slug) {
+      setCategoryError("El nombre debe incluir letras o números.");
+      return;
+    }
+    setCreatingCategory(true);
+    setCategoryError(null);
+    try {
+      const parentId = form.category_id && createAsSubcategory ? form.category_id : null;
+      const { data, error } = await supabase
+        .from("categories")
+        .insert({ name, slug, parent_id: parentId })
+        .select("id")
+        .single();
+      if (error) {
+        setCategoryError(error.message);
+        return;
+      }
+      set("category_id", data.id);
+      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      onTaxonomyRefresh?.();
+      setCategoryDialogOpen(false);
+      toast.success("Categoría creada", {
+        description: "Se verá en toda la tienda al guardar el producto.",
+      });
+    } finally {
+      setCreatingCategory(false);
+    }
+  }
+
+  function openBrandDialog() {
+    setNewBrandName("");
+    setBrandError(null);
+    setBrandDialogOpen(true);
+  }
+
+  async function submitCreateBrand(e: React.FormEvent) {
+    e.preventDefault();
+    const name = newBrandName.trim();
+    if (name.length < 2) {
+      setBrandError("Ingresa un nombre de al menos 2 caracteres.");
+      return;
+    }
+    const slug = slugifyValue(name);
+    if (!slug) {
+      setBrandError("El nombre debe incluir letras o números.");
+      return;
+    }
+    setCreatingBrand(true);
+    setBrandError(null);
+    try {
+      const { data, error } = await supabase
+        .from("brands")
+        .insert({ name, slug })
+        .select("id")
+        .single();
+      if (error) {
+        setBrandError(error.message);
+        return;
+      }
+      set("brand_id", data.id);
+      void queryClient.invalidateQueries({ queryKey: ["brands"] });
+      onTaxonomyRefresh?.();
+      setBrandDialogOpen(false);
+      toast.success("Marca creada");
+    } finally {
+      setCreatingBrand(false);
+    }
   }
 
   async function uploadToStorage(file: File): Promise<string> {
@@ -1406,7 +1533,7 @@ function ProductModal({
     try {
       set("image_url", await uploadToStorage(file));
     } catch (e) {
-      alert("Error al subir la imagen: " + (e as Error).message);
+      toast.error("Error al subir la imagen: " + (e as Error).message);
     } finally {
       setUploading(false);
     }
@@ -1419,7 +1546,7 @@ function ProductModal({
       for (const f of Array.from(files)) urls.push(await uploadToStorage(f));
       setForm((fm) => ({ ...fm, images: [...(fm.images ?? []), ...urls] }));
     } catch (e) {
-      alert("Error al subir imágenes: " + (e as Error).message);
+      toast.error("Error al subir imágenes: " + (e as Error).message);
     } finally {
       setUploading(false);
     }
@@ -1495,7 +1622,7 @@ function ProductModal({
         const { error } = await supabase.from("product_attribute_values").insert(rows);
         if (error) throw error;
       }
-      sessionStorage.removeItem(STORAGE_KEY);
+      clearProductDraft(sessionStorage, initialProductId, id);
       setHasDraft(false);
       lastSaved.current = snapshot;
       dirty.current = true;
@@ -1625,7 +1752,7 @@ function ProductModal({
             <div className="mt-1 flex items-center gap-3">
               <button
                 type="button"
-                onClick={quickCreateCategory}
+                onClick={openCategoryDialog}
                 className="text-xs font-semibold text-[var(--brand-orange)] hover:underline"
               >
                 + Crear categoría o subcategoría
@@ -1650,7 +1777,7 @@ function ProductModal({
             </select>
             <button
               type="button"
-              onClick={quickCreateBrand}
+              onClick={openBrandDialog}
               className="mt-1 text-xs font-semibold text-[var(--brand-orange)] hover:underline"
             >
               + Crear marca
@@ -1867,6 +1994,115 @@ function ProductModal({
           </button>
         </div>
       </form>
+
+      <Dialog open={categoryDialogOpen} onOpenChange={(open) => { if (!creatingCategory) setCategoryDialogOpen(open); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Nueva categoría</DialogTitle>
+            <DialogDescription>
+              Crea una categoría rápidamente para asignarla a este producto.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitCreateCategory} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="quick-cat-name">Nombre de la categoría o subcategoría</Label>
+              <Input
+                id="quick-cat-name"
+                autoFocus
+                value={newCategoryName}
+                onChange={(e) => {
+                  setNewCategoryName(e.target.value);
+                  if (categoryError) setCategoryError(null);
+                }}
+                placeholder="Ej: Filamentos PETG"
+              />
+              {categoryError && (
+                <p className="text-xs font-medium text-destructive">{categoryError}</p>
+              )}
+            </div>
+            {form.category_id && (
+              <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={createAsSubcategory}
+                  onChange={(e) => setCreateAsSubcategory(e.target.checked)}
+                />
+                <span>
+                  Crear como subcategoría de{" "}
+                  <strong>{categories.find((c) => c.id === form.category_id)?.name ?? "la categoría seleccionada"}</strong>
+                </span>
+              </label>
+            )}
+            <DialogFooter className="gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={creatingCategory}
+                onClick={() => setCategoryDialogOpen(false)}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={creatingCategory}>
+                {creatingCategory ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> Creando…
+                  </>
+                ) : (
+                  "Crear categoría"
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={brandDialogOpen} onOpenChange={(open) => { if (!creatingBrand) setBrandDialogOpen(open); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Nueva marca</DialogTitle>
+            <DialogDescription>
+              Crea una marca para asignarla inmediatamente a este producto.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitCreateBrand} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="quick-brand-name">Nombre de la marca</Label>
+              <Input
+                id="quick-brand-name"
+                autoFocus
+                value={newBrandName}
+                onChange={(e) => {
+                  setNewBrandName(e.target.value);
+                  if (brandError) setBrandError(null);
+                }}
+                placeholder="Ej: Bambu Lab"
+              />
+              {brandError && (
+                <p className="text-xs font-medium text-destructive">{brandError}</p>
+              )}
+            </div>
+            <DialogFooter className="gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={creatingBrand}
+                onClick={() => setBrandDialogOpen(false)}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={creatingBrand}>
+                {creatingBrand ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> Creando…
+                  </>
+                ) : (
+                  "Crear marca"
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

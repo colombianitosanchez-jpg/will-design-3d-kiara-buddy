@@ -20,6 +20,7 @@ import {
   Layers,
   Save,
   ChevronDown,
+  Radio,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -37,6 +38,11 @@ import { SECTION_GROUPS, getHomeEditorGroups } from "@/lib/home-editor-groups";
 import { ProductMedia, isVideoUrl } from "@/components/ProductMedia";
 import { useSiteContent } from "@/hooks/use-site-content";
 import { getActiveTheme } from "@/lib/theme";
+import {
+  LIVE_CONTENT_KEYS,
+  DEFAULT_LIVE_STATE,
+  normalizeLivePlatform,
+} from "@/lib/live-store";
 import { getWhatsAppPayloadForButton, WHATSAPP_REF_ALIASES } from "@/lib/whatsapp-buttons";
 import { UnifiedButton, getIconShapeStyle } from "@/components/UnifiedButton";
 import {
@@ -480,7 +486,14 @@ const FIELDS: FieldDef[] = [
   { key: "about_kiara_title", label: "Título Sección Kiara", type: "text", help: "Default: Kiara, nuestra directora de operaciones 🐾", section: "Inicio", group: "Nosotros Página Misión Visión" },
   { key: "about_kiara_subtitle", label: "Etiqueta / Bajada Kiara", type: "text", help: "Default: La verdadera jefa", section: "Inicio", group: "Nosotros Página Misión Visión" },
   { key: "about_kiara_text", label: "Historia / Descripción de Kiara", type: "textarea", section: "Inicio", group: "Nosotros Página Misión Visión" },
-  { key: "about_kiara_image_url", label: "Foto / GIF / Video de Kiara", type: "media", help: "Reemplaza la foto estática kiara.jpg", section: "Inicio", group: "Nosotros Página Misión Visión" },
+  {
+    key: "about_kiara_image_url",
+    label: "Foto / GIF / Video de Kiara (respaldo en Nosotros)",
+    type: "media",
+    help: "Foto secundaria de respaldo. La foto maestra de Kiara en todo el sitio (chat flotante, Nosotros y cotizador) se administra desde /panel/kiara.",
+    section: "Inicio",
+    group: "Nosotros Página Misión Visión",
+  },
   { key: "about_kiara_cta_text", label: "Texto Botón Kiara", type: "text", section: "Inicio", group: "Nosotros Página Misión Visión" },
   { key: "about_kiara_cta_url", label: "Enlace Botón Kiara", type: "text", section: "Inicio", group: "Nosotros Página Misión Visión" },
   { key: "about_kiara_cta_media_url", label: "Multimedia Botón Kiara", type: "media", section: "Inicio", group: "Nosotros Página Misión Visión" },
@@ -572,6 +585,36 @@ const FIELDS: FieldDef[] = [
   { key: "store_chip", label: "Etiqueta / Chip de la Tienda", type: "text", help: "Ej: Tienda", section: "Tienda", group: "Cabecera de la Tienda" },
   { key: "store_title", label: "Título de la Tienda", type: "text", help: "Ej: Todo para tu taller 3D", section: "Tienda", group: "Cabecera de la Tienda" },
   { key: "store_subtitle", label: "Descripción de la Tienda", type: "textarea", help: "Ej: Marcas líderes con soporte y asesoría en Bogotá.", section: "Tienda", group: "Cabecera de la Tienda" },
+
+  // Transmisión en Vivo (EN VIVO)
+  {
+    key: LIVE_CONTENT_KEYS.isActive,
+    label: "Activar Transmisión en Vivo (EN VIVO)",
+    type: "switch",
+    help: "Activa el banner superior en vivo y el aviso en Kiara para todos los visitantes del sitio.",
+    section: "Inicio",
+    group: "Transmisión en Vivo (EN VIVO)",
+  },
+  {
+    key: LIVE_CONTENT_KEYS.platform,
+    label: "Plataforma de la transmisión",
+    type: "select",
+    section: "Inicio",
+    group: "Transmisión en Vivo (EN VIVO)",
+    options: [
+      { value: "Instagram", label: "Instagram" },
+      { value: "YouTube", label: "YouTube" },
+      { value: "TikTok", label: "TikTok" },
+    ],
+  },
+  {
+    key: LIVE_CONTENT_KEYS.url,
+    label: "URL de la transmisión",
+    type: "text",
+    help: "Enlace público del directo (debe iniciar con https:// o http://).",
+    section: "Inicio",
+    group: "Transmisión en Vivo (EN VIVO)",
+  },
 ];
 
 function LottiePreview({ url }: { url: string }) {
@@ -3248,6 +3291,16 @@ function ContenidoAdmin() {
       map.hero_stats = JSON.stringify(parsedLegacy);
     }
 
+    if (!map[LIVE_CONTENT_KEYS.isActive]) {
+      map[LIVE_CONTENT_KEYS.isActive] = "false";
+    }
+    if (!map[LIVE_CONTENT_KEYS.platform]) {
+      map[LIVE_CONTENT_KEYS.platform] = DEFAULT_LIVE_STATE.platform;
+    }
+    if (!map[LIVE_CONTENT_KEYS.url]) {
+      map[LIVE_CONTENT_KEYS.url] = DEFAULT_LIVE_STATE.url;
+    }
+
     setValues(map);
     setLoading(false);
   }
@@ -3358,7 +3411,7 @@ function ContenidoAdmin() {
 
   function isFlagOn(key: string) {
     const v = (values[key] ?? "").trim().toLowerCase();
-    if (!v) return true;
+    if (!v) return key !== LIVE_CONTENT_KEYS.isActive;
     return !["false", "0", "no", "off"].includes(v);
   }
 
@@ -3540,6 +3593,99 @@ function ContenidoAdmin() {
         </div>
       );
     }
+    if (f.key === LIVE_CONTENT_KEYS.isActive) {
+      const liveActive = (values[LIVE_CONTENT_KEYS.isActive] ?? "").trim().toLowerCase() === "true";
+      const livePlatform = normalizeLivePlatform(values[LIVE_CONTENT_KEYS.platform]);
+      const liveUrl = values[LIVE_CONTENT_KEYS.url] ?? DEFAULT_LIVE_STATE.url;
+      const liveUrlValid = !liveUrl.trim() || /^https?:\/\//i.test(liveUrl.trim());
+      return (
+        <div
+          key="live_broadcast_subcard"
+          className="space-y-4 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Label htmlFor={LIVE_CONTENT_KEYS.isActive} className="text-sm font-bold">
+                  {f.label}
+                </Label>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    liveActive
+                      ? "bg-red-500/15 text-red-600 dark:text-red-400"
+                      : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  <Radio className="h-3 w-3" aria-hidden="true" />
+                  {liveActive ? "EN VIVO" : "Fuera del aire"}
+                </span>
+              </div>
+              {f.help && <p className="text-xs text-muted-foreground">{f.help}</p>}
+            </div>
+            <Switch
+              id={LIVE_CONTENT_KEYS.isActive}
+              aria-label="Activar transmisión en vivo"
+              checked={liveActive}
+              onCheckedChange={(on) =>
+                setValues((v) => ({
+                  ...v,
+                  [LIVE_CONTENT_KEYS.isActive]: on ? "true" : "false",
+                  [LIVE_CONTENT_KEYS.platform]: normalizeLivePlatform(v[LIVE_CONTENT_KEYS.platform]),
+                  [LIVE_CONTENT_KEYS.url]: v[LIVE_CONTENT_KEYS.url]?.trim() || DEFAULT_LIVE_STATE.url,
+                }))
+              }
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor={LIVE_CONTENT_KEYS.platform} className="text-sm font-bold">
+                Plataforma
+              </Label>
+              <Select
+                value={livePlatform}
+                onValueChange={(val) =>
+                  setValues((v) => ({ ...v, [LIVE_CONTENT_KEYS.platform]: val }))
+                }
+              >
+                <SelectTrigger id={LIVE_CONTENT_KEYS.platform}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Instagram">Instagram</SelectItem>
+                  <SelectItem value="YouTube">YouTube</SelectItem>
+                  <SelectItem value="TikTok">TikTok</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor={LIVE_CONTENT_KEYS.url} className="text-sm font-bold">
+                URL de la transmisión
+              </Label>
+              <Input
+                id={LIVE_CONTENT_KEYS.url}
+                type="url"
+                value={liveUrl}
+                onChange={(e) =>
+                  setValues((v) => ({ ...v, [LIVE_CONTENT_KEYS.url]: e.target.value }))
+                }
+                placeholder="https://www.instagram.com/will_design2020/live"
+              />
+              {!liveUrlValid && (
+                <p className="text-xs font-medium text-destructive">
+                  Ingresa una URL válida que comience por https:// o http://.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+    if (f.key === LIVE_CONTENT_KEYS.platform || f.key === LIVE_CONTENT_KEYS.url) {
+      return null;
+    }
+
     if (f.type === "switch") {
       return (
         <div
@@ -3746,39 +3892,48 @@ function ContenidoAdmin() {
             {extraGroups.map((group) => {
               const groupFields = FIELDS.filter((f) => f.group === group);
               const isOpen = expandedSections.has(group);
+              const isLiveGroup = group === "Transmisión en Vivo (EN VIVO)";
+              const liveActive = (values[LIVE_CONTENT_KEYS.isActive] ?? "").trim().toLowerCase() === "true";
               return (
                 <div
                   key={group}
                   className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs transition hover:border-border/80"
                 >
-                  <div
-                    role="button"
-                    tabIndex={0}
+                  <button
+                    type="button"
                     aria-expanded={isOpen}
                     onClick={() => toggleSection(group)}
-                    onKeyDown={(e) => {
-                      if (e.target !== e.currentTarget) return;
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        toggleSection(group);
-                      }
-                    }}
-                    className={`flex cursor-pointer select-none items-center gap-3 p-3.5 transition hover:bg-muted/30 sm:px-4 ${
+                    className={`flex w-full cursor-pointer select-none items-center gap-3 p-3.5 text-left transition hover:bg-muted/30 sm:px-4 ${
                       isOpen ? "border-b border-border/60 bg-muted/15" : ""
                     }`}
                   >
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-muted/60 text-muted-foreground">
-                      <SlidersHorizontal className="h-4 w-4" />
+                      {isLiveGroup ? (
+                        <Radio className={`h-4 w-4 ${liveActive ? "text-red-500" : ""}`} />
+                      ) : (
+                        <SlidersHorizontal className="h-4 w-4" />
+                      )}
                     </span>
                     <span className="flex-1 text-sm font-bold text-foreground">
                       {group}
                     </span>
+                    {isLiveGroup && (
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          liveActive
+                            ? "bg-red-500/15 text-red-600 dark:text-red-400"
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {liveActive ? "EN VIVO" : "Apagado"}
+                      </span>
+                    )}
                     <ChevronDown
                       className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${
                         isOpen ? "rotate-180 text-primary" : ""
                       }`}
                     />
-                  </div>
+                  </button>
 
                   <AnimatePresence initial={false}>
                     {isOpen && (

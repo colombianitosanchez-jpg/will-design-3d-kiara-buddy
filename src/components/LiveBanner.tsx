@@ -1,15 +1,17 @@
 import { Radio } from "lucide-react";
-import { useLive } from "@/lib/live-store";
+import { useSiteContent } from "@/hooks/use-site-content";
+import { resolveLiveState } from "@/lib/live-store";
 
 export function LiveBanner() {
-  const { isLive, platform, url } = useLive();
+  const { content } = useSiteContent();
+  const { isLive, platform, url } = resolveLiveState(content);
   if (!isLive) return null;
 
   return (
     <a
-      href={url || "#"}
+      href={url}
       target="_blank"
-      rel="noreferrer"
+      rel="noopener noreferrer"
       className="block w-full text-white shadow-md"
       style={{
         background:

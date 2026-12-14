@@ -13,6 +13,7 @@ export type KiaraServiceQuoteData = {
   unit_price_cop: number;
   total_cop: number;
   total_formatted: string;
+  requires_approval?: boolean;
 };
 export type KiaraOrderData = {
   order_id: string;

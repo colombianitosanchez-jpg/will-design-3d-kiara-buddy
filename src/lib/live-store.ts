@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from "react";
-
 export type LivePlatform = "Instagram" | "YouTube" | "TikTok";
 
 export type LiveState = {
@@ -8,70 +6,41 @@ export type LiveState = {
   url: string;
 };
 
-const STORAGE_KEY = "will3d.live";
-const DEFAULT_STATE: LiveState = {
+export const LIVE_CONTENT_KEYS = {
+  isActive: "live_is_active",
+  platform: "live_platform",
+  url: "live_url",
+} as const;
+
+export const DEFAULT_LIVE_STATE: LiveState = {
   isLive: false,
   platform: "Instagram",
   url: "https://www.instagram.com/will_design2020/",
 };
 
-let currentState: LiveState = DEFAULT_STATE;
-let initialized = false;
-const listeners = new Set<() => void>();
+const VALID_PLATFORMS: readonly LivePlatform[] = ["Instagram", "YouTube", "TikTok"];
 
-function read(): LiveState {
-  if (typeof window === "undefined") return DEFAULT_STATE;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_STATE;
-    return { ...DEFAULT_STATE, ...(JSON.parse(raw) as Partial<LiveState>) };
-  } catch {
-    return DEFAULT_STATE;
+export function normalizeLivePlatform(raw?: string | null): LivePlatform {
+  const trimmed = raw?.trim();
+  if (trimmed && VALID_PLATFORMS.includes(trimmed as LivePlatform)) {
+    return trimmed as LivePlatform;
   }
+  return DEFAULT_LIVE_STATE.platform;
 }
 
-function write(state: LiveState) {
-  currentState = state;
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      /* ignore */
-    }
+export function sanitizeLiveUrl(raw?: string | null): string {
+  const trimmed = raw?.trim() || "";
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
   }
-  listeners.forEach((l) => l());
+  return DEFAULT_LIVE_STATE.url;
 }
 
-function initClient() {
-  if (typeof window === "undefined" || initialized) return;
-  initialized = true;
-  currentState = read();
-  window.addEventListener("storage", (e) => {
-    if (e.key === STORAGE_KEY) {
-      currentState = read();
-      listeners.forEach((l) => l());
-    }
-  });
-}
-
-export function setLive(next: Partial<LiveState>) {
-  if (!initialized) {
-    initClient();
-  }
-  write({ ...currentState, ...next });
-}
-
-export function useLive(): LiveState {
-  return useSyncExternalStore(
-    (cb) => {
-      listeners.add(cb);
-      if (typeof window !== "undefined" && !initialized) {
-        initClient();
-        cb();
-      }
-      return () => listeners.delete(cb);
-    },
-    () => currentState,
-    () => DEFAULT_STATE,
-  );
+export function resolveLiveState(content?: Record<string, string> | null): LiveState {
+  const activeRaw = content?.[LIVE_CONTENT_KEYS.isActive]?.trim().toLowerCase() ?? "";
+  return {
+    isLive: activeRaw === "true" || activeRaw === "1" || activeRaw === "on",
+    platform: normalizeLivePlatform(content?.[LIVE_CONTENT_KEYS.platform]),
+    url: sanitizeLiveUrl(content?.[LIVE_CONTENT_KEYS.url]),
+  };
 }

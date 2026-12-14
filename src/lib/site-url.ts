@@ -12,4 +12,4 @@ export function normalizeSiteUrl(raw: unknown): string {
 }
 
 export const DEFAULT_SITE_URL: string =
-  normalizeSiteUrl(import.meta.env?.["VITE_SITE_URL"]) || LOVABLE_DEFAULT_SITE_URL;
+  normalizeSiteUrl(import.meta.env?.VITE_SITE_URL) || LOVABLE_DEFAULT_SITE_URL;

@@ -1,15 +1,11 @@
 import { useState } from "react";
-import kiaraAsset from "@/assets/kiara.asset.json";
 import { useSiteContent } from "@/hooks/use-site-content";
+import { resolveKiaraImageUrl } from "@/lib/kiara-image";
 
 export function KiaraTip({ tip }: { tip: string }) {
   const { content } = useSiteContent();
   const [imgFailed, setImgFailed] = useState(false);
-  const fallbackAsset = kiaraAsset.url.startsWith("/__l5e/") ? "" : kiaraAsset.url;
-  const kiaraImg =
-    content?.kiara_image_url?.trim() ||
-    content?.about_kiara_image_url?.trim() ||
-    fallbackAsset;
+  const kiaraImg = resolveKiaraImageUrl(content);
 
   return (
     <div className="flex items-start gap-3 rounded-2xl border border-border bg-card p-3">

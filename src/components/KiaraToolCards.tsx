@@ -103,7 +103,38 @@ export function KiaraQuoteCard({ quote }: { quote: KiaraServiceQuoteData }) {
       </div>
 
 
-      {createdOrder ? (
+      {quote.requires_approval ? (
+        <div className="mt-3 space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-[11px] text-amber-900">
+          <p className="font-bold">⚠️ Requiere revisión previa del taller</p>
+          <p>
+            Nuestro equipo debe revisar los detalles antes de confirmar el precio final y habilitar el pago.
+          </p>
+          {brandWhatsapp && (
+            <a
+              href={waLink(
+                brandWhatsapp,
+                `Hola Will Design 3D, cotización con Kiara para ${quote.project_name}${resumen ? ` (${resumen})` : ""} — estimado ${cop(quote.total_cop)}. Quisiera revisión del taller.`,
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(ev) => {
+                const href = waLink(
+                  brandWhatsapp,
+                  `Hola Will Design 3D, cotización con Kiara para ${quote.project_name}${resumen ? ` (${resumen})` : ""} — estimado ${cop(quote.total_cop)}. Quisiera revisión del taller.`,
+                );
+                if (typeof window !== "undefined" && window.self !== window.top) {
+                  ev.preventDefault();
+                  openExternalUrl(href);
+                }
+              }}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[#25D366] px-3 py-2 text-xs font-bold text-white transition hover:brightness-95"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              Solicitar revisión por WhatsApp
+            </a>
+          )}
+        </div>
+      ) : createdOrder ? (
         <div className="mt-3 space-y-2 rounded-xl border border-[var(--brand-teal)]/40 bg-muted/40 p-2.5">
           <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--brand-teal-deep)]">
             <CheckCircle2 className="h-4 w-4 shrink-0" />

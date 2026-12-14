@@ -1,13 +1,24 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getCanonicalBaseUrl } from "@/lib/seo";
 
-function readEnv(key: string): string {
+function readEnv(
+  key:
+    | "VITE_SUPABASE_URL"
+    | "SUPABASE_URL"
+    | "VITE_SUPABASE_PUBLISHABLE_KEY"
+    | "SUPABASE_PUBLISHABLE_KEY"
+    | "SUPABASE_SERVICE_ROLE_KEY",
+): string {
   const procVal =
     typeof process !== "undefined" && process.env
       ? (process.env as Record<string, string | undefined>)[key]
       : undefined;
-  const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> })?.env;
-  return (procVal || metaEnv?.[key] || "").trim();
+  if (procVal?.trim()) return procVal.trim();
+  if (key === "VITE_SUPABASE_URL") return (import.meta.env?.VITE_SUPABASE_URL || "").trim();
+  if (key === "VITE_SUPABASE_PUBLISHABLE_KEY") {
+    return (import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY || "").trim();
+  }
+  return "";
 }
 
 function safeHostname(rawUrl: string): string | null {

@@ -1,6 +1,6 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Target, Eye, Heart, MapPin, MessageCircle, PawPrint, Factory } from "lucide-react";
-import kiaraAsset from "@/assets/kiara.asset.json";
+import { resolveKiaraImageUrl } from "@/lib/kiara-image";
 import { siteContentQuery, getContactInfo, waLink, pickWhatsapp } from "@/lib/catalog";
 import { openExternalUrl } from "@/lib/whatsapp";
 import { getWhatsAppPayloadForButton } from "@/lib/whatsapp-buttons";
@@ -185,9 +185,7 @@ function NosotrosPage() {
   const kiaraText =
     getText("about_kiara_text") ||
     "Pastora alemana de pura raza, aficionada a robar filamento y certificada en levantar el ánimo del equipo. Supervisa cada impresión, aunque su método favorito de control de calidad sea olfatear las piezas al terminar.";
-  const fallbackKiaraAsset = kiaraAsset.url.startsWith("/__l5e/") ? "" : kiaraAsset.url;
-  const kiaraMedia =
-    getText("about_kiara_image_url") || getText("kiara_image_url") || fallbackKiaraAsset;
+  const kiaraMedia = resolveKiaraImageUrl(content);
   const kiaraCtaText = getText("about_kiara_cta_text", "");
   const kiaraCtaUrl = getText("about_kiara_cta_url", "");
   const kiaraCtaMedia = getText("about_kiara_cta_media_url", "");

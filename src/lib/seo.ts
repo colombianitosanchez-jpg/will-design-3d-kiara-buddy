@@ -11,11 +11,10 @@ function getConfiguredEnvSiteUrl(): string {
     typeof process !== "undefined" && process.env
       ? (process.env as Record<string, string | undefined>)
       : undefined;
-  const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> })?.env;
   return (
     procEnv?.PUBLIC_SITE_URL?.trim() ||
     procEnv?.VITE_SITE_URL?.trim() ||
-    metaEnv?.VITE_SITE_URL?.trim() ||
+    import.meta.env?.VITE_SITE_URL?.trim() ||
     ""
   );
 }

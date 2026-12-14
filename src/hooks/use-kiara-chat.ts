@@ -1,6 +1,18 @@
 import { useCallback, useState } from "react";
 import { createMessage, sendChat, type ChatMessage, type KiaraTool } from "@/lib/kiara-chat";
 
+export function mergeGreetingMessages(prev: ChatMessage[], greeting: string): ChatMessage[] {
+  if (prev.length === 0) {
+    return [createMessage("assistant", greeting, "initial-greeting")];
+  }
+  const first = prev[0];
+  if (prev.length === 1 && first && first.role === "assistant") {
+    if (first.content === greeting) return prev;
+    return [{ ...first, content: greeting }];
+  }
+  return prev;
+}
+
 export function useKiaraChat(initialGreeting: string) {
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     createMessage("assistant", initialGreeting, "initial-greeting"),
@@ -46,7 +58,6 @@ export function useKiaraChat(initialGreeting: string) {
           },
         );
       } catch (e) {
-
         setError((e as Error).message);
         setMessages((prev) => [
           ...prev.filter((m) => m.id !== replyId || m.content.trim()),
@@ -62,10 +73,14 @@ export function useKiaraChat(initialGreeting: string) {
     [messages, sending],
   );
 
+  const syncGreeting = useCallback((greeting: string) => {
+    setMessages((prev) => mergeGreetingMessages(prev, greeting));
+  }, []);
+
   const reset = useCallback((greeting: string) => {
     setMessages([createMessage("assistant", greeting, "initial-greeting")]);
     setError(null);
   }, []);
 
-  return { messages, sending, error, send, reset };
+  return { messages, sending, error, send, reset, syncGreeting };
 }

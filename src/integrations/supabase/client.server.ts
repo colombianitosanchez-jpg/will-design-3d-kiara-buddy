@@ -29,6 +29,53 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
   };
 }
 
+function makeMissingSupabaseAdminClient() {
+  const emptyResult = { data: null, error: null, count: 0 };
+  type Chain = Promise<typeof emptyResult> & Record<string, (...args: unknown[]) => Chain>;
+  const makeChain = (): Chain => {
+    const target = {
+      then: (
+        resolve: (value: typeof emptyResult) => unknown,
+        reject?: (err: unknown) => unknown,
+      ) => Promise.resolve(emptyResult).then(resolve, reject),
+      catch: (reject: (err: unknown) => unknown) => Promise.resolve(emptyResult).catch(reject),
+      finally: (cb: () => void) => Promise.resolve(emptyResult).finally(cb),
+    };
+    const proxy: Chain = new Proxy(target as unknown as Chain, {
+      get(obj, prop) {
+        if (prop in obj) return Reflect.get(obj, prop);
+        return () => proxy;
+      },
+    });
+    return proxy;
+  };
+
+  return {
+    auth: {
+      getUser: async () => ({ data: { user: null }, error: { message: "Supabase not configured" } }),
+      getClaims: async () => ({ data: null, error: { message: "Supabase not configured" } }),
+      admin: {
+        createUser: async () => ({ data: { user: null }, error: { message: "Supabase not configured" } }),
+        deleteUser: async () => ({ data: null, error: { message: "Supabase not configured" } }),
+        updateUserById: async () => ({ data: { user: null }, error: { message: "Supabase not configured" } }),
+        listUsers: async () => ({ data: { users: [] }, error: null }),
+      },
+    },
+    from: () => makeChain(),
+    rpc: () => makeChain(),
+    storage: {
+      from: () => ({
+        upload: async () => ({ data: null, error: { message: "Supabase not configured" } }),
+        download: async () => ({ data: null, error: { message: "Supabase not configured" } }),
+        remove: async () => ({ data: null, error: null }),
+        list: async () => ({ data: [], error: null }),
+        getPublicUrl: (path: string) => ({ data: { publicUrl: path || "" } }),
+        createSignedUrl: async () => ({ data: { signedUrl: "" }, error: null }),
+      }),
+    },
+  } as unknown as ReturnType<typeof createClient<Database>>;
+}
+
 function createSupabaseAdminClient() {
   const SUPABASE_URL = process.env.SUPABASE_URL;
   const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -38,9 +85,9 @@ function createSupabaseAdminClient() {
       ...(!SUPABASE_URL ? ['SUPABASE_URL'] : []),
       ...(!SUPABASE_SERVICE_ROLE_KEY ? ['SUPABASE_SERVICE_ROLE_KEY'] : []),
     ];
-    const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Connect Supabase in Lovable Cloud.`;
-    console.error(`[Supabase] ${message}`);
-    throw new Error(message);
+    const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Running admin client in degraded mode.`;
+    console.warn(`[Supabase] ${message}`);
+    return makeMissingSupabaseAdminClient();
   }
 
   return createClient<Database>(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {

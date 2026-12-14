@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { ChevronDown, MessageCircle, Radio, Send } from "lucide-react";
-import kiaraAsset from "@/assets/kiara.asset.json";
-import { useLive } from "@/lib/live-store";
+import { resolveKiaraImageUrl } from "@/lib/kiara-image";
+import { resolveLiveState } from "@/lib/live-store";
 import { getContactInfo, waLink } from "@/lib/catalog";
 import { useSiteContent } from "@/hooks/use-site-content";
 import { openExternalUrl } from "@/lib/whatsapp";
@@ -31,14 +31,10 @@ function KiaraWidgetContent({ isPanel }: { isPanel: boolean }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [imgFailed, setImgFailed] = useState(false);
-  const { isLive, platform, url } = useLive();
   const { content } = useSiteContent();
+  const { isLive, platform, url } = resolveLiveState(content);
   const customMessage = content?.kiara_message?.trim();
-  const fallbackAssetUrl = kiaraAsset.url.startsWith("/__l5e/") ? "" : kiaraAsset.url;
-  const kiaraImg =
-    content?.kiara_image_url?.trim() ||
-    content?.about_kiara_image_url?.trim() ||
-    fallbackAssetUrl;
+  const kiaraImg = resolveKiaraImageUrl(content);
   const contact = getContactInfo(content);
   const whatsappUrl = waLink(contact.whatsapp, "Hola Kiara, quiero cotizar un proyecto");
 
@@ -47,13 +43,12 @@ function KiaraWidgetContent({ isPanel }: { isPanel: boolean }) {
     : customMessage ||
       "¡Hola! Soy Kiara 🐾 ¿Qué vamos a imprimir hoy? Pregúntame por precios, materiales o servicios.";
 
-  const { messages, sending, send, reset } = useKiaraChat(greeting);
+  const { messages, sending, send, syncGreeting } = useKiaraChat(greeting);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    reset(greeting);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [greeting]);
+    syncGreeting(greeting);
+  }, [greeting, syncGreeting]);
 
   useEffect(() => {
     if (open && scrollRef.current) {
@@ -129,9 +124,9 @@ function KiaraWidgetContent({ isPanel }: { isPanel: boolean }) {
 
           {isLive && (
             <a
-              href={url || "#"}
+              href={url}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="flex items-center justify-center gap-2 bg-red-600 px-3 py-2 text-xs font-bold text-white hover:opacity-90"
             >
               <Radio className="h-3.5 w-3.5" /> Ver transmisión en {platform}

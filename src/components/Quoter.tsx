@@ -28,7 +28,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import kiaraAsset from "@/assets/kiara.asset.json";
+import { resolveKiaraImageUrl } from "@/lib/kiara-image";
 import { siteContentQuery, getContactInfo, waLink, buildWhatsAppQuoteMessage } from "@/lib/catalog";
 import { openExternalUrl } from "@/lib/whatsapp";
 import { useSiteContent } from "@/hooks/use-site-content";
@@ -422,11 +422,7 @@ export function Quoter({ initialServiceSlug }: { initialServiceSlug?: string } =
   const [lastWhatsappUrl, setLastWhatsappUrl] = useState<string | null>(null);
   const [pricePulse, setPricePulse] = useState(false);
   const [kiaraImgFailed, setKiaraImgFailed] = useState(false);
-  const fallbackKiaraAsset = kiaraAsset.url.startsWith("/__l5e/") ? "" : kiaraAsset.url;
-  const kiaraImg =
-    content?.kiara_image_url?.trim() ||
-    content?.about_kiara_image_url?.trim() ||
-    fallbackKiaraAsset;
+  const kiaraImg = resolveKiaraImageUrl(content);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const service = useMemo(

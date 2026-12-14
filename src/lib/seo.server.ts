@@ -1,13 +1,13 @@
 import type { LlmsProductItem, LlmsServiceItem } from "./seo";
 
-function getEnv(key: string): string | undefined {
+function getEnv(
+  key: "VITE_SUPABASE_URL" | "SUPABASE_URL" | "VITE_SUPABASE_PUBLISHABLE_KEY" | "SUPABASE_PUBLISHABLE_KEY",
+): string | undefined {
   if (typeof process !== "undefined" && process.env && process.env[key]) {
     return process.env[key];
   }
-  const importMetaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> })?.env;
-  if (importMetaEnv && importMetaEnv[key]) {
-    return importMetaEnv[key];
-  }
+  if (key === "VITE_SUPABASE_URL") return import.meta.env?.VITE_SUPABASE_URL;
+  if (key === "VITE_SUPABASE_PUBLISHABLE_KEY") return import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY;
   return undefined;
 }
 
