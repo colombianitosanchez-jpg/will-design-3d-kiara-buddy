@@ -28,6 +28,7 @@ import {
   GripVertical,
   Palette,
   KeyRound,
+  Wand2,
 } from "lucide-react";
 import { isSuperOnlyPanelPath } from "@/lib/panel-access";
 import { useAuth } from "@/hooks/use-auth";
@@ -89,6 +90,7 @@ const ALL_LINKS: PanelLink[] = [
   // --------------------------------------------------------- GRUPO 3: TIENDA
   { key: "inicio", to: "/panel", label: "Dashboard", group: "TIENDA", icon: LayoutDashboard, exact: true, superOnly: false },
   { key: "productos", to: "/panel/productos", label: "Productos", group: "TIENDA", icon: Package, superOnly: false },
+  { key: "importador", to: "/panel/importador", label: "Importador IA", group: "TIENDA", icon: Wand2, superOnly: true },
   { key: "taxonomia", to: "/panel/taxonomia", label: "Categorías y marcas", group: "TIENDA", icon: Tags, superOnly: true },
 
   // ------------------------------------------------------ GRUPO 4: CONTENIDO

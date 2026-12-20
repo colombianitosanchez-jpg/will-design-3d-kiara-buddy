@@ -200,6 +200,7 @@ export function parseProductButtons(raw: unknown): ProductButton[] {
     .map((b, i) => ({
       id: typeof b.id === "string" && b.id ? b.id : `btn-${i}`,
       text: typeof b.text === "string" ? b.text.trim() : "",
+      label: typeof b.label === "string" && b.label.trim() ? b.label.trim() : undefined,
       variant: pick(b.variant, BUTTON_VARIANTS, "default"),
       width: pick(b.width, BUTTON_WIDTHS, "auto"),
       position: pick(b.position, BUTTON_POSITIONS, "left"),
@@ -322,4 +323,237 @@ export function validateProductButtons(buttons: ProductButton[]): string | null 
       return `El número de WhatsApp del botón ${n} no parece válido.`;
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Botones rápidos de compra: "Comprar" (WhatsApp + Telegram) y "🛒" (Carrito)
+// ---------------------------------------------------------------------------
+
+export type QuickBuySelection = {
+  whatsapp: boolean;
+  cart: boolean;
+};
+
+export const DEFAULT_QUICK_BUY_SELECTION: QuickBuySelection = {
+  whatsapp: true,
+  cart: true,
+};
+
+function makeQuickBuyId(prefix: string): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? `${prefix}-${crypto.randomUUID()}`
+    : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/**
+ * Botón estándar "Comprar" por WhatsApp.
+ * Reutiliza capture_order=true (OrderQuickCaptureModal → pedido en BD → cola Telegram → WhatsApp)
+ * y deja whatsapp_message vacío para heredar la plantilla global + enlace corto con foto.
+ */
+export function createQuickWhatsappButton(): ProductButton {
+  return {
+    id: makeQuickBuyId("quick-wa"),
+    text: "Comprar",
+    label: "Comprar por WhatsApp",
+    variant: "default",
+    width: "auto",
+    position: "left",
+    action_type: "whatsapp",
+    action_value: "",
+    whatsapp_message: "",
+    whatsapp_image_url: "",
+    color_id: "",
+    custom_hex: "",
+    text_color: "",
+    media_url: "",
+    media_mode: "none",
+    icon_url: "",
+    icon_position: "none",
+    animation_type: "none",
+    animation_style: "none",
+    show_on_card: true,
+    capture_order: true,
+  };
+}
+
+/**
+ * Botón rápido "🛒" para añadir al carrito desde tarjeta y ficha de producto.
+ */
+export function createQuickCartButton(): ProductButton {
+  return {
+    id: makeQuickBuyId("quick-cart"),
+    text: "🛒",
+    label: "Añadir al carrito",
+    variant: "outline",
+    width: "auto",
+    position: "left",
+    action_type: "add_to_cart",
+    action_value: "",
+    whatsapp_message: "",
+    color_id: "",
+    custom_hex: "",
+    text_color: "",
+    media_url: "",
+    media_mode: "none",
+    icon_url: "",
+    icon_position: "none",
+    animation_type: "none",
+    animation_style: "none",
+    show_on_card: true,
+  };
+}
+
+export function getQuickBuyButtonState(buttons: ProductButton[]): {
+  hasWhatsapp: boolean;
+  hasCart: boolean;
+  whatsappButtons: ProductButton[];
+  cartButtons: ProductButton[];
+} {
+  const whatsappButtons = buttons.filter((b) => b.action_type === "whatsapp");
+  const cartButtons = buttons.filter((b) => b.action_type === "add_to_cart");
+  return {
+    hasWhatsapp: whatsappButtons.length > 0,
+    hasCart: cartButtons.length > 0,
+    whatsappButtons,
+    cartButtons,
+  };
+}
+
+/**
+ * Agrega (o sincroniza) los botones rápidos sin dañar otros botones existentes
+ * (`link`, `checkout`, `order_request`) ni duplicar acciones.
+ *
+ * - `mode: "merge"` (por defecto para acciones masivas e importador): nunca elimina
+ *   botones existentes; solo agrega los botones solicitados que falten.
+ * - `mode: "sync"` (para los interruptores de un solo producto): conserva intactos
+ *   todos los botones de otra función en su orden original y enciende/apaga solo
+ *   `whatsapp` y/o `add_to_cart`.
+ * - Respeta `quoteOnly`: nunca agrega `add_to_cart` a productos marcados como solo cotización.
+ */
+export function applyQuickBuyButtons(
+  existing: ProductButton[],
+  selection: Partial<QuickBuySelection>,
+  opts?: { quoteOnly?: boolean; mode?: "merge" | "sync" },
+): {
+  buttons: ProductButton[];
+  addedWhatsapp: boolean;
+  addedCart: boolean;
+  removedWhatsapp: boolean;
+  removedCart: boolean;
+  skippedQuoteOnlyCart: boolean;
+} {
+  const mode = opts?.mode ?? "merge";
+  const quoteOnly = Boolean(opts?.quoteOnly);
+
+  let next = existing.map((b) => ({ ...b }));
+  let removedWhatsapp = false;
+  let removedCart = false;
+  let addedWhatsapp = false;
+  let addedCart = false;
+  let skippedQuoteOnlyCart = false;
+
+  if (mode === "sync") {
+    if (selection.whatsapp === false) {
+      const before = next.length;
+      next = next.filter((b) => b.action_type !== "whatsapp");
+      removedWhatsapp = next.length < before;
+    }
+    if (selection.cart === false) {
+      const before = next.length;
+      next = next.filter((b) => b.action_type !== "add_to_cart");
+      removedCart = next.length < before;
+    }
+  }
+
+  const state = getQuickBuyButtonState(next);
+
+  if (selection.whatsapp === true && !state.hasWhatsapp) {
+    next.push(createQuickWhatsappButton());
+    addedWhatsapp = true;
+  }
+
+  if (selection.cart === true) {
+    if (quoteOnly) {
+      if (!state.hasCart) skippedQuoteOnlyCart = true;
+    } else if (!state.hasCart) {
+      next.push(createQuickCartButton());
+      addedCart = true;
+    }
+  }
+
+  return {
+    buttons: next,
+    addedWhatsapp,
+    addedCart,
+    removedWhatsapp,
+    removedCart,
+    skippedQuoteOnlyCart,
+  };
+}
+
+export type QuickBuyBulkCandidate = {
+  id: string;
+  name: string;
+  custom_buttons: ProductButton[];
+  quote_only: boolean;
+};
+
+export function summarizeQuickBuyBulkPlan(
+  products: QuickBuyBulkCandidate[],
+  selection: QuickBuySelection,
+): {
+  totalTargeted: number;
+  willAddWhatsapp: number;
+  willAddCart: number;
+  unchanged: number;
+  skippedQuoteOnlyCart: number;
+  updates: Array<{
+    id: string;
+    name: string;
+    nextButtons: ProductButton[];
+    addedWhatsapp: boolean;
+    addedCart: boolean;
+  }>;
+} {
+  let willAddWhatsapp = 0;
+  let willAddCart = 0;
+  let unchanged = 0;
+  let skippedQuoteOnlyCart = 0;
+  const updates: Array<{
+    id: string;
+    name: string;
+    nextButtons: ProductButton[];
+    addedWhatsapp: boolean;
+    addedCart: boolean;
+  }> = [];
+
+  for (const prod of products) {
+    const res = applyQuickBuyButtons(prod.custom_buttons, selection, {
+      quoteOnly: prod.quote_only,
+      mode: "merge",
+    });
+    if (res.skippedQuoteOnlyCart) skippedQuoteOnlyCart++;
+    if (res.addedWhatsapp) willAddWhatsapp++;
+    if (res.addedCart) willAddCart++;
+    if (res.addedWhatsapp || res.addedCart) {
+      updates.push({
+        id: prod.id,
+        name: prod.name,
+        nextButtons: res.buttons,
+        addedWhatsapp: res.addedWhatsapp,
+        addedCart: res.addedCart,
+      });
+    } else {
+      unchanged++;
+    }
+  }
+
+  return {
+    totalTargeted: products.length,
+    willAddWhatsapp,
+    willAddCart,
+    unchanged,
+    skippedQuoteOnlyCart,
+    updates,
+  };
 }

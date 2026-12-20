@@ -9,11 +9,14 @@ import { useState } from "react";
 import { useSiteContent } from "@/hooks/use-site-content";
 import { getActiveTheme } from "@/lib/theme";
 import { UnifiedButton } from "@/components/UnifiedButton";
+import { QuickBuyButtonsControl } from "@/components/QuickBuyButtonsControl";
 import { MediaDropZone } from "@/components/MediaDropZone";
 import { SITE_INTERNAL_PAGES } from "@/lib/site-pages";
 import { accentPalette } from "@/lib/hero-stats";
 import {
+  applyQuickBuyButtons,
   BUTTON_ICON_SHAPES,
+  getQuickBuyButtonState,
   ICON_SHAPE_LABELS,
   type ButtonIconShape,
   newProductButton,
@@ -43,10 +46,12 @@ export function ProductButtonsEditor({
   buttons,
   onChange,
   showVariantToken = false,
+  quoteOnly = false,
 }: {
   buttons: ProductButton[];
   onChange: (b: ProductButton[]) => void;
   showVariantToken?: boolean;
+  quoteOnly?: boolean;
 }) {
   const { content } = useSiteContent();
   const activeTheme = getActiveTheme(content);
@@ -80,8 +85,22 @@ export function ProductButtonsEditor({
     }
   };
 
+  const quickState = getQuickBuyButtonState(buttons);
+
   return (
     <div className="grid gap-3">
+      <QuickBuyButtonsControl
+        value={{ whatsapp: quickState.hasWhatsapp, cart: quickState.hasCart }}
+        quoteOnly={quoteOnly}
+        onChange={(next) => {
+          const res = applyQuickBuyButtons(buttons, next, {
+            quoteOnly,
+            mode: "sync",
+          });
+          onChange(res.buttons);
+        }}
+      />
+
       {buttons.length === 0 && (
         <p className="text-xs text-muted-foreground">
           Sin botones personalizados: la tarjeta mostrará el texto de acción estándar.

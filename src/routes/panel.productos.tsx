@@ -17,7 +17,10 @@ import {
   Layers,
   Undo2,
   ArrowRightLeft,
+  Wand2,
+  ShoppingCart,
 } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
 import { lazy, Suspense } from "react";
 import { ProductImageOptimizerModal } from "@/components/ProductImageOptimizerModal";
 import { ImageDropzone } from "@/components/ImageDropzone";
@@ -36,6 +39,7 @@ import {
 import { ProductControlSection } from "@/components/ProductControlSection";
 import { PaymentMethodsPicker } from "@/components/PaymentMethodsPicker";
 import { UnifiedButton } from "@/components/UnifiedButton";
+import { QuickBuyButtonsControl } from "@/components/QuickBuyButtonsControl";
 import { normalizeMethodIds } from "@/lib/payment-rules";
 import {
   clearProductDraft,
@@ -71,9 +75,12 @@ const ProductButtonsEditor = lazy(() =>
 import { getMatchingVariants, parseVariants, validateVariants, type ProductVariant } from "@/lib/product-variants";
 
 import {
+  DEFAULT_QUICK_BUY_SELECTION,
   parseProductButtons,
+  summarizeQuickBuyBulkPlan,
   validateProductButtons,
   type ProductButton,
+  type QuickBuySelection,
 } from "@/lib/product-buttons";
 import {
   variantToProduct,
@@ -210,6 +217,7 @@ type HierarchyActionPrompt =
     };
 
 function ProductosAdmin() {
+  const { isSuperAdmin } = useAuth();
   const queryClient = useQueryClient();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -224,6 +232,12 @@ function ProductosAdmin() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [optimizerOpen, setOptimizerOpen] = useState(false);
+  const [bulkButtonsOpen, setBulkButtonsOpen] = useState(false);
+  const [bulkButtonsScope, setBulkButtonsScope] = useState<"all_active" | "filtered">("all_active");
+  const [bulkButtonsSelection, setBulkButtonsSelection] = useState<QuickBuySelection>(
+    DEFAULT_QUICK_BUY_SELECTION,
+  );
+  const [bulkButtonsApplying, setBulkButtonsApplying] = useState(false);
   const scrollPosRef = useRef<number>(0);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
@@ -274,6 +288,53 @@ function ProductosAdmin() {
       return true;
     });
   }, [products, debouncedSearch, selectedCategory, selectedStatus]);
+
+  const bulkButtonsTargets = useMemo(() => {
+    const base = bulkButtonsScope === "filtered" ? visibleProducts : products.filter((p) => p.active);
+    return base.map((p) => ({
+      id: p.id,
+      name: p.name,
+      custom_buttons: p.custom_buttons,
+      quote_only: p.quote_only,
+    }));
+  }, [bulkButtonsScope, visibleProducts, products]);
+
+  const bulkButtonsPlan = useMemo(
+    () => summarizeQuickBuyBulkPlan(bulkButtonsTargets, bulkButtonsSelection),
+    [bulkButtonsTargets, bulkButtonsSelection],
+  );
+
+  async function executeBulkQuickBuy() {
+    if (!isSuperAdmin || bulkButtonsApplying) return;
+    if (!bulkButtonsPlan.updates.length) {
+      toast.info("Todos los productos seleccionados ya tienen esos botones.");
+      return;
+    }
+    setBulkButtonsApplying(true);
+    let ok = 0;
+    const failed: string[] = [];
+    try {
+      for (const u of bulkButtonsPlan.updates) {
+        const { error } = await supabase
+          .from("products")
+          .update({ custom_buttons: u.nextButtons as unknown as never })
+          .eq("id", u.id);
+        if (error) failed.push(`${u.name}: ${error.message}`);
+        else ok++;
+      }
+      await load(true);
+      if (failed.length === 0) {
+        toast.success(`Botones actualizados en ${ok} producto${ok === 1 ? "" : "s"} sin alterar otros botones.`);
+        setBulkButtonsOpen(false);
+      } else {
+        toast.warning(`Actualizados ${ok}; ${failed.length} error(es).`, {
+          description: failed.slice(0, 3).join(" · "),
+        });
+      }
+    } finally {
+      setBulkButtonsApplying(false);
+    }
+  }
 
   async function load(isBackground = false) {
     if (!isBackground) setLoading(true);
@@ -603,6 +664,25 @@ function ProductosAdmin() {
           <Button type="button" variant="outline" disabled={!undoStack.length || moving || !!editing || !!actionPrompt} onClick={() => void undoMove()} title={undoStack.at(-1)?.label ?? "Sin movimientos"}>
             <Undo2 className="h-4 w-4" /> Deshacer
           </Button>
+          {isSuperAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={() => setBulkButtonsOpen(true)}
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-teal-deep)]/35 bg-[var(--brand-teal-deep)]/10 px-4 py-2.5 text-sm font-semibold text-[var(--brand-teal-deep)] hover:bg-[var(--brand-teal-deep)]/20 transition dark:text-foreground"
+                title="Agregar botones Comprar (WhatsApp + Telegram) y Carrito sin dañar botones existentes"
+              >
+                <ShoppingCart className="h-4 w-4" /> Botones de compra
+              </button>
+              <Link
+                to="/panel/importador"
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--brand-wine)]/35 bg-[var(--brand-wine)]/10 px-4 py-2.5 text-sm font-semibold text-[var(--brand-wine)] hover:bg-[var(--brand-wine)]/20 transition dark:text-foreground"
+                title="Importar productos desde URL, carpeta local o Google AI Studio"
+              >
+                <Wand2 className="h-4 w-4" /> Importador IA
+              </Link>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setOptimizerOpen(true)}
@@ -819,6 +899,115 @@ function ProductosAdmin() {
           onOpenChange={setOptimizerOpen}
           onComplete={() => load(true)}
         />
+      )}
+
+      {isSuperAdmin && (
+        <Dialog
+          open={bulkButtonsOpen}
+          onOpenChange={(open) => {
+            if (!bulkButtonsApplying) setBulkButtonsOpen(open);
+          }}
+        >
+          <DialogContent className="sm:max-w-xl">
+            <DialogHeader>
+              <DialogTitle>Aplicar botones de compra al catálogo</DialogTitle>
+              <DialogDescription>
+                Agrega únicamente el botón que falte en cada producto. Los botones existentes con otras funciones y las configuraciones propias de variantes se conservan intactos.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4">
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={bulkButtonsApplying}
+                  onClick={() => setBulkButtonsScope("all_active")}
+                  className={`rounded-xl border px-3 py-2.5 text-left text-xs transition ${
+                    bulkButtonsScope === "all_active"
+                      ? "border-[var(--brand-orange)] bg-[var(--brand-orange)]/10 text-foreground"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span className="block font-bold">Todos los activos</span>
+                  <span className="block text-[11px] mt-0.5">
+                    {products.filter((p) => p.active).length} producto(s) publicado(s)
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkButtonsApplying}
+                  onClick={() => setBulkButtonsScope("filtered")}
+                  className={`rounded-xl border px-3 py-2.5 text-left text-xs transition ${
+                    bulkButtonsScope === "filtered"
+                      ? "border-[var(--brand-orange)] bg-[var(--brand-orange)]/10 text-foreground"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span className="block font-bold">Solo filtrados ahora</span>
+                  <span className="block text-[11px] mt-0.5">
+                    {visibleProducts.length} producto(s) visible(s) en la tabla
+                  </span>
+                </button>
+              </div>
+
+              <QuickBuyButtonsControl
+                value={bulkButtonsSelection}
+                onChange={setBulkButtonsSelection}
+                disabled={bulkButtonsApplying}
+                title="¿Qué botones quieres asegurar?"
+                description="Solo se agregan en modo seguro (sin borrar ni duplicar botones que ya existan)."
+              />
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div className="rounded-xl border border-border bg-muted/30 px-2.5 py-2">
+                  <p className="text-lg font-black text-foreground">{bulkButtonsPlan.willAddWhatsapp}</p>
+                  <p className="text-[11px] text-muted-foreground">+ Comprar WA</p>
+                </div>
+                <div className="rounded-xl border border-border bg-muted/30 px-2.5 py-2">
+                  <p className="text-lg font-black text-foreground">{bulkButtonsPlan.willAddCart}</p>
+                  <p className="text-[11px] text-muted-foreground">+ Carrito 🛒</p>
+                </div>
+                <div className="rounded-xl border border-border bg-muted/30 px-2.5 py-2">
+                  <p className="text-lg font-black text-foreground">{bulkButtonsPlan.unchanged}</p>
+                  <p className="text-[11px] text-muted-foreground">Sin cambios</p>
+                </div>
+                <div className="rounded-xl border border-border bg-muted/30 px-2.5 py-2">
+                  <p className="text-lg font-black text-foreground">{bulkButtonsPlan.skippedQuoteOnlyCart}</p>
+                  <p className="text-[11px] text-muted-foreground">Solo cotización</p>
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter className="gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={bulkButtonsApplying}
+                onClick={() => setBulkButtonsOpen(false)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                disabled={
+                  bulkButtonsApplying ||
+                  (!bulkButtonsSelection.whatsapp && !bulkButtonsSelection.cart) ||
+                  bulkButtonsPlan.updates.length === 0
+                }
+                onClick={() => void executeBulkQuickBuy()}
+                className="bg-[var(--brand-orange)] font-bold text-white hover:opacity-90"
+              >
+                {bulkButtonsApplying ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> Aplicando…
+                  </>
+                ) : (
+                  `Aplicar a ${bulkButtonsPlan.updates.length} producto${bulkButtonsPlan.updates.length === 1 ? "" : "s"}`
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
 
       <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null); }}>
@@ -1921,7 +2110,11 @@ function ProductModal({
 
         <Field label="Botones del producto">
           <Suspense fallback={<div className="p-4 text-xs text-muted-foreground flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Cargando botones...</div>}>
-            <ProductButtonsEditor buttons={buttons} onChange={setButtons} />
+            <ProductButtonsEditor
+              buttons={buttons}
+              onChange={setButtons}
+              quoteOnly={!!form.quote_only}
+            />
           </Suspense>
         </Field>
 

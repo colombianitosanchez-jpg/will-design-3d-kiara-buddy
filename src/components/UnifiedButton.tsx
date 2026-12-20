@@ -371,7 +371,8 @@ export function UnifiedButton({
     >
       <button
         type="button"
-        aria-label={a11y.ariaLabel || button.text}
+        aria-label={button.label?.trim() || a11y.ariaLabel || button.text}
+        title={button.label?.trim() || undefined}
         disabled={!interactive}
         onClick={handleAction}
         style={{
