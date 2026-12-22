@@ -5,31 +5,38 @@ import {
   AlertTriangle,
   Bot,
   CheckCircle2,
+  ClipboardCheck,
   ChevronDown,
   ChevronUp,
   Copy,
   Database,
-  ImageOff,
+  FolderOpen,
   Loader2,
+  RotateCcw,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { StoreAgentSection } from "@/components/StoreAgentSection";
+import { AuditAccordionRow } from "@/components/AuditAccordionRow";
+import { CatalogBotLlmPanel } from "@/components/CatalogBotLlmPanel";
+import { StoreAgentSection, type AuditSectionKey } from "@/components/StoreAgentSection";
 import { parseVariants } from "@/lib/product-variants";
 import {
   auditCatalogProducts,
   buildCatalogAuditSqlQuery,
+  cleanSupplierSpecs,
+  cleanSupplierTextAndUrls,
   DEFAULT_LEGACY_STORAGE_HOST,
   DEFAULT_SUPPLIER_BLOCKLIST,
   parseSupplierTermsInput,
@@ -41,27 +48,26 @@ import {
   type ExistingCatalogProduct,
   type ImportedSpec,
 } from "@/lib/catalog-importer";
-import type {
-  AgentBrandRef,
-  AgentCategoryRef,
-  AgentMenuItemRef,
-  AgentServiceRef,
-  AgentSiteContentRow,
+import {
+  clearUndoSnapshot,
+  hasUpdatedAtConflict,
+  loadUndoSnapshot,
+  sanitizePlainText,
+  saveUndoSnapshot,
+  type AgentBrandRef,
+  type AgentCategoryRef,
+  type ProductUndoBeforeSnapshot,
+  type UndoSnapshot,
+  type UndoSnapshotEntry,
 } from "@/lib/store-agent";
-
-type LoadedBrand = AgentBrandRef & {
-  [key: string]: unknown;
-};
-
-type LoadedSiteContent = AgentSiteContentRow;
 
 type FieldOverrideMap = Record<string, Partial<Record<AuditFieldName, string>>>;
 
 const FIELD_LABELS: Record<AuditFieldName, string> = {
-  short: "Resumen corto (short)",
-  description: "Descripción HTML (description)",
-  kiara_tip: "Consejo de Kiara (kiara_tip)",
-  specs: "Especificaciones (specs JSON)",
+  short: "Descripción corta",
+  description: "Descripción larga",
+  kiara_tip: "Consejo de Kiara",
+  specs: "Especificaciones (JSON)",
 };
 
 function parseSpecsFromJson(raw: string): ImportedSpec[] | null {
@@ -76,7 +82,10 @@ function parseSpecsFromJson(raw: string): ImportedSpec[] | null {
           typeof (row as { label?: unknown }).label === "string" &&
           typeof (row as { value?: unknown }).value === "string",
       )
-      .map((row) => ({ label: row.label.trim(), value: row.value.trim() }))
+      .map((row) => ({
+        label: sanitizePlainText(row.label),
+        value: sanitizePlainText(row.value),
+      }))
       .filter((row) => row.label || row.value);
   } catch {
     return null;
@@ -93,8 +102,11 @@ type ProductTextPatch = {
 function buildUpdatePatchForProduct(
   finding: AuditProductFinding,
   overrides: Partial<Record<AuditFieldName, string>> | undefined,
-): { patch: ProductTextPatch; error: string | null } {
+  blockedTerms: string[],
+): { patch: ProductTextPatch; error: string | null; remainingMentions: string[] } {
   const patch: ProductTextPatch = {};
+  const mentions = new Set<string>();
+  const cleanOpts = { blockedTerms, stripAllPlainUrls: false } as const;
 
   for (const ch of finding.fieldChanges) {
     const manualValue = overrides?.[ch.field];
@@ -104,29 +116,41 @@ function buildUpdatePatchForProduct(
       if (hasManual) {
         const parsed = parseSpecsFromJson(manualValue);
         if (!parsed) {
-          return { patch: {}, error: `JSON inválido en especificaciones de "${finding.name}".` };
+          return {
+            patch: {},
+            error: `JSON inválido en especificaciones de "${finding.name}".`,
+            remainingMentions: [],
+          };
         }
-        if (manualValue.trim() !== ch.before.trim()) {
-          patch.specs = parsed;
+        const cleaned = cleanSupplierSpecs(parsed, cleanOpts);
+        cleaned.remainingBrandMentions.forEach((m) => mentions.add(m));
+        if (JSON.stringify(cleaned.specs, null, 2) !== ch.before.trim()) {
+          patch.specs = cleaned.specs;
         }
       } else if (finding.proposedPatch.specs !== undefined) {
         patch.specs = finding.proposedPatch.specs;
+        ch.remainingMentions.forEach((m) => mentions.add(m));
       }
       continue;
     }
 
     if (hasManual) {
-      const cleanedManual =
-        ch.field === "description" ? sanitizeProductHtml(manualValue) : manualValue.trim();
-      if (cleanedManual !== ch.before.trim()) {
-        patch[ch.field] = cleanedManual;
+      const sanitized =
+        ch.field === "description"
+          ? sanitizeProductHtml(manualValue)
+          : sanitizePlainText(manualValue);
+      const res = cleanSupplierTextAndUrls(sanitized, cleanOpts);
+      res.remainingBrandMentions.forEach((m) => mentions.add(m));
+      if (res.cleaned !== ch.before.trim()) {
+        patch[ch.field] = res.cleaned;
       }
     } else if (finding.proposedPatch[ch.field] !== undefined) {
       patch[ch.field] = finding.proposedPatch[ch.field];
+      ch.remainingMentions.forEach((m) => mentions.add(m));
     }
   }
 
-  return { patch, error: null };
+  return { patch, error: null, remainingMentions: Array.from(mentions) };
 }
 
 export function CatalogAuditPanel() {
@@ -138,25 +162,65 @@ export function CatalogAuditPanel() {
   const [stripAllPlainUrls, setStripAllPlainUrls] = useState(false);
   const [removeBlockedLines, setRemoveBlockedLines] = useState(false);
 
-  const [subView, setSubView] = useState<"agent" | "cleanup">("agent");
+  const [expandedSections, setExpandedSections] = useState<Set<AuditSectionKey>>(
+    () => new Set<AuditSectionKey>(["scan"]),
+  );
+  const [llmRowOpen, setLlmRowOpen] = useState(false);
+  const [termsRowOpen, setTermsRowOpen] = useState(false);
+  const [llmSummary, setLlmSummary] = useState("Orden propio o igual que Kiara");
+
   const [loading, setLoading] = useState(false);
   const [hasScanned, setHasScanned] = useState(false);
   const [products, setProducts] = useState<ExistingCatalogProduct[]>([]);
   const [categories, setCategories] = useState<AgentCategoryRef[]>([]);
-  const [brands, setBrands] = useState<LoadedBrand[]>([]);
-  const [menuItems, setMenuItems] = useState<AgentMenuItemRef[]>([]);
-  const [services, setServices] = useState<AgentServiceRef[]>([]);
-  const [siteContent, setSiteContent] = useState<LoadedSiteContent[]>([]);
+  const [brands, setBrands] = useState<AgentBrandRef[]>([]);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [overrides, setOverrides] = useState<FieldOverrideMap>({});
-  const [showLegacyDetails, setShowLegacyDetails] = useState(false);
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [singleConfirmTarget, setSingleConfirmTarget] = useState<AuditProductFinding | null>(null);
 
+  // Deshacer unificado compartido entre el bot, carpeta, botones, fotos, inventario y limpieza
+  const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(() => loadUndoSnapshot());
+  const [confirmUndoOpen, setConfirmUndoOpen] = useState(false);
+  const [undoing, setUndoing] = useState(false);
+
+  const toggleSection = useCallback((key: AuditSectionKey) => {
+    setExpandedSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const expandSection = useCallback((key: AuditSectionKey) => {
+    setExpandedSections((prev) => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+  }, []);
+
   const blockedTerms = useMemo(() => parseSupplierTermsInput(termsInput), [termsInput]);
+
+  const handleSaveUndo = useCallback((snap: Omit<UndoSnapshot, "persisted">) => {
+    const saved = saveUndoSnapshot(snap);
+    setUndoSnapshot(saved);
+    if (!saved.persisted) {
+      toast.warning(
+        "No se pudo guardar el respaldo en el navegador (cuota o modo privado). Deshacer funcionará solo mientras no recargues la página.",
+      );
+    }
+  }, []);
+
+  const handleClearUndo = useCallback(() => {
+    clearUndoSnapshot();
+    setUndoSnapshot(null);
+  }, []);
 
   const runScan = useCallback(async () => {
     setLoading(true);
@@ -169,7 +233,7 @@ export function CatalogAuditPanel() {
           const res = await supabase
             .from("products")
             .select(
-              "id, slug, name, price_cop, stock, sku, short, description, kiara_tip, specs, image_url, images, category_id, brand_id, featured, active, quote_only, variant_label, variants, absorbed_by",
+              "id, slug, name, price_cop, stock, sku, short, description, kiara_tip, specs, image_url, images, category_id, brand_id, featured, active, quote_only, variant_label, variants, absorbed_by, custom_buttons, allowed_payment_method_ids, show_whatsapp, hide_default_cta, updated_at",
             )
             .order("slug")
             .range(from, from + PAGE_SIZE - 1);
@@ -181,31 +245,20 @@ export function CatalogAuditPanel() {
         return rows;
       };
 
-      const [rawProducts, catRes, brandRes, menuRes, svcRes, contentRes] = await Promise.all([
+      const [rawProducts, catRes, brandRes] = await Promise.all([
         fetchAllProducts(),
         supabase
           .from("categories")
           .select("id, slug, name, parent_id, is_active, image_url")
           .order("sort_order"),
-        supabase.from("brands").select("*").order("sort_order"),
         supabase
-          .from("menu_items")
-          .select(
-            "id, parent_id, label, slug, display_order, target_kind, category_id, brand_id, attribute_value_id, service_anchor, custom_url, site_page, link_type, link_value, is_active",
-          )
-          .order("display_order"),
-        supabase
-          .from("site_services")
-          .select("id, slug, title, lead, is_active")
+          .from("brands")
+          .select("id, slug, name, is_active, logo_url")
           .order("sort_order"),
-        supabase.from("site_content").select("key, value, section"),
       ]);
 
       if (catRes.error) throw catRes.error;
       if (brandRes.error) throw brandRes.error;
-      if (menuRes.error) throw menuRes.error;
-      if (svcRes.error) throw svcRes.error;
-      if (contentRes.error) throw contentRes.error;
 
       const normalizedProducts: ExistingCatalogProduct[] = rawProducts.map((row) => ({
         id: String(row.id),
@@ -227,26 +280,95 @@ export function CatalogAuditPanel() {
         quote_only: Boolean(row.quote_only),
         variant_label: String(row.variant_label ?? "Color"),
         variants: parseVariants(row.variants),
+        raw_variants: row.variants,
         absorbed_by: (row.absorbed_by as string | null) ?? null,
+        custom_buttons: row.custom_buttons,
+        allowed_payment_method_ids: row.allowed_payment_method_ids,
+        show_whatsapp: Boolean(row.show_whatsapp),
+        hide_default_cta: Boolean(row.hide_default_cta),
+        updated_at: (row.updated_at as string | null) ?? null,
       }));
 
       setProducts(normalizedProducts);
       setCategories((catRes.data ?? []) as AgentCategoryRef[]);
-      setBrands((brandRes.data ?? []) as LoadedBrand[]);
-      setMenuItems((menuRes.data ?? []) as AgentMenuItemRef[]);
-      setServices((svcRes.data ?? []) as AgentServiceRef[]);
-      setSiteContent((contentRes.data ?? []) as LoadedSiteContent[]);
+      setBrands((brandRes.data ?? []) as AgentBrandRef[]);
       setOverrides({});
       setHasScanned(true);
-      toast.success(
-        `Escaneo completado: ${normalizedProducts.length} productos, ${(menuRes.data ?? []).length} menús y ${(contentRes.data ?? []).length} claves de página.`,
-      );
+      toast.success(`Escaneo completado: ${normalizedProducts.length} productos revisados.`);
     } catch (err) {
-      toast.error(`No se pudo auditar la tienda: ${(err as Error).message}`);
+      toast.error(`No se pudo escanear el catálogo: ${(err as Error).message}`);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const runUndo = useCallback(async () => {
+    if (!isSuperAdmin || !undoSnapshot) {
+      setConfirmUndoOpen(false);
+      return;
+    }
+    setUndoing(true);
+    let restored = 0;
+    const errors: string[] = [];
+    const failedEntries: UndoSnapshotEntry[] = [];
+
+    try {
+      for (const entry of [...undoSnapshot.entries].reverse()) {
+        const { data: liveRow, error: liveErr } = await supabase
+          .from("products")
+          .select("updated_at")
+          .eq("id", entry.id)
+          .single();
+        if (liveErr) {
+          errors.push(`${entry.label}: no se pudo verificar estado actual.`);
+          failedEntries.push(entry);
+          continue;
+        }
+        if (hasUpdatedAtConflict(entry.appliedUpdatedAt, liveRow?.updated_at)) {
+          errors.push(`${entry.label}: fue editado manualmente después del lote; se omitió para no pisar tus cambios.`);
+          failedEntries.push(entry);
+          continue;
+        }
+
+        const { error: upErr } = await supabase
+          .from("products")
+          .update(entry.before as never)
+          .eq("id", entry.id);
+        if (upErr) {
+          errors.push(`${entry.label}: ${upErr.message}`);
+          failedEntries.push(entry);
+        } else {
+          restored++;
+        }
+      }
+
+      if (failedEntries.length > 0) {
+        const saved = saveUndoSnapshot({
+          createdAt: undoSnapshot.createdAt,
+          source: undoSnapshot.source,
+          entries: failedEntries.reverse(),
+        });
+        setUndoSnapshot(saved);
+      } else {
+        clearUndoSnapshot();
+        setUndoSnapshot(null);
+      }
+
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["products"] }),
+        runScan(),
+      ]);
+
+      if (errors.length > 0) {
+        toast.warning(`Se revirtieron ${restored} producto(s). ${errors.length} omitido(s)/fallaron: ${errors[0]}`);
+      } else {
+        toast.success(`Último lote revertido correctamente (${restored} producto(s)).`);
+      }
+    } finally {
+      setUndoing(false);
+      setConfirmUndoOpen(false);
+    }
+  }, [isSuperAdmin, undoSnapshot, queryClient, runScan]);
 
   const report = useMemo(
     () =>
@@ -255,10 +377,8 @@ export function CatalogAuditPanel() {
         legacyStorageHost: legacyHostInput.trim(),
         stripAllPlainUrls,
         removeBlockedLines,
-        brands,
-        siteContent,
       }),
-    [products, blockedTerms, legacyHostInput, stripAllPlainUrls, removeBlockedLines, brands, siteContent],
+    [products, blockedTerms, legacyHostInput, stripAllPlainUrls, removeBlockedLines],
   );
 
   const sqlAuditQuery = useMemo(() => buildCatalogAuditSqlQuery(blockedTerms), [blockedTerms]);
@@ -266,16 +386,15 @@ export function CatalogAuditPanel() {
   const actionableFindings = useMemo(() => {
     return report.textAffectedProducts
       .map((finding) => {
-        const { patch, error } = buildUpdatePatchForProduct(finding, overrides[finding.productId]);
+        const res = buildUpdatePatchForProduct(finding, overrides[finding.productId], blockedTerms);
         return {
           finding,
-          patch,
-          error,
-          fieldCount: Object.keys(patch).length,
+          ...res,
+          fieldCount: Object.keys(res.patch).length,
         };
       })
       .filter((entry) => entry.fieldCount > 0 || entry.error);
-  }, [report.textAffectedProducts, overrides]);
+  }, [report.textAffectedProducts, overrides, blockedTerms]);
 
   function copySql() {
     void navigator.clipboard.writeText(sqlAuditQuery).then(
@@ -302,12 +421,12 @@ export function CatalogAuditPanel() {
     });
   }
 
-  async function applySingleUpdate(finding: AuditProductFinding) {
+  async function applySingleCleanup(finding: AuditProductFinding) {
     if (!isSuperAdmin) {
-      toast.error("Solo un Super Admin puede aplicar cambios al catálogo.");
+      toast.error("Solo un Super Admin puede guardar limpiezas.");
       return;
     }
-    const { patch, error } = buildUpdatePatchForProduct(finding, overrides[finding.productId]);
+    const { patch, error } = buildUpdatePatchForProduct(finding, overrides[finding.productId], blockedTerms);
     if (error) {
       toast.error(error);
       return;
@@ -317,16 +436,53 @@ export function CatalogAuditPanel() {
       return;
     }
 
+    const current = products.find((p) => p.id === finding.productId);
     setBusyId(finding.productId);
     try {
-      const { error: upErr } = await supabase
+      const { data: liveRow } = await supabase
+        .from("products")
+        .select("updated_at")
+        .eq("id", finding.productId)
+        .single();
+      if (hasUpdatedAtConflict(current?.updated_at, liveRow?.updated_at)) {
+        toast.error(`"${finding.name}" cambió en otro editor. Vuelve a escanear.`);
+        return;
+      }
+
+      const { data: updated, error: upErr } = await supabase
         .from("products")
         .update(patch)
-        .eq("id", finding.productId);
+        .eq("id", finding.productId)
+        .select("updated_at")
+        .single();
       if (upErr) throw upErr;
 
+      if (current) {
+        const before: ProductUndoBeforeSnapshot = {};
+        if ("short" in patch) before.short = current.short;
+        if ("description" in patch) before.description = current.description;
+        if ("kiara_tip" in patch) before.kiara_tip = current.kiara_tip;
+        if ("specs" in patch) before.specs = current.specs;
+        handleSaveUndo({
+          createdAt: new Date().toISOString(),
+          source: "cleanup",
+          entries: [
+            {
+              id: current.id,
+              label: current.name,
+              appliedUpdatedAt: updated?.updated_at ?? null,
+              before,
+            },
+          ],
+        });
+      }
+
       setProducts((prev) =>
-        prev.map((p) => (p.id === finding.productId ? { ...p, ...patch } : p)),
+        prev.map((p) =>
+          p.id === finding.productId
+            ? { ...p, ...patch, updated_at: updated?.updated_at ?? p.updated_at }
+            : p,
+        ),
       );
       setOverrides((prev) => {
         const next = { ...prev };
@@ -334,7 +490,7 @@ export function CatalogAuditPanel() {
         return next;
       });
       await queryClient.invalidateQueries({ queryKey: ["products"] });
-      toast.success(`Texto limpio guardado en "${finding.name}".`);
+      toast.success(`Limpieza guardada en "${finding.name}" con respaldo para Deshacer.`);
     } catch (err) {
       toast.error(`Error al guardar "${finding.name}": ${(err as Error).message}`);
     } finally {
@@ -343,7 +499,7 @@ export function CatalogAuditPanel() {
     }
   }
 
-  async function applyBulkUpdates() {
+  async function applyBulkCleanups() {
     if (!isSuperAdmin) {
       toast.error("Solo un Super Admin puede aplicar limpiezas en lote.");
       return;
@@ -356,7 +512,6 @@ export function CatalogAuditPanel() {
     }
     const queue = actionableFindings.filter((a) => a.fieldCount > 0);
     if (!queue.length) {
-      toast.info("No hay cambios listos para aplicar.");
       setBulkConfirmOpen(false);
       return;
     }
@@ -364,24 +519,61 @@ export function CatalogAuditPanel() {
     setBulkBusy(true);
     let okCount = 0;
     const succeededIds = new Set<string>();
+    const snapshotEntries: UndoSnapshotEntry[] = [];
     const errors: string[] = [];
+
     try {
       for (const entry of queue) {
-        const { error: upErr } = await supabase
+        const current = products.find((p) => p.id === entry.finding.productId);
+        const { data: liveRow } = await supabase
+          .from("products")
+          .select("updated_at")
+          .eq("id", entry.finding.productId)
+          .single();
+        if (hasUpdatedAtConflict(current?.updated_at, liveRow?.updated_at)) {
+          errors.push(`${entry.finding.name}: cambió en otro editor`);
+          continue;
+        }
+        const { data: updated, error: upErr } = await supabase
           .from("products")
           .update(entry.patch)
-          .eq("id", entry.finding.productId);
+          .eq("id", entry.finding.productId)
+          .select("updated_at")
+          .single();
         if (upErr) {
           errors.push(`${entry.finding.slug}: ${upErr.message}`);
           continue;
         }
         okCount++;
         succeededIds.add(entry.finding.productId);
+        if (current) {
+          const before: ProductUndoBeforeSnapshot = {};
+          if ("short" in entry.patch) before.short = current.short;
+          if ("description" in entry.patch) before.description = current.description;
+          if ("kiara_tip" in entry.patch) before.kiara_tip = current.kiara_tip;
+          if ("specs" in entry.patch) before.specs = current.specs;
+          snapshotEntries.push({
+            id: current.id,
+            label: current.name,
+            appliedUpdatedAt: updated?.updated_at ?? null,
+            before,
+          });
+        }
         setProducts((prev) =>
           prev.map((p) =>
-            p.id === entry.finding.productId ? { ...p, ...entry.patch } : p,
+            p.id === entry.finding.productId
+              ? { ...p, ...entry.patch, updated_at: updated?.updated_at ?? p.updated_at }
+              : p,
           ),
         );
+      }
+
+      if (snapshotEntries.length > 0) {
+        handleSaveUndo({
+          createdAt: new Date().toISOString(),
+          source: "cleanup",
+          entries: snapshotEntries,
+        });
       }
       setOverrides((prev) => {
         const next = { ...prev };
@@ -390,11 +582,9 @@ export function CatalogAuditPanel() {
       });
       await queryClient.invalidateQueries({ queryKey: ["products"] });
       if (errors.length > 0) {
-        toast.warning(
-          `Se limpiaron ${okCount} producto(s). ${errors.length} fallaron: ${errors[0]}`,
-        );
+        toast.warning(`Se limpiaron ${okCount} producto(s). ${errors.length} omitido(s)/fallaron: ${errors[0]}`);
       } else {
-        toast.success(`Limpieza segura completada en ${okCount} producto(s).`);
+        toast.success(`Limpieza segura completada en ${okCount} producto(s) con respaldo para Deshacer.`);
       }
     } finally {
       setBulkBusy(false);
@@ -404,463 +594,412 @@ export function CatalogAuditPanel() {
 
   const singleConfirmCount = singleConfirmTarget
     ? Object.keys(
-        buildUpdatePatchForProduct(singleConfirmTarget, overrides[singleConfirmTarget.productId])
+        buildUpdatePatchForProduct(singleConfirmTarget, overrides[singleConfirmTarget.productId], blockedTerms)
           .patch,
       ).length
     : 0;
 
-  return (
-    <div className="space-y-5">
-      <Card className="rounded-3xl border-border">
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-lg font-black">
-                <ShieldCheck className="h-5 w-5 text-[var(--brand-teal-deep)]" />
-                Auditoría integral, limpieza y Agente de Configuración
-              </CardTitle>
-              <CardDescription className="mt-1">
-                Escanea productos, menús, categorías, marcas, servicios y textos de página en solo lectura. Nunca toca precios, stock, quote_only, botones, pagos, variantes ni URLs de imagen.
-              </CardDescription>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={copySql}
-                className="gap-1.5 rounded-full text-xs"
-              >
-                <Copy className="h-3.5 w-3.5" /> Copiar SQL SELECT
-              </Button>
-              <Button
-                type="button"
-                disabled={loading}
-                onClick={() => void runScan()}
-                className="gap-2 rounded-full bg-[var(--brand-wine)] font-bold text-white hover:opacity-90"
-              >
-                {loading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Search className="h-4 w-4" />
-                )}
-                {hasScanned ? "Volver a escanear tienda" : "Escanear tienda y catálogo"}
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="audit-terms" className="text-xs font-bold">
-                Marcas o dominios de proveedores a detectar (separados por coma)
-              </Label>
-              <Input
-                id="audit-terms"
-                value={termsInput}
-                onChange={(e) => setTermsInput(e.target.value)}
-                placeholder="zuluprints, suluprints, otroproveedor.com"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="audit-legacy-host" className="text-xs font-bold">
-                Host de almacenamiento antiguo a vigilar (solo informe)
-              </Label>
-              <Input
-                id="audit-legacy-host"
-                value={legacyHostInput}
-                onChange={(e) => setLegacyHostInput(e.target.value)}
-                placeholder="pizulwniobctfiedefiu.supabase.co"
-              />
-            </div>
-          </div>
+  const actionableCleanupCount = actionableFindings.filter((a) => a.fieldCount > 0).length;
+  const cleanupSummary = hasScanned
+    ? report.textAffectedProducts.length > 0
+      ? `${report.textAffectedProducts.length} producto(s) afectado(s)`
+      : "0 menciones"
+    : "Disponible tras escanear";
 
-          <div className="flex flex-wrap gap-6 rounded-2xl border border-border bg-muted/30 p-3 text-xs">
-            <div className="flex items-center gap-2.5">
-              <Switch
-                id="audit-strip-all-urls"
-                checked={stripAllPlainUrls}
-                onCheckedChange={setStripAllPlainUrls}
-              />
-              <Label htmlFor="audit-strip-all-urls" className="cursor-pointer font-medium">
-                Quitar cualquier URL suelta en texto (no solo .mp4 / wp-content / bblcdn)
-              </Label>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <Switch
-                id="audit-remove-lines"
-                checked={removeBlockedLines}
-                onCheckedChange={setRemoveBlockedLines}
-              />
-              <Label htmlFor="audit-remove-lines" className="cursor-pointer font-medium">
-                Proponer eliminar líneas &lt;li&gt;/&lt;p&gt; con menciones de proveedor (con vista previa)
-              </Label>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+  const termsSummary = `${blockedTerms.length} término(s) · ${legacyHostInput.trim() || "sin host"}`;
 
-      {hasScanned && (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={subView === "agent" ? "default" : "outline"}
-              onClick={() => setSubView("agent")}
-              className="gap-2 rounded-full font-bold"
-            >
-              <Bot className="h-4 w-4" /> Diagnóstico y Agente
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={subView === "cleanup" ? "default" : "outline"}
-              onClick={() => setSubView("cleanup")}
-              className="gap-2 rounded-full font-bold"
-            >
-              <Sparkles className="h-4 w-4" /> Limpieza de proveedores ({report.textAffectedProducts.length})
-            </Button>
-          </div>
+  const additionalConfigSection = (
+    <div className="space-y-3 pt-4">
+      <h3 className="px-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+        Configuración adicional
+      </h3>
 
-          {subView === "agent" && (
-            <StoreAgentSection
-              products={products}
-              categories={categories}
-              brands={brands}
-              menuItems={menuItems}
-              services={services}
-              siteContent={siteContent}
-              legacyStorageHost={legacyHostInput.trim()}
-              blockedTerms={blockedTerms}
-              onRefreshStore={runScan}
+      <AuditAccordionRow
+        id="audit-row-bot-llm"
+        icon={Bot}
+        title="Proveedor de IA del bot"
+        summary={isSuperAdmin ? llmSummary : "Solo Super Admin"}
+        isOpen={llmRowOpen}
+        onToggle={() => setLlmRowOpen((v) => !v)}
+      >
+        <CatalogBotLlmPanel onSummaryChange={setLlmSummary} />
+      </AuditAccordionRow>
+
+      <AuditAccordionRow
+        id="audit-row-terms"
+        icon={SlidersHorizontal}
+        title="Proveedores bloqueados y host antiguo"
+        summary={termsSummary}
+        isOpen={termsRowOpen}
+        onToggle={() => setTermsRowOpen((v) => !v)}
+      >
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="space-y-1">
+            <Label htmlFor="audit-terms" className="text-xs font-medium">
+              Marcas o dominios de proveedores (separados por coma)
+            </Label>
+            <Input
+              id="audit-terms"
+              value={termsInput}
+              onChange={(e) => setTermsInput(e.target.value)}
+              placeholder="zuluprints, suluprints"
+              className="h-8 text-xs"
             />
-          )}
-
-          {subView === "cleanup" && (
-            <>
-          <div className="grid gap-3 md:grid-cols-3">
-            <Card className="border-border bg-card">
-              <CardContent className="p-4">
-                <p className="text-xs font-medium text-muted-foreground">Productos revisados</p>
-                <p className="mt-1 text-2xl font-black text-foreground">
-                  {report.totalProductsScanned}
-                </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {report.textAffectedProducts.length} con menciones o URLs en texto
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border bg-card">
-              <CardContent className="p-4">
-                <p className="text-xs font-medium text-muted-foreground">URLs sueltas en textos</p>
-                <p className="mt-1 text-2xl font-black text-[var(--brand-orange)]">
-                  {report.totalLooseUrls}
-                </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {report.totalBrandMentions} menciones de proveedor detectadas
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-border bg-card">
-              <CardContent className="flex items-start justify-between gap-2 p-4">
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground">
-                    Storage antiguo (solo alerta)
-                  </p>
-                  <p className="mt-1 text-2xl font-black text-foreground">
-                    {report.legacyImageProductCount} prod.
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {report.legacyCoverCount} portadas · {report.legacyGalleryCount} galería ·{" "}
-                    {report.legacyBrands.length} marcas · {report.legacySiteContent.length} claves
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setShowLegacyDetails((v) => !v)}
-                  className="shrink-0 text-xs"
-                >
-                  {showLegacyDetails ? "Ocultar" : "Detalle"}
-                </Button>
-              </CardContent>
-            </Card>
           </div>
+          <div className="space-y-1">
+            <Label htmlFor="audit-legacy-host" className="text-xs font-medium">
+              Host de storage antiguo a detectar
+            </Label>
+            <Input
+              id="audit-legacy-host"
+              value={legacyHostInput}
+              onChange={(e) => setLegacyHostInput(e.target.value)}
+              placeholder="pizulwniobctfiedefiu.supabase.co"
+              className="h-8 font-mono text-xs"
+            />
+          </div>
+        </div>
+      </AuditAccordionRow>
+    </div>
+  );
 
-          {showLegacyDetails && (
-            <Card className="rounded-3xl border-border">
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-2 text-sm font-black">
-                  <ImageOff className="h-4 w-4 text-[var(--brand-orange)]" />
-                  Referencias al Storage antiguo ({report.legacyStorageHost || "no configurado"})
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Este panel NO modifica URLs de imagen automáticamente. Usa este resumen para planificar la migración a tu bucket propio.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="grid gap-3 text-xs md:grid-cols-2">
-                <div className="rounded-2xl border border-border bg-muted/20 p-3">
-                  <p className="font-bold text-foreground">
-                    Marcas afectadas ({report.legacyBrands.length})
-                  </p>
-                  {report.legacyBrands.length === 0 ? (
-                    <p className="mt-1 text-muted-foreground">Ninguna marca depende del host antiguo.</p>
-                  ) : (
-                    <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-muted-foreground">
-                      {report.legacyBrands.map((b) => (
-                        <li key={b.id}>{b.name}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-                <div className="rounded-2xl border border-border bg-muted/20 p-3">
-                  <p className="font-bold text-foreground">
-                    Claves en site_content ({report.legacySiteContent.length})
-                  </p>
-                  {report.legacySiteContent.length === 0 ? (
-                    <p className="mt-1 text-muted-foreground">Ninguna clave depende del host antiguo.</p>
-                  ) : (
-                    <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-muted-foreground">
-                      {report.legacySiteContent.map((sc) => (
-                        <li key={sc.key}>
-                          <code className="font-mono text-foreground">{sc.key}</code> ({sc.occurrences})
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          )}
+  const cleanupRow = (
+    <AuditAccordionRow
+      id="audit-row-cleanup"
+      badgeNumber={4}
+      icon={Sparkles}
+      title="Limpieza de proveedores"
+      summary={cleanupSummary}
+      highlightSummary={hasScanned && report.textAffectedProducts.length > 0}
+      isOpen={expandedSections.has("cleanup")}
+      onToggle={() => toggleSection("cleanup")}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/15 p-3 text-xs">
+        <div className="flex flex-wrap items-center gap-5">
+          <div className="flex items-center gap-2">
+            <Switch
+              id="audit-strip-all-urls"
+              checked={stripAllPlainUrls}
+              onCheckedChange={setStripAllPlainUrls}
+            />
+            <Label htmlFor="audit-strip-all-urls" className="cursor-pointer font-normal">
+              Quitar cualquier URL suelta en texto
+            </Label>
+          </div>
+          <div className="flex items-center gap-2">
+            <Switch
+              id="audit-remove-lines"
+              checked={removeBlockedLines}
+              onCheckedChange={setRemoveBlockedLines}
+            />
+            <Label htmlFor="audit-remove-lines" className="cursor-pointer font-normal">
+              Proponer quitar líneas con menciones de proveedor
+            </Label>
+          </div>
+        </div>
+        {isSuperAdmin && actionableCleanupCount > 0 && (
+          <Button
+            type="button"
+            size="sm"
+            disabled={bulkBusy || Boolean(busyId)}
+            onClick={() => setBulkConfirmOpen(true)}
+            className="gap-1.5 bg-[var(--brand-teal-deep)] text-xs font-semibold text-white hover:opacity-90"
+          >
+            {bulkBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+            Limpiar {actionableCleanupCount} producto(s)
+          </Button>
+        )}
+      </div>
 
-          <Card className="rounded-3xl border-border">
-            <CardHeader className="pb-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-lg font-black">
-                    <Sparkles className="h-5 w-5 text-[var(--brand-orange)]" />
-                    Hallazgos en texto ({report.textAffectedProducts.length})
-                  </CardTitle>
-                  <CardDescription>
-                    Revisa el Antes / Después y edita manualmente cualquier frase antes de confirmar.
-                  </CardDescription>
-                </div>
-                {isSuperAdmin && actionableFindings.length > 0 && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={bulkBusy || Boolean(busyId)}
-                    onClick={() => setBulkConfirmOpen(true)}
-                    className="gap-2 rounded-full bg-[var(--brand-teal-deep)] font-bold text-white hover:opacity-90"
-                  >
-                    {bulkBusy ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Trash2 className="h-4 w-4" />
+      {!isSuperAdmin && (
+        <p className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+          <Database className="h-3.5 w-3.5" />
+          Solo lectura: se requiere Super Admin para guardar limpiezas.
+        </p>
+      )}
+
+      {report.textAffectedProducts.length === 0 ? (
+        <p className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          No hay menciones de proveedores ni URLs sueltas en textos.
+        </p>
+      ) : (
+        <div className="divide-y divide-border rounded-xl border border-border px-4">
+          {report.textAffectedProducts.map((finding) => {
+            const isOpen = Boolean(expandedIds[finding.productId]);
+            const { patch, error: patchError, remainingMentions } = buildUpdatePatchForProduct(
+              finding,
+              overrides[finding.productId],
+              blockedTerms,
+            );
+            const changedCount = Object.keys(patch).length;
+
+            return (
+              <div key={finding.productId} className="py-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1 space-y-0.5 text-xs">
+                    <p className="font-semibold text-foreground">
+                      {finding.name}
+                      {!finding.active ? " (Inactivo)" : ""}
+                      {finding.absorbedBy ? " (Absorbido)" : ""}
+                    </p>
+                    <p className="text-muted-foreground tabular-nums">
+                      <span className="font-mono">{finding.slug}</span>
+                      {finding.matchedTerms.length > 0 ? ` · ${finding.matchedTerms.join(", ")}` : ""}
+                      {finding.plainUrls.length > 0 ? ` · ${finding.plainUrls.length} URL(s)` : ""}
+                      {finding.variantTextHits > 0 ? ` · ${finding.variantTextHits} variante(s) con coincidencia` : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {isSuperAdmin && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={changedCount === 0 || busyId === finding.productId || bulkBusy}
+                        onClick={() => setSingleConfirmTarget(finding)}
+                        className="h-7 px-2.5 text-[11px]"
+                      >
+                        Aplicar ({changedCount})
+                      </Button>
                     )}
-                    Aplicar limpieza a {actionableFindings.filter((a) => a.fieldCount > 0).length} producto(s)
-                  </Button>
-                )}
-              </div>
-              {!isSuperAdmin && (
-                <p className="mt-2 flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
-                  <Database className="h-3.5 w-3.5" />
-                  Modo solo lectura: solo una cuenta Super Admin puede guardar limpiezas en Supabase.
-                </p>
-              )}
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {report.textAffectedProducts.length === 0 ? (
-                <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm text-emerald-700 dark:text-emerald-300">
-                  <CheckCircle2 className="h-5 w-5 shrink-0" />
-                  No se encontraron menciones de proveedores ni URLs sueltas con los criterios actuales.
-                </div>
-              ) : (
-                report.textAffectedProducts.map((finding) => {
-                  const isOpen = Boolean(expandedIds[finding.productId]);
-                  const { patch, error: patchError } = buildUpdatePatchForProduct(
-                    finding,
-                    overrides[finding.productId],
-                  );
-                  const changedFieldCount = Object.keys(patch).length;
-
-                  return (
-                    <div
-                      key={finding.productId}
-                      className="rounded-2xl border border-border bg-background/60 p-4"
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        setExpandedIds((prev) => ({ ...prev, [finding.productId]: !isOpen }))
+                      }
+                      className="h-7 gap-1 px-2.5 text-[11px]"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-bold text-foreground">{finding.name}</p>
-                            {!finding.active && (
-                              <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase text-muted-foreground">
-                                Inactivo
-                              </span>
-                            )}
-                            {finding.absorbedBy && (
-                              <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase text-muted-foreground">
-                                Absorbido
-                              </span>
+                      {isOpen ? <>Ocultar <ChevronUp className="h-3 w-3" /></> : <>Revisar <ChevronDown className="h-3 w-3" /></>}
+                    </Button>
+                  </div>
+                </div>
+
+                {patchError && (
+                  <p className="mt-1.5 flex items-center gap-1 text-xs text-destructive">
+                    <AlertTriangle className="h-3.5 w-3.5" /> {patchError}
+                  </p>
+                )}
+                {remainingMentions.length > 0 && (
+                  <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+                    Revisión manual sugerida (mención restante): {remainingMentions.join(", ")}
+                  </p>
+                )}
+
+                {isOpen && (
+                  <div className="mt-3 space-y-3 border-t border-border pt-3">
+                    {finding.fieldChanges.map((ch) => {
+                      const manual = overrides[finding.productId]?.[ch.field];
+                      const effectiveAfter = manual !== undefined ? manual : ch.after;
+                      return (
+                        <div key={ch.field} className="space-y-1.5 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-medium text-foreground">{FIELD_LABELS[ch.field]}</span>
+                            {manual !== undefined && (
+                              <button
+                                type="button"
+                                className="text-[11px] text-muted-foreground underline"
+                                onClick={() => resetOverride(finding.productId, ch.field)}
+                              >
+                                Restaurar propuesta
+                              </button>
                             )}
                           </div>
-                          <p className="text-xs text-muted-foreground">
-                            <code className="font-mono">{finding.slug}</code>
-                            {finding.matchedTerms.length > 0 && (
-                              <> · Términos: <strong>{finding.matchedTerms.join(", ")}</strong></>
-                            )}
-                            {finding.plainUrls.length > 0 && (
-                              <> · {finding.plainUrls.length} URL(s) suelta(s)</>
-                            )}
-                            {finding.variantTextHits > 0 && (
-                              <> · {finding.variantTextHits} variante(s) con coincidencia (revisar en el editor)</>
-                            )}
-                          </p>
+                          <div className="grid gap-2.5 md:grid-cols-2">
+                            <Textarea
+                              readOnly
+                              value={ch.before}
+                              rows={Math.min(7, Math.max(3, ch.before.split("\n").length))}
+                              className="bg-muted/30 font-mono text-xs"
+                            />
+                            <Textarea
+                              value={effectiveAfter}
+                              onChange={(e) => updateOverride(finding.productId, ch.field, e.target.value)}
+                              rows={Math.min(7, Math.max(3, effectiveAfter.split("\n").length))}
+                              className="font-mono text-xs"
+                            />
+                          </div>
                         </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </AuditAccordionRow>
+  );
 
-                        <div className="flex shrink-0 items-center gap-2">
-                          {isSuperAdmin && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              disabled={changedFieldCount === 0 || busyId === finding.productId || bulkBusy}
-                              onClick={() => setSingleConfirmTarget(finding)}
-                              className="rounded-full text-xs font-bold"
-                            >
-                              {busyId === finding.productId ? (
-                                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                              ) : null}
-                              Aplicar ({changedFieldCount})
-                            </Button>
-                          )}
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              setExpandedIds((prev) => ({
-                                ...prev,
-                                [finding.productId]: !isOpen,
-                              }))
-                            }
-                            className="gap-1 rounded-full text-xs"
-                          >
-                            {isOpen ? (
-                              <>
-                                Ocultar <ChevronUp className="h-3.5 w-3.5" />
-                              </>
-                            ) : (
-                              <>
-                                Revisar <ChevronDown className="h-3.5 w-3.5" />
-                              </>
-                            )}
-                          </Button>
-                        </div>
-                      </div>
+  return (
+    <div className="space-y-4">
+      {/* Cabecera estilo "Contenido del Sitio" */}
+      <div className="rounded-2xl border border-border bg-card p-5 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="flex items-center gap-2.5 text-xl font-black tracking-tight text-foreground sm:text-2xl">
+              <ShieldCheck className="h-6 w-6 shrink-0 text-primary" />
+              Auditoría y Bot de Productos
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Haz clic en cualquier sección para desplegar sus controles o configura la IA del bot abajo.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {isSuperAdmin && undoSnapshot && (
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={undoing}
+                  onClick={() => setConfirmUndoOpen(true)}
+                  className="gap-1.5 text-xs font-medium"
+                  title={undoSnapshot.persisted ? "Restaurar último lote" : "Respaldo disponible solo en esta sesión"}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Deshacer ({undoSnapshot.entries.length})
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Descartar respaldo"
+                  className="h-8 w-8 text-muted-foreground"
+                  onClick={handleClearUndo}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={copySql}
+              className="gap-1.5 text-xs"
+            >
+              <Copy className="h-3.5 w-3.5" /> SQL SELECT
+            </Button>
+            <Button
+              type="button"
+              disabled={loading}
+              onClick={() => void runScan()}
+              className="gap-1.5 bg-[var(--brand-wine)] text-xs font-semibold text-white hover:opacity-90"
+            >
+              {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
+              {hasScanned ? "Volver a escanear" : "Escanear productos"}
+            </Button>
+          </div>
+        </div>
+        {isSuperAdmin && undoSnapshot && !undoSnapshot.persisted && (
+          <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-400">
+            Respaldo para Deshacer disponible solo mientras no recargues esta pestaña.
+          </p>
+        )}
+      </div>
 
-                      {patchError && (
-                        <p className="mt-2 flex items-center gap-1.5 text-xs text-destructive">
-                          <AlertTriangle className="h-3.5 w-3.5" /> {patchError}
-                        </p>
-                      )}
+      {hasScanned ? (
+        <StoreAgentSection
+          products={products}
+          categories={categories}
+          brands={brands}
+          legacyStorageHost={legacyHostInput.trim()}
+          blockedTerms={blockedTerms}
+          onRefreshStore={runScan}
+          onSaveUndo={handleSaveUndo}
+          expandedSections={expandedSections}
+          onToggleSection={toggleSection}
+          onExpandSection={expandSection}
+          cleanupRow={cleanupRow}
+          additionalConfigSection={additionalConfigSection}
+          onOpenCleanupForProduct={(productId) => {
+            expandSection("cleanup");
+            setExpandedIds((prev) => ({ ...prev, [productId]: true }));
+            window.setTimeout(() => {
+              document.getElementById("audit-row-cleanup")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }, 80);
+          }}
+        />
+      ) : (
+        <div className="space-y-3">
+          <AuditAccordionRow
+            badgeNumber={1}
+            icon={Search}
+            title="Escanear y filtrar productos"
+            summary='Pulsa "Escanear productos"'
+            isOpen={expandedSections.has("scan")}
+            onToggle={() => toggleSection("scan")}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+              <p className="text-muted-foreground">
+                Escanea tu catálogo para detectar textos faltantes, fotos ausentes o en storage antiguo, botones raros, inventario en cero y menciones de proveedores.
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                disabled={loading}
+                onClick={() => void runScan()}
+                className="gap-1.5 bg-[var(--brand-wine)] text-xs font-semibold text-white hover:opacity-90"
+              >
+                {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
+                Escanear productos
+              </Button>
+            </div>
+          </AuditAccordionRow>
 
-                      {isOpen && (
-                        <div className="mt-4 space-y-4 border-t border-border pt-4">
-                          {finding.fieldChanges.map((ch) => {
-                            const manual = overrides[finding.productId]?.[ch.field];
-                            const effectiveAfter = manual !== undefined ? manual : ch.after;
+          <AuditAccordionRow
+            badgeNumber={2}
+            icon={FolderOpen}
+            title="Carpeta en desorden"
+            summary="Disponible tras escanear"
+            isOpen={expandedSections.has("folder")}
+            onToggle={() => toggleSection("folder")}
+          >
+            <p className="text-xs text-muted-foreground">
+              Escanea primero tus productos para que podamos emparejar archivos locales (CSV, TSV, JSON, TXT, MD y fotos) por SKU, nombre o variante.
+            </p>
+          </AuditAccordionRow>
 
-                            return (
-                              <div key={ch.field} className="space-y-2">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <p className="text-xs font-bold text-foreground">
-                                    {FIELD_LABELS[ch.field]}
-                                  </p>
-                                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                                    {ch.removedUrls.length > 0 && (
-                                      <span className="text-emerald-700 dark:text-emerald-300">
-                                        -{ch.removedUrls.length} URL(s)
-                                      </span>
-                                    )}
-                                    {ch.removedLines.length > 0 && (
-                                      <span className="text-emerald-700 dark:text-emerald-300">
-                                        -{ch.removedLines.length} línea(s)
-                                      </span>
-                                    )}
-                                    {ch.remainingMentions.length > 0 && manual === undefined && (
-                                      <span className="text-amber-600 dark:text-amber-400">
-                                        Revisión manual: {ch.remainingMentions.join(", ")}
-                                      </span>
-                                    )}
-                                    {manual !== undefined && (
-                                      <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="ghost"
-                                        className="h-6 px-2 text-[11px]"
-                                        onClick={() => resetOverride(finding.productId, ch.field)}
-                                      >
-                                        Restaurar propuesta
-                                      </Button>
-                                    )}
-                                  </div>
-                                </div>
+          <AuditAccordionRow
+            badgeNumber={3}
+            icon={ClipboardCheck}
+            title="Bandeja de aprobación"
+            summary="Sin cambios pendientes"
+            isOpen={expandedSections.has("proposals")}
+            onToggle={() => toggleSection("proposals")}
+          >
+            <p className="text-xs text-muted-foreground">
+              Aquí aparecerá la revisión Antes / Después de cualquier propuesta antes de escribir en Supabase.
+            </p>
+          </AuditAccordionRow>
 
-                                <div className="grid gap-3 md:grid-cols-2">
-                                  <div className="space-y-1">
-                                    <Label className="text-[11px] text-muted-foreground">
-                                      Antes (actual en BD)
-                                    </Label>
-                                    <Textarea
-                                      readOnly
-                                      value={ch.before}
-                                      rows={Math.min(8, Math.max(3, ch.before.split("\n").length))}
-                                      className="bg-muted/40 font-mono text-xs"
-                                    />
-                                  </div>
-                                  <div className="space-y-1">
-                                    <Label className="text-[11px] text-muted-foreground">
-                                      Después (editable antes de guardar)
-                                    </Label>
-                                    <Textarea
-                                      value={effectiveAfter}
-                                      onChange={(e) =>
-                                        updateOverride(finding.productId, ch.field, e.target.value)
-                                      }
-                                      rows={Math.min(8, Math.max(3, effectiveAfter.split("\n").length))}
-                                      className="font-mono text-xs"
-                                    />
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </CardContent>
-          </Card>
-            </>
-          )}
-        </>
+          <AuditAccordionRow
+            badgeNumber={4}
+            icon={Sparkles}
+            title="Limpieza de proveedores"
+            summary="Disponible tras escanear"
+            isOpen={expandedSections.has("cleanup")}
+            onToggle={() => toggleSection("cleanup")}
+          >
+            <p className="text-xs text-muted-foreground">
+              Escanea tus productos para revisar menciones de marcas/dominios externos o URLs sueltas en descripciones y especificaciones.
+            </p>
+          </AuditAccordionRow>
+
+          {additionalConfigSection}
+        </div>
       )}
 
       <ConfirmDialog
         open={Boolean(singleConfirmTarget)}
-        onOpenChange={(open) => {
-          if (!open) setSingleConfirmTarget(null);
-        }}
+        onOpenChange={(open) => !open && setSingleConfirmTarget(null)}
         title="Confirmar limpieza de texto"
         description={
           singleConfirmTarget
-            ? `Se actualizarán ${singleConfirmCount} campo(s) de texto en "${singleConfirmTarget.name}". No se modificarán precios, stock, imágenes, variantes ni botones.`
+            ? `Se actualizarán ${singleConfirmCount} campo(s) en "${singleConfirmTarget.name}" con respaldo para Deshacer.`
             : undefined
         }
         confirmLabel="Guardar cambios"
@@ -868,9 +1007,7 @@ export function CatalogAuditPanel() {
         variant="default"
         busy={Boolean(busyId)}
         onConfirm={() => {
-          if (singleConfirmTarget) {
-            return applySingleUpdate(singleConfirmTarget);
-          }
+          if (singleConfirmTarget) return applySingleCleanup(singleConfirmTarget);
         }}
       />
 
@@ -878,12 +1015,28 @@ export function CatalogAuditPanel() {
         open={bulkConfirmOpen}
         onOpenChange={setBulkConfirmOpen}
         title="Confirmar limpieza en lote"
-        description={`Se actualizarán únicamente los campos de texto con cambios en ${actionableFindings.filter((a) => a.fieldCount > 0).length} producto(s). Precios, stock, imágenes, estado activo, variantes y botones permanecerán intactos.`}
+        description={`Se limpiarán los textos con cambios en ${actionableFindings.filter((a) => a.fieldCount > 0).length} producto(s). Se guardará respaldo previo para Deshacer.`}
         confirmLabel="Aplicar limpieza"
         cancelLabel="Cancelar"
         variant="default"
         busy={bulkBusy}
-        onConfirm={applyBulkUpdates}
+        onConfirm={applyBulkCleanups}
+      />
+
+      <ConfirmDialog
+        open={confirmUndoOpen}
+        onOpenChange={setConfirmUndoOpen}
+        title="Deshacer último lote"
+        description={
+          undoSnapshot
+            ? `Se restaurarán ${undoSnapshot.entries.length} producto(s) al estado exacto previo. Si alguno fue editado manualmente después, se omitirá para no sobrescribir tus cambios.`
+            : undefined
+        }
+        confirmLabel="Revertir"
+        cancelLabel="Cancelar"
+        variant="default"
+        busy={undoing}
+        onConfirm={runUndo}
       />
     </div>
   );

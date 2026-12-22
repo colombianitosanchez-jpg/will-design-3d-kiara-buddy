@@ -17,6 +17,8 @@ import {
   type TaxonomyCategoryRef,
 } from "@/lib/catalog-importer";
 import { slugify } from "@/lib/product-hierarchy";
+import { orderProvidersForCatalogBot } from "@/lib/catalog-bot-llm";
+import { readCatalogBotLlmPrefs } from "@/lib/llm-providers.functions";
 
 const MAX_HTML_BYTES = 2_000_000;
 const MAX_IMAGE_BYTES = 8_000_000;
@@ -28,20 +30,28 @@ async function assertSuperAdmin(context: { supabase: unknown; userId: string }) 
   const supabase = context.supabase as {
     from: (t: string) => {
       select: (c: string) => {
-        eq: (
-          c: string,
-          v: string,
-        ) => { maybeSingle: () => Promise<{ data: { role: string; is_active: boolean } | null }> };
+        eq: (c: string, v: string | boolean) => {
+          eq: (c: string, v: string | boolean) => {
+            eq: (c: string, v: string | boolean) => {
+              limit: (n: number) => Promise<{
+                data: { role: string; is_active: boolean }[] | null;
+                error: { message: string } | null;
+              }>;
+            };
+          };
+        };
       };
     };
   };
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("user_roles")
     .select("role, is_active")
     .eq("user_id", context.userId)
-    .maybeSingle();
+    .eq("is_active", true)
+    .eq("role", "super_admin")
+    .limit(1);
 
-  if (!data || !data.is_active || data.role !== "super_admin") {
+  if (error || !data || data.length === 0) {
     throw new Error("Acceso denegado: el Importador IA requiere rol de Super Administrador.");
   }
 }
@@ -193,19 +203,24 @@ export const getImporterProviderStatus = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await assertSuperAdmin(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin
-      .from("llm_providers")
-      .select("id, name, model, is_active, priority")
-      .eq("is_active", true)
-      .order("priority", { ascending: true });
+    const [{ data, error }, botPrefs] = await Promise.all([
+      supabaseAdmin
+        .from("llm_providers")
+        .select("id, name, model, is_active, priority")
+        .eq("is_active", true)
+        .order("priority", { ascending: true })
+        .order("created_at", { ascending: true }),
+      readCatalogBotLlmPrefs(supabaseAdmin as never),
+    ]);
 
     if (error || !data) {
       return { activeCount: 0, primaryName: null as string | null, primaryModel: null as string | null };
     }
+    const ordered = orderProvidersForCatalogBot(data, botPrefs);
     return {
-      activeCount: data.length,
-      primaryName: data[0]?.name ?? null,
-      primaryModel: data[0]?.model ?? null,
+      activeCount: ordered.length,
+      primaryName: ordered[0]?.name ?? null,
+      primaryModel: ordered[0]?.model ?? null,
     };
   });
 
@@ -290,21 +305,25 @@ export const analyzeCatalogWithAi = createServerFn({ method: "POST" })
     await assertSuperAdmin(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const [{ data: providers }, { data: cats }, { data: brands }] = await Promise.all([
+    const [{ data: providers }, botPrefs, { data: cats }, { data: brands }] = await Promise.all([
       supabaseAdmin
         .from("llm_providers")
         .select("id, name, base_url, model, api_key, max_tokens")
         .eq("is_active", true)
         .order("priority", { ascending: true })
         .order("created_at", { ascending: true }),
+      readCatalogBotLlmPrefs(supabaseAdmin as never),
       supabaseAdmin.from("categories").select("id, slug, name, parent_id, is_active").order("sort_order"),
       supabaseAdmin.from("brands").select("id, name, slug, is_active").order("sort_order"),
     ]);
 
-    const activeProviders = (providers ?? []).filter((p) => isSafePublicHttpsUrl(p.base_url));
+    const activeProviders = orderProvidersForCatalogBot(
+      (providers ?? []).filter((p) => isSafePublicHttpsUrl(p.base_url)),
+      botPrefs,
+    );
     if (!activeProviders.length) {
       throw new Error(
-        "No hay proveedores de IA activos. Configura uno gratuito (Google AI Studio / Gemini, Groq u OpenRouter) en Panel → Kiara IA → Proveedores de IA.",
+        "No hay proveedores de IA activos. Configura uno en Importador → Auditoría y limpieza → Proveedor de IA del bot.",
       );
     }
 
@@ -368,8 +387,14 @@ export const analyzeCatalogWithAi = createServerFn({ method: "POST" })
           res = await attempt(false);
         }
         if (!res.ok) {
-          const detail = (await res.text().catch(() => "")).slice(0, 160);
-          failures.push(`${p.name}: HTTP ${res.status}${detail ? ` (${detail})` : ""}`);
+          await res.body?.cancel().catch(() => undefined);
+          const summary =
+            res.status === 401 || res.status === 403
+              ? "credenciales inválidas o sin permiso"
+              : res.status === 429
+                ? "límite de uso alcanzado (429)"
+                : `HTTP ${res.status}`;
+          failures.push(`${p.name}: ${summary}`);
           continue;
         }
         const json = (await res.json()) as {

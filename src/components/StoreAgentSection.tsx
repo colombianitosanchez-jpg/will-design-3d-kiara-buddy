@@ -1,179 +1,226 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  AlertTriangle,
-  Bot,
   CheckCircle2,
+  ClipboardCheck,
+  FolderOpen,
+  ImagePlus,
   Loader2,
-  Lock,
-  RotateCcw,
-  ShieldCheck,
+  Search,
+  SlidersHorizontal,
   Sparkles,
-  Wand2,
+  Wrench,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import type { ExistingCatalogProduct, ImportedSpec } from "@/lib/catalog-importer";
+import { AuditAccordionRow } from "@/components/AuditAccordionRow";
+import {
+  ButtonRepairModal,
+  LocalPhotoUploadModal,
+  QuickInventoryModal,
+  uploadProductPhotoFile,
+  type ButtonRepairSubmitPayload,
+  type ButtonRepairTarget,
+  type PhotoUploadSubmitPayload,
+  type QuickInventoryPayload,
+} from "@/components/ProductAuditModals";
+import type { ExistingCatalogProduct } from "@/lib/catalog-importer";
+import {
+  buildFolderAiBatches,
+  FOLDER_AI_BATCH_SIZE,
+  indexAndMatchLocalFolder,
+  type FolderAnalysisIndex,
+} from "@/lib/messy-folder";
 import {
   AGENT_PRODUCT_BATCH_SIZE,
-  clearUndoSnapshot,
-  diagnoseStore,
-  getDefaultSiteContentSection,
-  loadUndoSnapshot,
+  diagnoseCatalog,
+  FIELD_DISPLAY_LABELS,
+  hasUpdatedAtConflict,
+  isCommercialProductField,
   sanitizeEditedProposalValue,
-  saveUndoSnapshot,
   type AgentBrandRef,
   type AgentCategoryRef,
-  type AgentMenuItemRef,
-  type AgentServiceRef,
-  type AgentSiteContentRow,
-  type AllowedMenuUpdateField,
-  type AllowedProductField,
-  type StoreAgentProposal,
+  type FolderImageProposal,
+  type ProductAgentProposal,
+  type ProductIssueFilter,
+  type ProductUndoBeforeSnapshot,
+  type ProductUpdateProposal,
   type UndoSnapshot,
   type UndoSnapshotEntry,
 } from "@/lib/store-agent";
 import { runStoreAgentTask } from "@/lib/store-agent.functions";
 
+const PAGE_SIZE = 20;
+
+const FILTER_LABELS: Record<ProductIssueFilter, string> = {
+  all: "Todos",
+  missing_text: "Textos faltantes",
+  missing_image: "Sin imagen",
+  legacy_storage: "Storage antiguo",
+  button_issues: "Botones raros",
+  inventory: "Precio / Stock",
+  supplier: "Proveedor",
+  with_variants: "Con variantes",
+};
+
+export type AuditSectionKey = "scan" | "folder" | "proposals" | "cleanup";
+
 type StoreAgentSectionProps = {
   products: ExistingCatalogProduct[];
   categories: AgentCategoryRef[];
   brands: AgentBrandRef[];
-  menuItems: AgentMenuItemRef[];
-  services: AgentServiceRef[];
-  siteContent: AgentSiteContentRow[];
   legacyStorageHost: string;
-  blockedTerms?: string[];
+  blockedTerms: string[];
   onRefreshStore: () => Promise<void>;
+  onSaveUndo: (snap: Omit<UndoSnapshot, "persisted">) => void;
+  expandedSections: ReadonlySet<AuditSectionKey>;
+  onToggleSection: (key: AuditSectionKey) => void;
+  onExpandSection: (key: AuditSectionKey) => void;
+  cleanupRow?: ReactNode;
+  additionalConfigSection?: ReactNode;
+  onOpenCleanupForProduct?: (productId: string) => void;
 };
 
-const QUICK_COMMANDS: {
-  label: string;
-  mode: "site_and_menu" | "products_batch";
-  prompt: string;
-}[] = [
-  {
-    label: "Textos cortados y SEO",
-    mode: "site_and_menu",
-    prompt:
-      "Corrige textos cortados o con ortografía por revisar en Nosotros, Portafolio y SEO de Servicios, y completa subtítulos vacíos de tienda y cotizador sin inventar datos de contacto.",
-  },
-  {
-    label: "Revisar menús",
-    mode: "site_and_menu",
-    prompt:
-      "Revisa todos los ítems del menú actual. Sugiere mejorar etiquetas o desactivar temporalmente los enlaces que apunten a categorías vacías sin borrar ningún ítem.",
-  },
-  {
-    label: "Completar 5 productos",
-    mode: "products_batch",
-    prompt:
-      "Completa short, mejora description si es muy corta, redacta kiara_tip práctico y extrae specs solo verificables desde la información real del producto. Asigna category_id/brand_id únicamente si faltan y coinciden con exactitud.",
-  },
-];
+type RawVariantPatchRecord = Record<string, unknown>;
 
-type NarrowProductPatch = {
-  short?: string;
-  description?: string;
-  kiara_tip?: string;
-  specs?: ImportedSpec[];
-  category_id?: string | null;
-  brand_id?: string | null;
-};
+function buildMergedVariantsForPatch(
+  product: ExistingCatalogProduct,
+  variantId: string,
+  changes: Record<string, unknown>,
+): RawVariantPatchRecord[] {
+  const baseRaw: RawVariantPatchRecord[] = Array.isArray(product.raw_variants)
+    ? product.raw_variants.map((rv) => (rv && typeof rv === "object" ? { ...(rv as RawVariantPatchRecord) } : {}))
+    : product.variants.map((v) => ({ ...v }));
 
-type NarrowMenuPatch = {
-  label?: string;
-  display_order?: number;
-  is_active?: boolean;
-};
+  let found = false;
+  const next = baseRaw.map((rv) => {
+    if (String(rv.id ?? "") === variantId) {
+      found = true;
+      return { ...rv, ...changes };
+    }
+    return rv;
+  });
+  if (!found) {
+    const parsedVar = product.variants.find((v) => v.id === variantId);
+    if (parsedVar) next.push({ ...parsedVar, ...changes });
+  }
+  return next;
+}
 
-function proposalBadge(p: StoreAgentProposal): { label: string; target: string } {
-  if (p.kind === "product_update") return { label: `Producto · ${p.field}`, target: p.name };
-  if (p.kind === "site_content_update") return { label: "Página / SEO", target: p.key };
-  if (p.kind === "menu_update") return { label: `Menú · ${p.field}`, target: p.label };
-  return { label: "Nuevo menú", target: p.label };
+function formatCop(value: string | number | null | undefined): string {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n)) return String(value ?? "");
+  return `$${Math.round(n).toLocaleString("es-CO")}`;
 }
 
 export function StoreAgentSection({
   products,
   categories,
   brands,
-  menuItems,
-  services,
-  siteContent,
   legacyStorageHost,
   blockedTerms,
   onRefreshStore,
+  onSaveUndo,
+  expandedSections,
+  onToggleSection,
+  onExpandSection,
+  cleanupRow,
+  additionalConfigSection,
+  onOpenCleanupForProduct,
 }: StoreAgentSectionProps) {
   const { isSuperAdmin } = useAuth();
   const queryClient = useQueryClient();
   const fnRunAgent = useServerFn(runStoreAgentTask);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [agentMode, setAgentMode] = useState<"site_and_menu" | "products_batch">("site_and_menu");
-  const [batchIndex, setBatchIndex] = useState(0);
-  const [instruction, setInstruction] = useState(QUICK_COMMANDS[0].prompt);
-  const [running, setRunning] = useState(false);
-  const [providerUsed, setProviderUsed] = useState<string | null>(null);
+  // Set webkitdirectory safely without TypeScript JSX typing issues.
+  useEffect(() => {
+    if (folderInputRef.current) {
+      folderInputRef.current.setAttribute("webkitdirectory", "");
+      folderInputRef.current.setAttribute("directory", "");
+    }
+  }, []);
+
+  const [activeFilter, setActiveFilter] = useState<ProductIssueFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const [stableOrderIds, setStableOrderIds] = useState<string[] | null>(null);
+  const [completedSessionIds, setCompletedSessionIds] = useState<Record<string, boolean>>({});
+
+  const [botInstruction, setBotInstruction] = useState(
+    "Completa descripción corta, mejora la descripción larga si falta o es muy breve, redacta un consejo práctico y extrae especificaciones verificables sin inventar datos ni precios.",
+  );
+  const [runningBot, setRunningBot] = useState(false);
+  const [botProgress, setBotProgress] = useState<string | null>(null);
   const [rejectedInfo, setRejectedInfo] = useState<{ count: number; reasons: string[] } | null>(null);
 
-  const [proposals, setProposals] = useState<StoreAgentProposal[]>([]);
+  // Carpeta en desorden
+  const [folderIndex, setFolderIndex] = useState<FolderAnalysisIndex | null>(null);
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [showUnmatched, setShowUnmatched] = useState(false);
+  const [folderImagePreviews, setFolderImagePreviews] = useState<Record<string, string>>({});
+
+  // Cola unificada de propuestas (bot + carpeta texto + carpeta imágenes)
+  const [proposals, setProposals] = useState<ProductAgentProposal[]>([]);
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
   const [editedAfter, setEditedAfter] = useState<Record<string, string>>({});
+  const [imageModes, setImageModes] = useState<Record<string, "replace_cover" | "add_gallery">>({});
 
   const [confirmApplyOpen, setConfirmApplyOpen] = useState(false);
   const [applying, setApplying] = useState(false);
 
-  const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(() => loadUndoSnapshot());
-  const [confirmUndoOpen, setConfirmUndoOpen] = useState(false);
-  const [undoing, setUndoing] = useState(false);
+  // Modales por producto
+  const [buttonRepairTarget, setButtonRepairTarget] = useState<ButtonRepairTarget | null>(null);
+  const [savingButtons, setSavingButtons] = useState(false);
+  const [photoTarget, setPhotoTarget] = useState<ExistingCatalogProduct | null>(null);
+  const [inventoryTarget, setInventoryTarget] = useState<ExistingCatalogProduct | null>(null);
+  const [savingInventory, setSavingInventory] = useState(false);
+
+  // Revocar ObjectURLs cuando cambie la carpeta o al desmontar.
+  useEffect(() => {
+    if (!folderIndex) {
+      setFolderImagePreviews((prev) => {
+        Object.values(prev).forEach((u) => URL.revokeObjectURL(u));
+        return {};
+      });
+      return;
+    }
+    const next: Record<string, string> = {};
+    for (const img of folderIndex.images) {
+      if (img.file) next[img.key] = URL.createObjectURL(img.file);
+    }
+    setFolderImagePreviews((prev) => {
+      Object.values(prev).forEach((u) => URL.revokeObjectURL(u));
+      return next;
+    });
+    return () => {
+      Object.values(next).forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [folderIndex]);
 
   const diagnosis = useMemo(
     () =>
-      diagnoseStore({
+      diagnoseCatalog({
         products,
-        categories,
-        brands,
-        menuItems,
-        services,
-        siteContent,
+        blockedTerms,
         legacyStorageHost,
       }),
-    [products, categories, brands, menuItems, services, siteContent, legacyStorageHost],
+    [products, blockedTerms, legacyStorageHost],
   );
 
-  const totalBatches = Math.max(
-    1,
-    Math.ceil(diagnosis.productIdsNeedingText.length / AGENT_PRODUCT_BATCH_SIZE),
+  const prodById = useMemo(
+    () => new Map(products.map((p) => [p.id, p])),
+    [products],
   );
-  const safeBatchIndex = Math.min(batchIndex, totalBatches - 1);
-  const currentBatchIds = useMemo(
-    () =>
-      diagnosis.productIdsNeedingText.slice(
-        safeBatchIndex * AGENT_PRODUCT_BATCH_SIZE,
-        (safeBatchIndex + 1) * AGENT_PRODUCT_BATCH_SIZE,
-      ),
-    [diagnosis.productIdsNeedingText, safeBatchIndex],
-  );
-
-  const catNameById = useMemo(
-    () => new Map(categories.map((c) => [c.id, c.name])),
-    [categories],
-  );
-  const brandNameById = useMemo(
-    () => new Map(brands.map((b) => [b.id, b.name])),
-    [brands],
-  );
-  const menuLabelById = useMemo(
-    () => new Map(menuItems.map((m) => [m.id, m.label])),
-    [menuItems],
-  );
+  const catNameById = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+  const brandNameById = useMemo(() => new Map(brands.map((b) => [b.id, b.name])), [brands]);
   const activeCategoryIds = useMemo(
     () => new Set(categories.filter((c) => c.is_active).map((c) => c.id)),
     [categories],
@@ -182,76 +229,323 @@ export function StoreAgentSection({
     () => new Set(brands.filter((b) => b.is_active).map((b) => b.id)),
     [brands],
   );
+  const editCtx = useMemo(
+    () => ({ activeCategoryIds, activeBrandIds, blockedTerms }),
+    [activeCategoryIds, activeBrandIds, blockedTerms],
+  );
 
+  // Estabilizar el orden de la lista al cambiar de filtro/búsqueda para evitar saltos de paginación.
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const base = diagnosis.rows.filter((row) => {
+      if (activeFilter !== "all") {
+        const matchesFilter = row.issues.includes(activeFilter);
+        const keptDone = Boolean(completedSessionIds[row.product.id] && stableOrderIds?.includes(row.product.id));
+        if (!matchesFilter && !keptDone) return false;
+      }
+      if (!q) return true;
+      const inParent =
+        row.product.name.toLowerCase().includes(q) ||
+        row.product.slug.toLowerCase().includes(q) ||
+        (row.product.sku ?? "").toLowerCase().includes(q);
+      const inVariant = (row.product.variants ?? []).some(
+        (v) =>
+          v.name.toLowerCase().includes(q) ||
+          (v.sku ?? "").toLowerCase().includes(q),
+      );
+      return inParent || inVariant;
+    });
+
+    if (stableOrderIds) {
+      const rank = new Map(stableOrderIds.map((id, i) => [id, i]));
+      base.sort((a, b) => (rank.get(a.product.id) ?? 99999) - (rank.get(b.product.id) ?? 99999));
+    }
+    return base;
+  }, [diagnosis.rows, activeFilter, searchQuery, completedSessionIds, stableOrderIds]);
+
+  function switchFilter(next: ProductIssueFilter) {
+    setActiveFilter(next);
+    setPage(0);
+    setStableOrderIds(diagnosis.rows.filter((r) => next === "all" || r.issues.includes(next)).map((r) => r.product.id));
+  }
+
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pageRows = filteredRows.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
+  // Propuestas seleccionadas y conteos exactos (campos vs productos vs fotos)
   const selectedProposals = useMemo(
     () => proposals.filter((p) => selectedIds[p.id]),
     [proposals, selectedIds],
   );
+  const selectedStats = useMemo(() => {
+    const prodSet = new Set<string>();
+    let fieldCount = 0;
+    let imageCount = 0;
+    let commercialCount = 0;
+    for (const p of selectedProposals) {
+      prodSet.add(p.productId);
+      if (p.kind === "folder_image") imageCount++;
+      else {
+        fieldCount++;
+        if (isCommercialProductField(p.field)) commercialCount++;
+      }
+    }
+    return { products: prodSet.size, fields: fieldCount, images: imageCount, commercial: commercialCount };
+  }, [selectedProposals]);
 
-  async function invokeAgent(
-    mode: "site_and_menu" | "products_batch",
-    promptText: string,
-    productIds?: string[],
-  ) {
+  // -------------------------------------------------------------------------
+  // Acciones de Bot de texto (1 producto o lote actual hasta 5)
+  // -------------------------------------------------------------------------
+
+  async function runBotForIds(productIds: string[]) {
     if (!isSuperAdmin) {
-      toast.error("Solo un Super Admin puede ejecutar el Agente de Configuración.");
+      toast.error("Solo un Super Admin puede ejecutar el bot.");
       return;
     }
-    const cleanPrompt = promptText.trim();
-    if (cleanPrompt.length < 3) {
-      toast.error("Escribe una instrucción clara para el agente.");
+    const targetIds = productIds.slice(0, AGENT_PRODUCT_BATCH_SIZE);
+    if (!targetIds.length) {
+      toast.info("No hay productos con textos faltantes en esta vista.");
       return;
     }
-
-    setAgentMode(mode);
-    setInstruction(cleanPrompt);
-    setRunning(true);
+    setRunningBot(true);
+    setBotProgress(`Analizando ${targetIds.length} producto(s)...`);
     try {
       const res = await fnRunAgent({
         data: {
-          mode,
-          instruction: cleanPrompt,
-          productIds: mode === "products_batch" ? productIds : undefined,
-          blockedTerms: blockedTerms?.length ? blockedTerms.slice(0, 30) : undefined,
+          mode: "products_batch",
+          instruction: botInstruction.trim(),
+          productIds: targetIds,
+          blockedTerms: blockedTerms.length ? blockedTerms.slice(0, 30) : undefined,
         },
       });
-      setProposals(res.proposals);
-      setProviderUsed(res.providerUsed);
-      setRejectedInfo(
-        res.rejectedCount > 0
-          ? { count: res.rejectedCount, reasons: res.rejectedReasons }
-          : null,
-      );
-      const defaultSelected: Record<string, boolean> = {};
-      for (const prop of res.proposals) {
-        const autoSafe =
-          !prop.needsReview &&
-          prop.confidence === "alta" &&
-          prop.kind !== "menu_create" &&
-          prop.kind !== "menu_update" &&
-          !(prop.kind === "product_update" && prop.field === "specs");
-        defaultSelected[prop.id] = autoSafe;
+      if (res.rejectedCount > 0) {
+        setRejectedInfo({ count: res.rejectedCount, reasons: res.rejectedReasons });
       }
-      setSelectedIds(defaultSelected);
-      setEditedAfter({});
-
       if (res.proposals.length === 0) {
-        toast.info(
-          res.rejectedCount > 0
-            ? `La IA no dejó propuestas válidas (${res.rejectedCount} bloqueadas por seguridad).`
-            : "La IA no encontró cambios necesarios para esa instrucción.",
+        toast.info("La IA no propuso cambios nuevos para esos productos.");
+        return;
+      }
+      setProposals((prev) => {
+        const keys = new Set(prev.map((x) => (x.kind === "product_update" ? `${x.productId}:${x.variantId ?? ""}:${x.field}` : x.id)));
+        const fresh = res.proposals.filter(
+          (p) => !keys.has(`${p.productId}:${p.variantId ?? ""}:${p.field}`),
+        );
+        return [...fresh, ...prev];
+      });
+      setSelectedIds((prev) => {
+        const next = { ...prev };
+        for (const p of res.proposals) {
+          if (next[p.id] === undefined) next[p.id] = p.defaultSelected;
+        }
+        return next;
+      });
+      onExpandSection("proposals");
+      toast.success(`${res.proposals.length} propuesta(s) listas para revisión (${res.providerUsed}).`);
+    } catch (err) {
+      toast.error(`Error del bot: ${(err as Error).message}`);
+    } finally {
+      setRunningBot(false);
+      setBotProgress(null);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Carpeta en desorden: lectura, asignación manual, análisis IA por lotes
+  // -------------------------------------------------------------------------
+
+  async function handleFolderFilesSelected(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    setFolderBusy(true);
+    try {
+      const index = await indexAndMatchLocalFolder(Array.from(fileList), products);
+      setFolderIndex(index);
+      onExpandSection("folder");
+      const matchedSnip = index.snippets.filter((s) => s.assignedProductId).length;
+      const matchedImg = index.images.filter((i) => i.assignedProductId).length;
+      const ambig =
+        index.snippets.filter((s) => s.status === "ambiguous" && !s.assignedProductId).length +
+        index.images.filter((i) => i.status === "ambiguous" && !i.assignedProductId).length;
+      toast.success(
+        `Carpeta leída: ${matchedSnip} texto(s) y ${matchedImg} imagen(es) emparejadas${ambig ? `, ${ambig} por confirmar` : ""}.`,
+      );
+    } catch (err) {
+      toast.error(`No se pudo leer la carpeta: ${(err as Error).message}`);
+    } finally {
+      setFolderBusy(false);
+      if (folderInputRef.current) folderInputRef.current.value = "";
+    }
+  }
+
+  function assignSnippetProduct(snippetId: string, productId: string | null) {
+    setFolderIndex((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        snippets: prev.snippets.map((s) =>
+          s.id === snippetId
+            ? {
+                ...s,
+                assignedProductId: productId,
+                status: productId ? "matched" : s.candidates.length ? "ambiguous" : "unmatched",
+              }
+            : s,
+        ),
+      };
+    });
+  }
+
+  function assignImageProduct(imageKey: string, productId: string | null) {
+    setFolderIndex((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        images: prev.images.map((img) =>
+          img.key === imageKey
+            ? {
+                ...img,
+                assignedProductId: productId,
+                status: productId ? "matched" : img.candidates.length ? "ambiguous" : "unmatched",
+              }
+            : img,
+        ),
+      };
+    });
+  }
+
+  async function analyzeFolderWithAi() {
+    if (!isSuperAdmin || !folderIndex) {
+      toast.error("Solo un Super Admin puede analizar la carpeta con IA.");
+      return;
+    }
+
+    // 1. Encolar fotos locales emparejadas (sin subir todavía; solo se suben al confirmar!)
+    const matchedImages = folderIndex.images.filter((img) => img.assignedProductId && img.file);
+    const imgProposals: FolderImageProposal[] = matchedImages
+      .map((img) => {
+        const prod = prodById.get(img.assignedProductId!);
+        if (!prod) return null;
+        const targetVar = img.assignedVariantId
+          ? prod.variants.find((v) => v.id === img.assignedVariantId)
+          : undefined;
+        const hasExistingCover = Boolean(targetVar ? targetVar.image_url : prod.image_url);
+        return {
+          id: `fimg-${img.key}`,
+          kind: "folder_image",
+          origin: "folder",
+          productId: prod.id,
+          slug: prod.slug,
+          name: prod.name,
+          variantId: targetVar?.id,
+          variantName: targetVar?.name,
+          localFileKey: img.key,
+          filename: img.filename,
+          mode: hasExistingCover ? "add_gallery" : "replace_cover",
+          reason: `Imagen emparejada desde ${img.relativePath}`,
+          confidence: img.candidates[0]?.score && img.candidates[0].score >= 95 ? "alta" : "media",
+          needsReview: hasExistingCover,
+          defaultSelected: !hasExistingCover,
+          warning: hasExistingCover
+            ? "Ya tiene portada: se sugiere añadir a la galería para no reemplazarla."
+            : undefined,
+        } as FolderImageProposal;
+      })
+      .filter(Boolean) as FolderImageProposal[];
+
+    if (imgProposals.length > 0) {
+      setProposals((prev) => {
+        const existingImgKeys = new Set(
+          prev.filter((p): p is FolderImageProposal => p.kind === "folder_image").map((p) => p.localFileKey),
+        );
+        return [...imgProposals.filter((p) => !existingImgKeys.has(p.localFileKey)), ...prev];
+      });
+      setSelectedIds((prev) => {
+        const next = { ...prev };
+        for (const p of imgProposals) {
+          if (next[p.id] === undefined) next[p.id] = p.defaultSelected;
+        }
+        return next;
+      });
+      setImageModes((prev) => {
+        const next = { ...prev };
+        for (const p of imgProposals) {
+          if (!next[p.id]) next[p.id] = p.mode;
+        }
+        return next;
+      });
+    }
+
+    // 2. Enviar fragmentos de texto en lotes acotados (máx. 4 productos por llamada)
+    const batches = buildFolderAiBatches(folderIndex.snippets, FOLDER_AI_BATCH_SIZE);
+    if (batches.length === 0) {
+      if (imgProposals.length > 0) {
+        onExpandSection("proposals");
+        toast.success(`${imgProposals.length} imagen(es) agregadas a la bandeja de revisión.`);
+      } else {
+        toast.info("No hay archivos de texto vinculados a productos existentes.");
+      }
+      return;
+    }
+
+    setRunningBot(true);
+    let addedCount = 0;
+    let totalRejected = 0;
+    const allReasons: string[] = [];
+    const batchErrors: string[] = [];
+
+    try {
+      for (let i = 0; i < batches.length; i++) {
+        setBotProgress(`Analizando carpeta: lote ${i + 1} de ${batches.length}...`);
+        try {
+          const res = await fnRunAgent({
+            data: {
+              mode: "folder_update",
+              folderItems: batches[i],
+              blockedTerms: blockedTerms.length ? blockedTerms.slice(0, 30) : undefined,
+            },
+          });
+          totalRejected += res.rejectedCount;
+          allReasons.push(...res.rejectedReasons);
+          if (res.proposals.length > 0) {
+            addedCount += res.proposals.length;
+            setProposals((prev) => [...res.proposals, ...prev]);
+            setSelectedIds((prev) => {
+              const next = { ...prev };
+              for (const p of res.proposals) {
+                next[p.id] = isCommercialProductField(p.field) ? false : p.defaultSelected;
+              }
+              return next;
+            });
+          }
+        } catch (err) {
+          batchErrors.push(`Lote ${i + 1}: ${(err as Error).message}`);
+        }
+      }
+
+      if (addedCount > 0 || imgProposals.length > 0) {
+        onExpandSection("proposals");
+      }
+      if (totalRejected > 0) {
+        setRejectedInfo({ count: totalRejected, reasons: allReasons.slice(0, 6) });
+      }
+      if (batchErrors.length > 0) {
+        toast.warning(
+          `Se añadieron ${addedCount} propuesta(s) y ${imgProposals.length} foto(s). ${batchErrors.length} lote(s) fallaron: ${batchErrors[0]}`,
         );
       } else {
         toast.success(
-          `${res.proposals.length} propuesta(s) listas para revisión (${res.providerUsed}).`,
+          `Carpeta analizada: ${addedCount} propuesta(s) de datos y ${imgProposals.length} foto(s) listas para revisión.`,
         );
       }
-    } catch (err) {
-      toast.error(`No se pudo ejecutar el agente: ${(err as Error).message}`);
     } finally {
-      setRunning(false);
+      setRunningBot(false);
+      setBotProgress(null);
     }
   }
+
+  // -------------------------------------------------------------------------
+  // Aplicación unificada de propuestas (con concurrencia optimista + Undo)
+  // -------------------------------------------------------------------------
 
   async function applySelectedProposals() {
     if (!isSuperAdmin || selectedProposals.length === 0) {
@@ -263,211 +557,191 @@ export function StoreAgentSection({
     const snapshotEntries: UndoSnapshotEntry[] = [];
     const succeededIds = new Set<string>();
     const errors: string[] = [];
-    let appliedCount = 0;
 
     try {
-      const prodById = new Map(products.map((p) => [p.id, p]));
-      const scByKey = new Map(siteContent.map((r) => [r.key, r]));
-      const menuById = new Map(menuItems.map((m) => [m.id, m]));
-      const editCtx = { activeCategoryIds, activeBrandIds, blockedTerms };
+      // Agrupar cambios por producto para 1 lectura de concurrencia + 1 escritura por producto.
+      type ProductBatchGroup = {
+        product: ExistingCatalogProduct;
+        textPatch: Record<string, unknown>;
+        variantChanges: Map<string, Record<string, unknown>>;
+        imageOps: FolderImageProposal[];
+        propIds: string[];
+      };
+      const groups = new Map<string, ProductBatchGroup>();
 
-      // Agrupamos updates de productos por ID para una sola escritura limpia por fila.
-      const productUpdates = new Map<
-        string,
-        { patch: NarrowProductPatch; label: string; propIds: string[] }
-      >();
+      const getGroup = (product: ExistingCatalogProduct): ProductBatchGroup => {
+        let g = groups.get(product.id);
+        if (!g) {
+          g = { product, textPatch: {}, variantChanges: new Map(), imageOps: [], propIds: [] };
+          groups.set(product.id, g);
+        }
+        return g;
+      };
 
       for (const prop of selectedProposals) {
-        const hasEdit = editedAfter[prop.id] !== undefined;
-        const rawCandidate = hasEdit
-          ? editedAfter[prop.id]
-          : prop.kind === "menu_create"
-            ? prop.label
-            : prop.after;
-
+        const product = prodById.get(prop.productId);
+        if (!product || !product.active || product.absorbed_by) {
+          errors.push(`${prop.slug}: producto inactivo o no encontrado.`);
+          continue;
+        }
+        if (prop.kind === "folder_image") {
+          const g = getGroup(product);
+          g.imageOps.push(prop);
+          g.propIds.push(prop.id);
+          continue;
+        }
+        const rawCandidate = editedAfter[prop.id] !== undefined ? editedAfter[prop.id] : prop.after;
         const validated = sanitizeEditedProposalValue(prop, rawCandidate, editCtx);
         if (!validated.ok) {
           errors.push(validated.error);
           continue;
         }
-
-        if (prop.kind === "product_update") {
-          const current = prodById.get(prop.productId);
-          if (!current || !current.active || current.absorbed_by) {
-            errors.push(`${prop.slug}: producto inactivo, absorbido o no encontrado`);
-            continue;
-          }
-          const bucket = productUpdates.get(prop.productId) ?? {
-            patch: {},
-            label: prop.name,
-            propIds: [],
-          };
-
-          if (prop.field === "specs") {
-            bucket.patch.specs = validated.value as ImportedSpec[];
-          } else if (prop.field === "category_id") {
-            bucket.patch.category_id = validated.value as string | null;
-          } else if (prop.field === "brand_id") {
-            bucket.patch.brand_id = validated.value as string | null;
-          } else {
-            bucket.patch[prop.field] = validated.value as string;
-          }
-          bucket.propIds.push(prop.id);
-          productUpdates.set(prop.productId, bucket);
-          continue;
+        const g = getGroup(product);
+        if (prop.variantId) {
+          const vc = g.variantChanges.get(prop.variantId) ?? {};
+          vc[prop.field] = validated.value;
+          g.variantChanges.set(prop.variantId, vc);
+        } else {
+          g.textPatch[prop.field] = validated.value;
         }
-
-        if (prop.kind === "site_content_update") {
-          const prev = scByKey.get(prop.key);
-          const section = prev?.section ?? prop.section ?? getDefaultSiteContentSection(prop.key);
-          const { error: scErr } = await supabase
-            .from("site_content")
-            .upsert(
-              {
-                key: prop.key,
-                value: String(validated.value),
-                section,
-              },
-              { onConflict: "key" },
-            );
-          if (scErr) {
-            errors.push(`site_content.${prop.key}: ${scErr.message}`);
-            continue;
-          }
-          snapshotEntries.push({
-            table: "site_content",
-            action: "upsert",
-            key: prop.key,
-            section,
-            existed: Boolean(prev),
-            beforeValue: prev?.value ?? "",
-            label: prop.key,
-          });
-          succeededIds.add(prop.id);
-          appliedCount++;
-          continue;
-        }
-
-        if (prop.kind === "menu_update") {
-          const prev = menuById.get(prop.menuItemId);
-          if (!prev) {
-            errors.push(`menu.${prop.label}: ítem no encontrado`);
-            continue;
-          }
-          const patch: NarrowMenuPatch = {};
-          const before: Partial<Record<AllowedMenuUpdateField, unknown>> = {};
-
-          if (prop.field === "label") {
-            patch.label = validated.value as string;
-            before.label = prev.label;
-          } else if (prop.field === "display_order") {
-            patch.display_order = validated.value as number;
-            before.display_order = prev.display_order;
-          } else {
-            patch.is_active = validated.value as boolean;
-            before.is_active = prev.is_active;
-          }
-
-          const { error: mErr } = await supabase
-            .from("menu_items")
-            .update(patch)
-            .eq("id", prop.menuItemId);
-          if (mErr) {
-            errors.push(`menu.${prop.label}: ${mErr.message}`);
-            continue;
-          }
-          snapshotEntries.push({
-            table: "menu_items",
-            action: "update",
-            id: prop.menuItemId,
-            label: prop.label,
-            before,
-          });
-          succeededIds.add(prop.id);
-          appliedCount++;
-          continue;
-        }
-
-        if (prop.kind === "menu_create") {
-          const safeLabel = validated.value as string;
-          const { data: inserted, error: iErr } = await supabase
-            .from("menu_items")
-            .insert({
-              label: safeLabel,
-              slug: prop.slug,
-              parent_id: prop.parent_id,
-              display_order: prop.display_order,
-              target_kind: prop.target_kind,
-              category_id: prop.category_id,
-              service_anchor: prop.service_anchor,
-              site_page: prop.site_page,
-              is_active: true,
-              link_type: null,
-              link_value: null,
-            })
-            .select("id")
-            .single();
-          if (iErr || !inserted?.id) {
-            errors.push(`menu_create.${safeLabel}: ${iErr?.message ?? "sin id"}`);
-            continue;
-          }
-          snapshotEntries.push({
-            table: "menu_items",
-            action: "insert",
-            id: inserted.id,
-            label: safeLabel,
-          });
-          succeededIds.add(prop.id);
-          appliedCount++;
-        }
+        g.propIds.push(prop.id);
       }
 
-      // Ejecutar updates agrupados de productos guardando snapshot previo exacto.
-      for (const [productId, { patch, label, propIds }] of productUpdates.entries()) {
-        const current = prodById.get(productId);
-        if (!current || Object.keys(patch).length === 0) continue;
-        const { error: pErr } = await supabase
+      const folderFileMap = new Map(
+        (folderIndex?.images ?? []).map((img) => [img.key, img.file]),
+      );
+
+      let appliedProducts = 0;
+      let appliedFields = 0;
+      let uploadedImages = 0;
+
+      for (const g of groups.values()) {
+        const { product } = g;
+        // 1. Verificar updated_at actual en Supabase antes de escribir.
+        const { data: liveRow, error: checkErr } = await supabase
           .from("products")
-          .update(patch)
-          .eq("id", productId);
-        if (pErr) {
-          errors.push(`${label}: ${pErr.message}`);
+          .select("updated_at")
+          .eq("id", product.id)
+          .single();
+        if (checkErr) {
+          errors.push(`${product.name}: no se pudo verificar estado actual.`);
           continue;
         }
-        const before: Partial<Record<AllowedProductField, unknown>> = {};
-        if ("short" in patch) before.short = current.short;
-        if ("description" in patch) before.description = current.description;
-        if ("kiara_tip" in patch) before.kiara_tip = current.kiara_tip;
-        if ("specs" in patch) before.specs = current.specs;
-        if ("category_id" in patch) before.category_id = current.category_id;
-        if ("brand_id" in patch) before.brand_id = current.brand_id;
+        if (hasUpdatedAtConflict(product.updated_at, liveRow?.updated_at)) {
+          errors.push(`${product.name}: cambió en otro editor; vuelve a escanear antes de aplicar.`);
+          continue;
+        }
+
+        const patch: Record<string, unknown> = { ...g.textPatch };
+        const before: ProductUndoBeforeSnapshot = {};
+
+        for (const key of Object.keys(g.textPatch)) {
+          (before as Record<string, unknown>)[key] = (product as Record<string, unknown>)[key];
+        }
+
+        // 2. Subir imágenes locales si el grupo tiene fotos marcadas.
+        let nextParentCover = product.image_url;
+        let nextParentGallery = Array.isArray(product.images) ? [...product.images] : [];
+        let parentImageChanged = false;
+        const variantChanges = new Map(g.variantChanges);
+        const failedImgPropIds = new Set<string>();
+
+        for (const imgProp of g.imageOps) {
+          const file = folderFileMap.get(imgProp.localFileKey);
+          if (!file) {
+            errors.push(`${product.name}: archivo ${imgProp.filename} ya no está en memoria.`);
+            failedImgPropIds.add(imgProp.id);
+            continue;
+          }
+          try {
+            const url = await uploadProductPhotoFile(file);
+            const mode = imageModes[imgProp.id] ?? imgProp.mode;
+            if (imgProp.variantId) {
+              const targetVar = product.variants.find((v) => v.id === imgProp.variantId);
+              const prevImages = [...(targetVar?.images ?? [])];
+              const nextImages =
+                mode === "replace_cover"
+                  ? [url, ...prevImages.filter((u) => u !== url)]
+                  : Array.from(new Set([...prevImages, url]));
+              const vc = variantChanges.get(imgProp.variantId) ?? {};
+              vc.images = nextImages;
+              vc.image_url = nextImages[0] ?? url;
+              variantChanges.set(imgProp.variantId, vc);
+            } else {
+              if (mode === "replace_cover") {
+                nextParentGallery = [url, ...nextParentGallery.filter((u) => u !== url)];
+                nextParentCover = url;
+              } else {
+                nextParentGallery = Array.from(new Set([...nextParentGallery, url]));
+                if (!nextParentCover) nextParentCover = url;
+              }
+              parentImageChanged = true;
+            }
+            uploadedImages++;
+          } catch (upErr) {
+            errors.push(`${product.name} (${imgProp.filename}): ${(upErr as Error).message}`);
+            failedImgPropIds.add(imgProp.id);
+          }
+        }
+
+        if (parentImageChanged) {
+          before.image_url = product.image_url;
+          before.images = product.images;
+          patch.image_url = nextParentCover;
+          patch.images = nextParentGallery;
+        }
+
+        if (variantChanges.size > 0) {
+          before.variants = product.raw_variants ?? product.variants;
+          let updatedVars: RawVariantPatchRecord[] = Array.isArray(product.raw_variants)
+            ? product.raw_variants.map((rv) => ({ ...(rv as RawVariantPatchRecord) }))
+            : product.variants.map((v) => ({ ...v }));
+          for (const [varId, changes] of variantChanges.entries()) {
+            updatedVars = buildMergedVariantsForPatch(
+              { ...product, raw_variants: updatedVars },
+              varId,
+              changes,
+            );
+          }
+          patch.variants = updatedVars;
+        }
+
+        if (Object.keys(patch).length === 0) continue;
+
+        const { data: updatedRow, error: upErr } = await supabase
+          .from("products")
+          .update(patch as never)
+          .eq("id", product.id)
+          .select("updated_at")
+          .single();
+
+        if (upErr) {
+          errors.push(`${product.name}: ${upErr.message}`);
+          continue;
+        }
+
         snapshotEntries.push({
-          table: "products",
-          action: "update",
-          id: productId,
-          label,
+          id: product.id,
+          label: product.name,
+          appliedUpdatedAt: updatedRow?.updated_at ?? null,
           before,
         });
-        propIds.forEach((id) => succeededIds.add(id));
-        appliedCount++;
+
+        const okProps = g.propIds.filter((id) => !failedImgPropIds.has(id));
+        okProps.forEach((id) => succeededIds.add(id));
+        appliedProducts++;
+        appliedFields += Object.keys(g.textPatch).length + Array.from(g.variantChanges.values()).reduce((sum, obj) => sum + Object.keys(obj).length, 0);
+        setCompletedSessionIds((prev) => ({ ...prev, [product.id]: true }));
       }
 
-      let snapshotSaved = true;
       if (snapshotEntries.length > 0) {
-        const snap: UndoSnapshot = {
+        const hasFolder = selectedProposals.some((p) => p.origin === "folder");
+        onSaveUndo({
           createdAt: new Date().toISOString(),
+          source: hasFolder ? "folder" : "bot",
           entries: snapshotEntries,
-        };
-        snapshotSaved = saveUndoSnapshot(snap);
-        setUndoSnapshot(snap);
+        });
       }
-
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["products"] }),
-        queryClient.invalidateQueries({ queryKey: ["menu_items"] }),
-        queryClient.invalidateQueries({ queryKey: ["site_content"] }),
-        onRefreshStore(),
-      ]);
 
       setProposals((prev) => prev.filter((p) => !succeededIds.has(p.id)));
       setSelectedIds((prev) => {
@@ -481,16 +755,16 @@ export function StoreAgentSection({
         return next;
       });
 
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["products"] }),
+        onRefreshStore(),
+      ]);
+
+      const summary = `${appliedFields} campo(s)${uploadedImages ? ` y ${uploadedImages} foto(s)` : ""} en ${appliedProducts} producto(s)`;
       if (errors.length > 0) {
-        toast.warning(
-          `Se aplicaron ${appliedCount} cambio(s). ${errors.length} quedaron pendientes: ${errors[0]}`,
-        );
-      } else if (!snapshotSaved) {
-        toast.warning(
-          `Se aplicaron ${appliedCount} cambio(s), pero el navegador bloqueó guardar el respaldo local para Deshacer.`,
-        );
+        toast.warning(`Guardado: ${summary}. ${errors.length} fallo(s): ${errors[0]}`);
       } else {
-        toast.success(`Se aplicaron ${appliedCount} cambio(s) con respaldo para Deshacer.`);
+        toast.success(`Guardado: ${summary}.`);
       }
     } finally {
       setApplying(false);
@@ -498,630 +772,956 @@ export function StoreAgentSection({
     }
   }
 
-  async function runUndo() {
-    if (!isSuperAdmin || !undoSnapshot) {
-      setConfirmUndoOpen(false);
-      return;
-    }
+  // -------------------------------------------------------------------------
+  // Guardar acciones directas desde modales (Botones, Fotos, Inventario)
+  // -------------------------------------------------------------------------
 
-    setUndoing(true);
-    let restored = 0;
-    const errors: string[] = [];
-    const failedEntries: UndoSnapshotEntry[] = [];
-
+  async function handleConfirmButtonRepair(payload: ButtonRepairSubmitPayload) {
+    const product = prodById.get(payload.productId);
+    if (!product || !isSuperAdmin) return;
+    setSavingButtons(true);
     try {
-      for (const entry of [...undoSnapshot.entries].reverse()) {
-        if (entry.table === "products") {
-          const patch: NarrowProductPatch = {};
-          if ("short" in entry.before) patch.short = String(entry.before.short ?? "");
-          if ("description" in entry.before) patch.description = String(entry.before.description ?? "");
-          if ("kiara_tip" in entry.before) patch.kiara_tip = String(entry.before.kiara_tip ?? "");
-          if ("specs" in entry.before) patch.specs = (entry.before.specs ?? []) as ImportedSpec[];
-          if ("category_id" in entry.before) patch.category_id = (entry.before.category_id as string | null) ?? null;
-          if ("brand_id" in entry.before) patch.brand_id = (entry.before.brand_id as string | null) ?? null;
-          const { error } = await supabase.from("products").update(patch).eq("id", entry.id);
-          if (error) {
-            errors.push(`${entry.label}: ${error.message}`);
-            failedEntries.push(entry);
-          } else restored++;
-        } else if (entry.table === "site_content") {
-          if (entry.existed) {
-            const { error } = await supabase
-              .from("site_content")
-              .upsert(
-                { key: entry.key, value: entry.beforeValue, section: entry.section },
-                { onConflict: "key" },
-              );
-            if (error) {
-              errors.push(`${entry.key}: ${error.message}`);
-              failedEntries.push(entry);
-            } else restored++;
-          } else {
-            const { error } = await supabase.from("site_content").delete().eq("key", entry.key);
-            if (error) {
-              errors.push(`${entry.key}: ${error.message}`);
-              failedEntries.push(entry);
-            } else restored++;
-          }
-        } else if (entry.table === "menu_items" && entry.action === "update") {
-          const patch: NarrowMenuPatch = {};
-          if ("label" in entry.before) patch.label = String(entry.before.label ?? "");
-          if ("display_order" in entry.before) patch.display_order = Number(entry.before.display_order ?? 0);
-          if ("is_active" in entry.before) patch.is_active = Boolean(entry.before.is_active);
-          const { error } = await supabase.from("menu_items").update(patch).eq("id", entry.id);
-          if (error) {
-            errors.push(`${entry.label}: ${error.message}`);
-            failedEntries.push(entry);
-          } else restored++;
-        } else if (entry.table === "menu_items" && entry.action === "insert") {
-          // Proteger contra ON DELETE CASCADE de menu_items_parent_id_fkey si ya tiene submenús.
-          const { data: children, error: childErr } = await supabase
-            .from("menu_items")
-            .select("id")
-            .eq("parent_id", entry.id)
-            .limit(1);
-          if (childErr) {
-            errors.push(`${entry.label}: no se pudo verificar submenús (${childErr.message})`);
-            failedEntries.push(entry);
-            continue;
-          }
-          if (children && children.length > 0) {
-            errors.push(`${entry.label}: tiene submenús asociados; elimínalos o muévelos en /panel/menu antes de revertir.`);
-            failedEntries.push(entry);
-            continue;
-          }
-          const { error } = await supabase.from("menu_items").delete().eq("id", entry.id);
-          if (error) {
-            errors.push(`${entry.label}: ${error.message}`);
-            failedEntries.push(entry);
-          } else restored++;
+      const { data: liveRow } = await supabase
+        .from("products")
+        .select("updated_at")
+        .eq("id", product.id)
+        .single();
+      if (hasUpdatedAtConflict(product.updated_at, liveRow?.updated_at)) {
+        toast.error(`"${product.name}" cambió en otro editor. Vuelve a escanear antes de guardar.`);
+        return;
+      }
+
+      const patch: Record<string, unknown> = {};
+      const before: ProductUndoBeforeSnapshot = {};
+
+      if (payload.variantId) {
+        before.variants = product.raw_variants ?? product.variants;
+        patch.variants = buildMergedVariantsForPatch(product, payload.variantId, {
+          custom_buttons: payload.nextButtons,
+        });
+      } else {
+        before.custom_buttons = product.custom_buttons ?? [];
+        patch.custom_buttons = payload.nextButtons;
+        if (payload.legacyFlagPatch.show_whatsapp !== undefined) {
+          before.show_whatsapp = product.show_whatsapp;
+          patch.show_whatsapp = payload.legacyFlagPatch.show_whatsapp;
+        }
+        if (payload.legacyFlagPatch.hide_default_cta !== undefined) {
+          before.hide_default_cta = product.hide_default_cta;
+          patch.hide_default_cta = payload.legacyFlagPatch.hide_default_cta;
         }
       }
 
-      if (failedEntries.length > 0) {
-        const remaining: UndoSnapshot = {
-          createdAt: undoSnapshot.createdAt,
-          entries: failedEntries.reverse(),
-        };
-        saveUndoSnapshot(remaining);
-        setUndoSnapshot(remaining);
-      } else {
-        clearUndoSnapshot();
-        setUndoSnapshot(null);
-      }
+      const { data: updated, error } = await supabase
+        .from("products")
+        .update(patch as never)
+        .eq("id", product.id)
+        .select("updated_at")
+        .single();
+      if (error) throw error;
 
+      onSaveUndo({
+        createdAt: new Date().toISOString(),
+        source: "buttons",
+        entries: [
+          {
+            id: product.id,
+            label: product.name,
+            appliedUpdatedAt: updated?.updated_at ?? null,
+            before,
+          },
+        ],
+      });
+      setCompletedSessionIds((prev) => ({ ...prev, [product.id]: true }));
+      setButtonRepairTarget(null);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["products"] }),
-        queryClient.invalidateQueries({ queryKey: ["menu_items"] }),
-        queryClient.invalidateQueries({ queryKey: ["site_content"] }),
         onRefreshStore(),
       ]);
-
-      if (errors.length > 0) {
-        toast.warning(
-          `Se revirtieron ${restored} cambio(s). ${errors.length} quedaron en el respaldo: ${errors[0]}`,
-        );
-      } else {
-        toast.success(`Último lote revertido correctamente (${restored} registro(s)).`);
-      }
+      toast.success(`Botones actualizados en "${product.name}" (${payload.summaryText}).`);
+    } catch (err) {
+      toast.error(`No se pudo actualizar botones: ${(err as Error).message}`);
     } finally {
-      setUndoing(false);
-      setConfirmUndoOpen(false);
+      setSavingButtons(false);
     }
   }
 
+  async function handlePhotoUploaded(payload: PhotoUploadSubmitPayload) {
+    const product = prodById.get(payload.productId);
+    if (!product || !isSuperAdmin) return;
+    const { data: liveRow } = await supabase
+      .from("products")
+      .select("updated_at")
+      .eq("id", product.id)
+      .single();
+    if (hasUpdatedAtConflict(product.updated_at, liveRow?.updated_at)) {
+      throw new Error(`"${product.name}" cambió en otro editor. Vuelve a escanear antes de guardar.`);
+    }
+
+    const patch: Record<string, unknown> = {};
+    const before: ProductUndoBeforeSnapshot = {};
+
+    if (payload.variantId) {
+      const targetVar = product.variants.find((v) => v.id === payload.variantId);
+      const prevImgs = [...(targetVar?.images ?? [])];
+      const nextImgs =
+        payload.mode === "replace_cover"
+          ? [payload.uploadedUrl, ...prevImgs.filter((u) => u !== payload.uploadedUrl)]
+          : Array.from(new Set([...prevImgs, payload.uploadedUrl]));
+      before.variants = product.raw_variants ?? product.variants;
+      patch.variants = buildMergedVariantsForPatch(product, payload.variantId, {
+        image_url: nextImgs[0] ?? payload.uploadedUrl,
+        images: nextImgs,
+      });
+    } else {
+      const prevGallery = Array.isArray(product.images) ? [...product.images] : [];
+      const nextGallery =
+        payload.mode === "replace_cover"
+          ? [payload.uploadedUrl, ...prevGallery.filter((u) => u !== payload.uploadedUrl)]
+          : Array.from(new Set([...prevGallery, payload.uploadedUrl]));
+      before.image_url = product.image_url;
+      before.images = product.images;
+      patch.image_url = payload.mode === "replace_cover" ? payload.uploadedUrl : product.image_url || payload.uploadedUrl;
+      patch.images = nextGallery;
+    }
+
+    const { data: updated, error } = await supabase
+      .from("products")
+      .update(patch as never)
+      .eq("id", product.id)
+      .select("updated_at")
+      .single();
+    if (error) throw error;
+
+    onSaveUndo({
+      createdAt: new Date().toISOString(),
+      source: "image",
+      entries: [
+        {
+          id: product.id,
+          label: product.name,
+          appliedUpdatedAt: updated?.updated_at ?? null,
+          before,
+        },
+      ],
+    });
+    setCompletedSessionIds((prev) => ({ ...prev, [product.id]: true }));
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["products"] }),
+      onRefreshStore(),
+    ]);
+    toast.success(`Foto guardada en "${product.name}".`);
+  }
+
+  async function handleSaveQuickInventory(payload: QuickInventoryPayload) {
+    const product = prodById.get(payload.productId);
+    if (!product || !isSuperAdmin) return;
+    setSavingInventory(true);
+    try {
+      const { data: liveRow } = await supabase
+        .from("products")
+        .select("updated_at")
+        .eq("id", product.id)
+        .single();
+      if (hasUpdatedAtConflict(product.updated_at, liveRow?.updated_at)) {
+        toast.error(`"${product.name}" cambió en otro editor. Vuelve a escanear antes de guardar.`);
+        return;
+      }
+
+      const patch: Record<string, unknown> = {};
+      const before: ProductUndoBeforeSnapshot = {};
+
+      if (payload.variantId) {
+        before.variants = product.raw_variants ?? product.variants;
+        patch.variants = buildMergedVariantsForPatch(product, payload.variantId, {
+          price_cop: payload.price_cop,
+          stock: payload.stock,
+          quote_only: payload.quote_only,
+          sku: payload.sku,
+        });
+      } else {
+        before.price_cop = product.price_cop;
+        before.stock = product.stock;
+        before.quote_only = product.quote_only;
+        before.sku = product.sku;
+        patch.price_cop = payload.price_cop;
+        patch.stock = payload.stock;
+        patch.quote_only = payload.quote_only;
+        patch.sku = payload.sku;
+      }
+
+      const { data: updated, error } = await supabase
+        .from("products")
+        .update(patch as never)
+        .eq("id", product.id)
+        .select("updated_at")
+        .single();
+      if (error) throw error;
+
+      onSaveUndo({
+        createdAt: new Date().toISOString(),
+        source: "inline",
+        entries: [
+          {
+            id: product.id,
+            label: product.name,
+            appliedUpdatedAt: updated?.updated_at ?? null,
+            before,
+          },
+        ],
+      });
+      setCompletedSessionIds((prev) => ({ ...prev, [product.id]: true }));
+      setInventoryTarget(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["products"] }),
+        onRefreshStore(),
+      ]);
+      toast.success(`Inventario actualizado en "${product.name}".`);
+    } catch (err) {
+      toast.error(`Error al actualizar inventario: ${(err as Error).message}`);
+    } finally {
+      setSavingInventory(false);
+    }
+  }
+
+  // Counters strip items
+  const filterTabs: { id: ProductIssueFilter; count: number; highlight?: boolean }[] = [
+    { id: "all", count: diagnosis.totals.activeProducts },
+    { id: "missing_text", count: diagnosis.totals.missingText },
+    { id: "missing_image", count: diagnosis.totals.missingImage, highlight: diagnosis.totals.missingImage > 0 },
+    { id: "legacy_storage", count: diagnosis.totals.legacyStorage, highlight: diagnosis.totals.legacyStorage > 0 },
+    { id: "button_issues", count: diagnosis.totals.buttonIssues, highlight: diagnosis.totals.buttonIssues > 0 },
+    { id: "inventory", count: diagnosis.totals.priceZeroNotQuoteOnly + diagnosis.totals.stockZeroNotQuoteOnly },
+    { id: "supplier", count: diagnosis.totals.supplier, highlight: diagnosis.totals.supplier > 0 },
+    { id: "with_variants", count: diagnosis.totals.withVariants },
+  ];
+
+  const batchCandidateIds = filteredRows
+    .filter((r) => r.issues.includes("missing_text"))
+    .slice(0, AGENT_PRODUCT_BATCH_SIZE)
+    .map((r) => r.product.id);
+
+  const folderMatchedSnipCount = folderIndex?.snippets.filter((s) => s.assignedProductId).length ?? 0;
+  const folderAmbiguousSnips = folderIndex?.snippets.filter((s) => s.status === "ambiguous" && !s.assignedProductId) ?? [];
+  const folderUnmatchedSnips = folderIndex?.snippets.filter((s) => s.status === "unmatched" && !s.assignedProductId) ?? [];
+  const folderMatchedImgCount = folderIndex?.images.filter((i) => i.assignedProductId).length ?? 0;
+  const folderAmbiguousImgs = folderIndex?.images.filter((i) => i.status === "ambiguous" && !i.assignedProductId) ?? [];
+  const folderUnmatchedImgs = folderIndex?.images.filter((i) => i.status === "unmatched" && !i.assignedProductId) ?? [];
+
+  const realButtonTotal = diagnosis.totals.buttonIssues;
+  const scanSummaryParts = [`${diagnosis.totals.activeProducts} activos`];
+  if (diagnosis.totals.missingText > 0) scanSummaryParts.push(`${diagnosis.totals.missingText} sin texto`);
+  if (diagnosis.totals.missingImage > 0) scanSummaryParts.push(`${diagnosis.totals.missingImage} sin foto`);
+  if (realButtonTotal > 0) scanSummaryParts.push(`${realButtonTotal} botones raros`);
+
+  const folderSummary = folderIndex
+    ? `${folderMatchedSnipCount} texto(s) · ${folderMatchedImgCount} foto(s) listas`
+    : "Sube archivos o fotos en desorden";
+
+  const proposalsSummary =
+    proposals.length > 0
+      ? `${proposals.length} propuesta(s) lista(s)`
+      : "Sin cambios pendientes";
+
   return (
-    <div className="space-y-5">
-      {/* Semáforo general */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-border bg-card">
-          <CardContent className="p-4">
-            <p className="text-xs font-medium text-muted-foreground">Salud general</p>
-            <p
-              className={`mt-1 text-2xl font-black ${
-                diagnosis.score >= 80
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : diagnosis.score >= 55
-                    ? "text-amber-600 dark:text-amber-400"
-                    : "text-destructive"
-              }`}
-            >
-              {diagnosis.score}/100
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {diagnosis.editableIssues.length} área(s) mejorables · {diagnosis.readOnlyAlerts.length} alerta(s)
-            </p>
-          </CardContent>
-        </Card>
+    <div className="space-y-3">
+      {/* Input de carpeta oculto a nivel raíz para que siempre funcione desde #2 */}
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        className="sr-only"
+        onChange={(e) => void handleFolderFilesSelected(e.target.files)}
+      />
 
-        <Card className="border-border bg-card">
-          <CardContent className="p-4">
-            <p className="text-xs font-medium text-muted-foreground">Productos incompletos</p>
-            <p className="mt-1 text-2xl font-black text-foreground">
-              {diagnosis.productIdsNeedingText.length}
-              <span className="text-sm font-medium text-muted-foreground">
-                {" "}
-                / {diagnosis.totals.activeProducts}
-              </span>
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {diagnosis.totals.missingShort} sin short · {diagnosis.totals.missingSpecs} sin specs
-            </p>
-          </CardContent>
-        </Card>
+      {/* #1 Escanear y filtrar productos */}
+      <AuditAccordionRow
+        id="audit-row-scan"
+        badgeNumber={1}
+        icon={Search}
+        title="Escanear y filtrar productos"
+        summary={scanSummaryParts.join(" · ")}
+        highlightSummary={diagnosis.totals.missingImage > 0 || realButtonTotal > 0}
+        isOpen={expandedSections.has("scan")}
+        onToggle={() => onToggleSection("scan")}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {isSuperAdmin && batchCandidateIds.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={runningBot || applying}
+                onClick={() => void runBotForIds(batchCandidateIds)}
+                className="gap-1.5 bg-[var(--brand-wine)] text-xs font-semibold text-white hover:opacity-90"
+              >
+                {runningBot ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                Completar lote ({batchCandidateIds.length})
+              </Button>
+            )}
+            {botProgress && (
+              <span className="text-xs text-muted-foreground">{botProgress}</span>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {filteredRows.length} producto(s) · página {safePage + 1} de {totalPages}
+          </p>
+        </div>
 
-        <Card className="border-border bg-card">
-          <CardContent className="p-4">
-            <p className="text-xs font-medium text-muted-foreground">Menús y categorías</p>
-            <p className="mt-1 text-2xl font-black text-foreground">
-              {diagnosis.totals.menuItems}
-              <span className="text-sm font-medium text-muted-foreground"> ítems</span>
+        {/* Instrucción opcional para el bot de textos */}
+        <details className="rounded-xl border border-border bg-muted/15 px-3.5 py-2 text-xs">
+          <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
+            Ajustar instrucción del bot de textos
+          </summary>
+          <div className="mt-2.5 space-y-1.5 pb-1">
+            <Textarea
+              value={botInstruction}
+              onChange={(e) => setBotInstruction(e.target.value)}
+              rows={2}
+              className="text-xs"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              En modo textos el bot nunca modifica precios, stock, cotización, botones ni imágenes.
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {diagnosis.totals.brokenMenuItems} rotos · {diagnosis.totals.menuItemsToEmptyCategory} vacíos
-            </p>
-          </CardContent>
-        </Card>
+          </div>
+        </details>
 
-        <Card className="border-border bg-card">
-          <CardContent className="p-4">
-            <p className="text-xs font-medium text-muted-foreground">Textos de página / SEO</p>
-            <p className="mt-1 text-2xl font-black text-foreground">
-              {diagnosis.totals.emptySafeContentKeys.length +
-                diagnosis.totals.suspiciousContentKeys.length}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {diagnosis.totals.suspiciousContentKeys.length} por corregir ·{" "}
-              {diagnosis.totals.emptySafeContentKeys.length} vacíos
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Hallazgos accionables vs alertas blindadas */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="rounded-3xl border-border">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base font-black">
-              <Sparkles className="h-4 w-4 text-[var(--brand-orange)]" />
-              Corregible por el agente ({diagnosis.editableIssues.length})
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Solo propone cambios en textos seguros, SEO, menús y taxonomía vacía. Nada se guarda sin tu confirmación.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2.5">
-            {diagnosis.editableIssues.length === 0 ? (
-              <p className="flex items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs text-emerald-700 dark:text-emerald-300">
-                <CheckCircle2 className="h-4 w-4 shrink-0" /> Todo en orden en las áreas editables por el agente.
-              </p>
-            ) : (
-              diagnosis.editableIssues.map((issue) => (
-                <div
-                  key={issue.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-muted/20 p-3"
+        {/* Franja de contadores clicables */}
+        <div className="flex flex-wrap gap-1.5 border-b border-border pb-3">
+          {filterTabs.map((tab) => {
+            const active = activeFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => switchFilter(tab.id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                  active
+                    ? "border-foreground bg-foreground text-background font-semibold"
+                    : "border-border bg-background text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <span>{FILTER_LABELS[tab.id]}</span>
+                <span
+                  className={`tabular-nums ${
+                    active
+                      ? "text-background/85"
+                      : tab.highlight
+                        ? "font-semibold text-[var(--brand-orange)]"
+                        : "text-foreground"
+                  }`}
                 >
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                          issue.severity === "alta"
-                            ? "bg-destructive/15 text-destructive"
-                            : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {rejectedInfo && (
+          <div className="flex items-start justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+            <span>
+              Se descartaron <strong>{rejectedInfo.count}</strong> propuesta(s) fuera de las reglas de seguridad:{" "}
+              {rejectedInfo.reasons.slice(0, 3).join(" · ")}.
+            </span>
+            <button type="button" onClick={() => setRejectedInfo(null)} className="shrink-0 text-xs underline">
+              Cerrar
+            </button>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full sm:max-w-sm">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(0);
+              }}
+              placeholder="Buscar por nombre, SKU o variante..."
+              className="h-9 pl-8 text-xs"
+            />
+          </div>
+        </div>
+
+        {pageRows.length === 0 ? (
+          <div className="flex items-center gap-2 rounded-xl border border-border bg-muted/20 p-5 text-xs text-muted-foreground">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            No hay productos que coincidan con este filtro.
+          </div>
+        ) : (
+          <div className="divide-y divide-border border-t border-border">
+            {pageRows.map((row) => {
+              const p = row.product;
+              const doneHere = Boolean(completedSessionIds[p.id]);
+              const summaryNotes: string[] = [];
+              if (row.missingShort) summaryNotes.push("sin corta");
+              if (row.missingDescription) summaryNotes.push("sin larga");
+              else if (row.shortDescription) summaryNotes.push("larga breve");
+              if (row.missingSpecs) summaryNotes.push("sin specs");
+              if (row.missingKiaraTip) summaryNotes.push("sin consejo");
+              if (row.missingImage) summaryNotes.push("sin imagen");
+              if (row.hasLegacyImage) summaryNotes.push("storage antiguo");
+              const realBtnIssues = row.buttonIssues.filter((bi) => bi.severity !== "info").length;
+              if (realBtnIssues > 0) summaryNotes.push(`${realBtnIssues} botón(es) raro(s)`);
+              if (row.priceZeroNotQuoteOnly) summaryNotes.push("precio $0");
+              if (row.stockZeroNotQuoteOnly) summaryNotes.push("stock 0");
+              if (row.supplierHits.length > 0 || row.supplierUrlCount > 0 || row.variantSupplierHits > 0) {
+                summaryNotes.push("ref. proveedor");
+              }
+
+              return (
+                <div
+                  key={p.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                >
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    {p.image_url ? (
+                      <img
+                        src={p.image_url}
+                        alt=""
+                        className={`h-11 w-11 shrink-0 rounded-lg border object-cover ${
+                          row.legacyCover ? "border-amber-500/60" : "border-border"
                         }`}
-                      >
-                        {issue.severity}
-                      </span>
-                      <p className="text-sm font-bold text-foreground">{issue.title}</p>
+                      />
+                    ) : (
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground">
+                        <ImagePlus className="h-4 w-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0 space-y-0.5 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate font-semibold text-foreground">{p.name}</p>
+                        {doneHere && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                            <CheckCircle2 className="h-3 w-3" /> Listo
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-muted-foreground tabular-nums">
+                        {p.sku ? `${p.sku} · ` : ""}
+                        {p.quote_only ? "Solo cotización" : `${formatCop(p.price_cop)} · Stock ${p.stock}`}
+                        {p.variants.length > 0 ? ` · ${p.variants.length} variante(s)` : ""}
+                      </p>
+                      <p className={`text-[11px] ${summaryNotes.length > 0 ? "text-[var(--brand-orange)]" : "text-emerald-700 dark:text-emerald-400"}`}>
+                        {summaryNotes.length > 0 ? summaryNotes.join(" · ") : "Sin hallazgos pendientes"}
+                      </p>
                     </div>
-                    <p className="text-xs text-muted-foreground">{issue.detail}</p>
                   </div>
-                  {isSuperAdmin && issue.suggestedAction && issue.suggestedPrompt && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={running}
-                      onClick={() =>
-                        void invokeAgent(
-                          issue.suggestedAction!,
-                          issue.suggestedPrompt!,
-                          issue.targetIds,
-                        )
-                      }
-                      className="shrink-0 gap-1.5 rounded-full text-xs font-bold"
-                    >
-                      <Wand2 className="h-3.5 w-3.5" /> Proponer
-                    </Button>
+
+                  {isSuperAdmin && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {row.issues.includes("missing_text") && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={runningBot}
+                          onClick={() => void runBotForIds([p.id])}
+                          className="h-7 gap-1 px-2.5 text-[11px]"
+                        >
+                          <Sparkles className="h-3 w-3" /> IA textos
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={realBtnIssues > 0 ? "default" : "outline"}
+                        onClick={() =>
+                          setButtonRepairTarget({
+                            product: p,
+                            issues: row.buttonIssues,
+                            blockedTerms,
+                            legacyStorageHost,
+                          })
+                        }
+                        className="h-7 gap-1 px-2.5 text-[11px]"
+                      >
+                        <Wrench className="h-3 w-3" /> Botones
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={row.missingImage || row.hasLegacyImage ? "default" : "outline"}
+                        onClick={() => setPhotoTarget(p)}
+                        className="h-7 gap-1 px-2.5 text-[11px]"
+                      >
+                        <ImagePlus className="h-3 w-3" /> Subir foto
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setInventoryTarget(p)}
+                        className="h-7 gap-1 px-2.5 text-[11px]"
+                      >
+                        <SlidersHorizontal className="h-3 w-3" /> Precio/Stock
+                      </Button>
+                      {row.issues.includes("supplier") && onOpenCleanupForProduct && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => onOpenCleanupForProduct(p.id)}
+                          className="h-7 px-2 text-[11px] text-amber-700 dark:text-amber-400"
+                        >
+                          Limpiar
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+              );
+            })}
+          </div>
+        )}
 
-        <Card className="rounded-3xl border-border">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base font-black">
-              <Lock className="h-4 w-4 text-muted-foreground" />
-              Solo alerta — blindado ({diagnosis.readOnlyAlerts.length})
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Por seguridad, el agente nunca modifica precios, stock, quote_only, botones, pagos, variantes ni imágenes.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2.5">
-            {diagnosis.readOnlyAlerts.length === 0 ? (
-              <p className="flex items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs text-emerald-700 dark:text-emerald-300">
-                <CheckCircle2 className="h-4 w-4 shrink-0" /> Sin alertas comerciales ni de almacenamiento.
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between border-t border-border pt-3 text-xs">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={safePage <= 0}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+            >
+              Anterior
+            </Button>
+            <span className="text-muted-foreground tabular-nums">
+              {safePage + 1} / {totalPages}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={safePage >= totalPages - 1}
+              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+            >
+              Siguiente
+            </Button>
+          </div>
+        )}
+      </AuditAccordionRow>
+
+      {/* #2 Carpeta en desorden */}
+      <AuditAccordionRow
+        id="audit-row-folder"
+        badgeNumber={2}
+        icon={FolderOpen}
+        title="Carpeta en desorden"
+        summary={folderSummary}
+        isOpen={expandedSections.has("folder")}
+        onToggle={() => onToggleSection("folder")}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5 text-xs">
+            <p className="text-muted-foreground">
+              Selecciona una carpeta local con CSV, TSV, JSON, TXT, MD y fotos. Se empareja por SKU, nombre o variante y la IA propone cambios antes de guardar.
+            </p>
+            {folderIndex && (
+              <p className="font-medium text-foreground tabular-nums">
+                {folderMatchedSnipCount} texto(s) y {folderMatchedImgCount} foto(s) emparejadas ·{" "}
+                {folderAmbiguousSnips.length + folderAmbiguousImgs.length} por confirmar ·{" "}
+                {folderUnmatchedSnips.length + folderUnmatchedImgs.length} sin coincidencia
               </p>
-            ) : (
-              diagnosis.readOnlyAlerts.map((alert) => (
-                <div
-                  key={alert.id}
-                  className="rounded-2xl border border-border bg-muted/15 p-3"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <p className="text-sm font-bold text-foreground">{alert.title}</p>
-                  </div>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{alert.detail}</p>
-                </div>
-              ))
             )}
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={folderBusy || runningBot}
+              onClick={() => folderInputRef.current?.click()}
+              className="gap-1.5 text-xs font-semibold"
+            >
+              {folderBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderOpen className="h-3.5 w-3.5" />}
+              {folderIndex ? "Cambiar carpeta" : "Subir carpeta en desorden"}
+            </Button>
+            {folderIndex && (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setShowUnmatched((v) => !v)}
+                  className="text-xs"
+                >
+                  {showUnmatched ? "Ocultar sin coincidencia" : "Ver sin coincidencia"}
+                </Button>
+                {isSuperAdmin && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={runningBot || (folderMatchedSnipCount === 0 && folderMatchedImgCount === 0)}
+                    onClick={() => void analyzeFolderWithAi()}
+                    className="gap-1.5 bg-[var(--brand-teal-deep)] text-xs font-semibold text-white hover:opacity-90"
+                  >
+                    {runningBot ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                    Analizar carpeta con IA
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setFolderIndex(null)}
+                  className="text-xs text-muted-foreground"
+                >
+                  Limpiar carpeta
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
 
-      {/* Consola de instrucciones al agente */}
-      <Card className="rounded-3xl border-border">
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-lg font-black">
-                <Bot className="h-5 w-5 text-[var(--brand-teal-deep)]" />
-                Instrucción al Agente de Configuración
-              </CardTitle>
-              <CardDescription className="mt-1">
-                Pídele qué revisar o mejorar en tu página. Cada propuesta pasa por filtros anti-proveedores y lista blanca estricta antes de mostrarse.
-              </CardDescription>
+        {folderIndex && (
+          <div className="space-y-3">
+
+          {folderIndex.warnings.length > 0 && (
+            <div className="space-y-1 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+              {folderIndex.warnings.map((w, i) => (
+                <p key={i}>{w}</p>
+              ))}
             </div>
-            {isSuperAdmin && undoSnapshot && (
+          )}
+
+          {(folderAmbiguousSnips.length > 0 || folderAmbiguousImgs.length > 0) && (
+            <div className="space-y-2 border-t border-border pt-3">
+              <p className="text-xs font-semibold text-foreground">
+                Coincidencias por confirmar ({folderAmbiguousSnips.length + folderAmbiguousImgs.length})
+              </p>
+              <div className="space-y-1.5">
+                {folderAmbiguousSnips.slice(0, 10).map((sn) => (
+                  <div key={sn.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="truncate font-mono text-muted-foreground">{sn.sourceFile}</span>
+                    <select
+                      value={sn.assignedProductId ?? ""}
+                      onChange={(e) => assignSnippetProduct(sn.id, e.target.value || null)}
+                      className="h-8 max-w-xs rounded-lg border border-input bg-background px-2 text-xs"
+                    >
+                      <option value="">Asignar producto...</option>
+                      {sn.candidates.map((c) => (
+                        <option key={c.productId} value={c.productId}>
+                          {c.name} ({c.reason})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+                {folderAmbiguousImgs.slice(0, 10).map((img) => (
+                  <div key={img.key} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="flex items-center gap-2 truncate font-mono text-muted-foreground">
+                      {folderImagePreviews[img.key] && (
+                        <img src={folderImagePreviews[img.key]} alt="" className="h-7 w-7 rounded object-cover" />
+                      )}
+                      {img.filename}
+                    </span>
+                    <select
+                      value={img.assignedProductId ?? ""}
+                      onChange={(e) => assignImageProduct(img.key, e.target.value || null)}
+                      className="h-8 max-w-xs rounded-lg border border-input bg-background px-2 text-xs"
+                    >
+                      <option value="">Asignar producto...</option>
+                      {img.candidates.map((c) => (
+                        <option key={c.productId} value={c.productId}>
+                          {c.name} ({c.reason})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {showUnmatched && (folderUnmatchedSnips.length > 0 || folderUnmatchedImgs.length > 0) && (
+            <div className="space-y-2 border-t border-border pt-3">
+              <p className="text-xs font-semibold text-foreground">
+                Sin coincidencia automática ({folderUnmatchedSnips.length + folderUnmatchedImgs.length})
+              </p>
+              <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1 text-xs">
+                {folderUnmatchedSnips.slice(0, 30).map((sn) => (
+                  <div key={sn.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="truncate font-mono text-muted-foreground">{sn.sourceFile}</span>
+                    <select
+                      value=""
+                      onChange={(e) => assignSnippetProduct(sn.id, e.target.value || null)}
+                      className="h-7 max-w-xs rounded-md border border-input bg-background px-2 text-xs"
+                    >
+                      <option value="">Elegir producto manualmente...</option>
+                      {products.filter((p) => p.active && !p.absorbed_by).slice(0, 200).map((p) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+                {folderUnmatchedImgs.slice(0, 30).map((img) => (
+                  <div key={img.key} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 truncate font-mono text-muted-foreground">
+                      {folderImagePreviews[img.key] && (
+                        <img src={folderImagePreviews[img.key]} alt="" className="h-6 w-6 rounded object-cover" />
+                      )}
+                      {img.filename}
+                    </span>
+                    <select
+                      value=""
+                      onChange={(e) => assignImageProduct(img.key, e.target.value || null)}
+                      className="h-7 max-w-xs rounded-md border border-input bg-background px-2 text-xs"
+                    >
+                      <option value="">Elegir producto manualmente...</option>
+                      {products.filter((p) => p.active && !p.absorbed_by).slice(0, 200).map((p) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          </div>
+        )}
+      </AuditAccordionRow>
+
+      {/* #3 Bandeja de aprobación */}
+      <AuditAccordionRow
+        id="audit-row-proposals"
+        badgeNumber={3}
+        icon={ClipboardCheck}
+        title="Bandeja de aprobación"
+        summary={proposalsSummary}
+        highlightSummary={proposals.length > 0}
+        isOpen={expandedSections.has("proposals")}
+        onToggle={() => onToggleSection("proposals")}
+      >
+        {proposals.length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            Todavía no hay propuestas pendientes. Ejecuta <strong className="text-foreground">IA textos</strong>, <strong className="text-foreground">Completar lote</strong> o <strong className="text-foreground">Analizar carpeta con IA</strong> para revisar cambios Antes / Después aquí.
+          </p>
+        ) : (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs text-muted-foreground tabular-nums">
+                Seleccionado: {selectedStats.fields} campo(s)
+                {selectedStats.images ? ` y ${selectedStats.images} foto(s)` : ""} en {selectedStats.products} producto(s).
+                {selectedStats.commercial > 0 && (
+                  <span className="ml-1 font-medium text-amber-700 dark:text-amber-400">
+                    Incluye {selectedStats.commercial} cambio(s) comercial(es).
+                  </span>
+                )}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={undoing}
-                onClick={() => setConfirmUndoOpen(true)}
-                className="gap-1.5 rounded-full text-xs font-bold"
+                className="text-xs"
+                onClick={() => {
+                  const next: Record<string, boolean> = {};
+                  for (const p of proposals) {
+                    next[p.id] = p.kind === "product_update" ? !isCommercialProductField(p.field) : true;
+                  }
+                  setSelectedIds(next);
+                }}
               >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Deshacer último lote ({undoSnapshot.entries.length})
+                Marcar seguros
               </Button>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={agentMode === "site_and_menu" ? "default" : "outline"}
-              onClick={() => setAgentMode("site_and_menu")}
-              className="rounded-full text-xs font-bold"
-            >
-              Página y menús
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={agentMode === "products_batch" ? "default" : "outline"}
-              onClick={() => setAgentMode("products_batch")}
-              className="rounded-full text-xs font-bold"
-            >
-              Lote de productos (máx. {AGENT_PRODUCT_BATCH_SIZE})
-            </Button>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {QUICK_COMMANDS.map((cmd) => (
               <Button
-                key={cmd.label}
                 type="button"
                 size="sm"
                 variant="ghost"
+                className="text-xs"
                 onClick={() => {
-                  setAgentMode(cmd.mode);
-                  setInstruction(cmd.prompt);
+                  setProposals([]);
+                  setSelectedIds({});
+                  setEditedAfter({});
                 }}
-                className="h-7 rounded-full border border-border px-3 text-xs"
               >
-                {cmd.label}
+                Limpiar bandeja
               </Button>
-            ))}
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="agent-instruction" className="text-xs font-bold">
-              ¿Qué quieres analizar o ajustar?
-            </Label>
-            <Textarea
-              id="agent-instruction"
-              value={instruction}
-              onChange={(e) => setInstruction(e.target.value)}
-              rows={3}
-              placeholder="Ej: Corrige los textos cortados de Nosotros y SEO de Servicios, o completa el short de 5 productos."
-              className="text-sm"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-1">
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <ShieldCheck className="h-4 w-4 text-[var(--brand-teal-deep)]" />
-                {providerUsed
-                  ? `Última ejecución con: ${providerUsed}`
-                  : "Usa tus proveedores configurados en Panel → Kiara IA."}
-              </p>
-              {agentMode === "products_batch" && diagnosis.productIdsNeedingText.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span>
-                    Lote {safeBatchIndex + 1} de {totalBatches} ({currentBatchIds.length} producto(s))
-                  </span>
-                  {totalBatches > 1 && (
-                    <>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={safeBatchIndex <= 0 || running}
-                        onClick={() => setBatchIndex((i) => Math.max(0, i - 1))}
-                        className="h-6 px-2 text-xs"
-                      >
-                        Anterior
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={safeBatchIndex >= totalBatches - 1 || running}
-                        onClick={() => setBatchIndex((i) => Math.min(totalBatches - 1, i + 1))}
-                        className="h-6 px-2 text-xs"
-                      >
-                        Siguiente lote
-                      </Button>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-            <Button
-              type="button"
-              disabled={!isSuperAdmin || running}
-              onClick={() =>
-                void invokeAgent(
-                  agentMode,
-                  instruction,
-                  agentMode === "products_batch" ? currentBatchIds : undefined,
-                )
-              }
-              className="gap-2 rounded-full bg-[var(--brand-wine)] font-bold text-white hover:opacity-90"
-            >
-              {running ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Sparkles className="h-4 w-4" />
-              )}
-              Generar propuestas
-            </Button>
-          </div>
-
-          {rejectedInfo && (
-            <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-800 dark:text-amber-200">
-              Se descartaron automáticamente <strong>{rejectedInfo.count}</strong> propuesta(s) fuera de las reglas de seguridad: {rejectedInfo.reasons.slice(0, 3).join(" · ")}.
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Lista de propuestas con Antes / Después */}
-      {proposals.length > 0 && (
-        <Card className="rounded-3xl border-border">
-          <CardHeader className="pb-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <CardTitle className="text-lg font-black">
-                  Propuestas pendientes de aprobación ({proposals.length})
-                </CardTitle>
-                <CardDescription>
-                  Marca solo las que apruebes. Puedes editar el texto &ldquo;Después&rdquo; antes de guardar.
-                </CardDescription>
-              </div>
               {isSuperAdmin && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      const allSelected = selectedProposals.length === proposals.length;
-                      const next: Record<string, boolean> = {};
-                      if (!allSelected) {
-                        for (const p of proposals) next[p.id] = true;
-                      }
-                      setSelectedIds(next);
-                    }}
-                    className="rounded-full text-xs"
-                  >
-                    {selectedProposals.length === proposals.length
-                      ? "Desmarcar todo"
-                      : "Marcar todo"}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={selectedProposals.length === 0 || applying}
-                    onClick={() => setConfirmApplyOpen(true)}
-                    className="gap-2 rounded-full bg-[var(--brand-teal-deep)] font-bold text-white hover:opacity-90"
-                  >
-                    {applying && <Loader2 className="h-4 w-4 animate-spin" />}
-                    Aplicar seleccionadas ({selectedProposals.length})
-                  </Button>
-                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={selectedProposals.length === 0 || applying}
+                  onClick={() => setConfirmApplyOpen(true)}
+                  className="gap-1.5 bg-[var(--brand-teal-deep)] text-xs font-semibold text-white hover:opacity-90"
+                >
+                  {applying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Aplicar selección ({selectedProposals.length})
+                </Button>
               )}
             </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
+          </div>
+
+          <div className="space-y-3 border-t border-border pt-3">
             {proposals.map((prop) => {
-              const badge = proposalBadge(prop);
               const checked = Boolean(selectedIds[prop.id]);
-              const isMenuCreate = prop.kind === "menu_create";
-              const taxonomyLabel = (field: "category_id" | "brand_id", id: string) => {
-                if (!id) return "(sin asignar)";
-                const name = field === "category_id" ? catNameById.get(id) : brandNameById.get(id);
-                return name ? `${name} (${id.slice(0, 8)}…)` : id;
-              };
-              const afterDisplay =
+              if (prop.kind === "folder_image") {
+                const mode = imageModes[prop.id] ?? prop.mode;
+                return (
+                  <div
+                    key={prop.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background/60 p-3"
+                  >
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => setSelectedIds((prev) => ({ ...prev, [prop.id]: e.target.checked }))}
+                        className="h-4 w-4 accent-[var(--brand-teal-deep)]"
+                      />
+                      {folderImagePreviews[prop.localFileKey] && (
+                        <img
+                          src={folderImagePreviews[prop.localFileKey]}
+                          alt={prop.filename}
+                          className="h-12 w-12 shrink-0 rounded-lg border border-border object-cover"
+                        />
+                      )}
+                      <div className="min-w-0 text-xs">
+                        <p className="font-semibold text-foreground">
+                          {prop.name}
+                          {prop.variantName ? ` · ${prop.variantName}` : ""}
+                        </p>
+                        <p className="text-muted-foreground">
+                          Foto local · <span className="font-mono">{prop.filename}</span>
+                        </p>
+                        {prop.warning && (
+                          <p className="text-amber-600 dark:text-amber-400">{prop.warning}</p>
+                        )}
+                      </div>
+                    </label>
+                    <select
+                      value={mode}
+                      onChange={(e) =>
+                        setImageModes((prev) => ({
+                          ...prev,
+                          [prop.id]: e.target.value as "replace_cover" | "add_gallery",
+                        }))
+                      }
+                      className="h-8 rounded-lg border border-input bg-background px-2 text-xs"
+                    >
+                      <option value="replace_cover">Reemplazar portada</option>
+                      <option value="add_gallery">Añadir a galería</option>
+                    </select>
+                  </div>
+                );
+              }
+
+              const isCommercial = isCommercialProductField(prop.field);
+              const afterValue = editedAfter[prop.id] !== undefined ? editedAfter[prop.id] : prop.after;
+              const liveValidation =
                 editedAfter[prop.id] !== undefined
-                  ? editedAfter[prop.id]
-                  : isMenuCreate
-                    ? prop.label
-                    : prop.after;
-              const menuTargetLabel = isMenuCreate
-                ? prop.target_kind === "category"
-                  ? `Categoría: ${catNameById.get(prop.category_id ?? "") ?? prop.category_id ?? "—"}`
-                  : prop.target_kind === "service"
-                    ? `Servicio: ${prop.service_anchor ?? "—"}`
-                    : `Página: ${prop.site_page ?? "—"}`
-                : "";
+                  ? sanitizeEditedProposalValue(prop, afterValue, editCtx)
+                  : null;
+              const editError = liveValidation && !liveValidation.ok ? liveValidation.error : null;
+              const liveMentions =
+                liveValidation && liveValidation.ok ? liveValidation.remainingBrandMentions : [];
 
               return (
                 <div
                   key={prop.id}
-                  className="space-y-3 rounded-2xl border border-border bg-background/60 p-4"
+                  className="space-y-2.5 rounded-xl border border-border bg-background/60 p-3"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5">
                       <input
                         type="checkbox"
                         checked={checked}
-                        onChange={(e) =>
-                          setSelectedIds((prev) => ({ ...prev, [prop.id]: e.target.checked }))
-                        }
+                        onChange={(e) => setSelectedIds((prev) => ({ ...prev, [prop.id]: e.target.checked }))}
                         className="mt-1 h-4 w-4 accent-[var(--brand-teal-deep)]"
                       />
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-bold uppercase text-foreground">
-                            {badge.label}
+                      <div className="min-w-0 space-y-0.5 text-xs">
+                        <p className="font-semibold text-foreground">
+                          {prop.name}
+                          {prop.variantName ? ` · Variante: ${prop.variantName}` : ""}
+                          <span className="font-normal text-muted-foreground">
+                            {" "}· {FIELD_DISPLAY_LABELS[prop.field]}
+                            {prop.origin === "folder" ? " · Carpeta" : " · Bot"}
+                            {prop.sourceFile ? ` · ${prop.sourceFile}` : ""}
                           </span>
-                          <span
-                            className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
-                              prop.confidence === "alta"
-                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                : prop.confidence === "media"
-                                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                                  : "bg-destructive/15 text-destructive"
-                            }`}
-                          >
-                            Confianza {prop.confidence}
-                          </span>
-                          <p className="font-bold text-foreground">{badge.target}</p>
-                        </div>
-                        <p className="text-xs text-muted-foreground">{prop.reason}</p>
-                        {prop.warning && (
-                          <p className="text-xs text-amber-600 dark:text-amber-400">
-                            {prop.warning}
+                        </p>
+                        <p className="text-muted-foreground">{prop.reason}</p>
+                        {isCommercial && (
+                          <p className="font-medium text-amber-700 dark:text-amber-400">
+                            Cambio comercial (desmarcado por defecto): verifica antes de aprobar.
                           </p>
+                        )}
+                        {prop.warning && !isCommercial && (
+                          <p className="text-amber-600 dark:text-amber-400">{prop.warning}</p>
+                        )}
+                        {liveMentions.length > 0 && (
+                          <p className="font-medium text-amber-700 dark:text-amber-400">
+                            Atención: sigue apareciendo mención a proveedor ({liveMentions.join(", ")}).
+                          </p>
+                        )}
+                        {editError && (
+                          <p className="font-medium text-destructive">{editError}</p>
                         )}
                       </div>
                     </label>
                   </div>
 
-                  {isMenuCreate ? (
-                    <div className="grid gap-3 rounded-xl border border-border bg-muted/20 p-3 text-xs md:grid-cols-2">
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">
-                          Etiqueta (editable)
-                        </Label>
-                        <Textarea
-                          value={afterDisplay}
-                          onChange={(e) =>
-                            setEditedAfter((prev) => ({ ...prev, [prop.id]: e.target.value }))
-                          }
-                          rows={1}
-                          className="text-xs"
-                        />
+                  {prop.field === "category_id" || prop.field === "brand_id" ? (
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="rounded-lg border border-border bg-muted/30 px-2.5 py-2 text-xs text-muted-foreground">
+                        Antes: {prop.before
+                          ? (prop.field === "category_id" ? catNameById.get(prop.before) : brandNameById.get(prop.before)) ?? prop.before
+                          : "(sin asignar)"}
                       </div>
-                      <div className="space-y-1 text-muted-foreground">
-                        <p>
-                          <strong className="text-foreground">Destino:</strong> {menuTargetLabel}
-                        </p>
-                        <p>
-                          <strong className="text-foreground">Slug:</strong>{" "}
-                          <code className="font-mono">{prop.slug}</code> ·{" "}
-                          <strong className="text-foreground">Orden:</strong> {prop.display_order}
-                        </p>
-                        <p>
-                          <strong className="text-foreground">Padre:</strong>{" "}
-                          {prop.parent_id ? menuLabelById.get(prop.parent_id) ?? prop.parent_id : "Raíz"}
-                        </p>
-                      </div>
+                      <select
+                        value={afterValue}
+                        onChange={(e) => setEditedAfter((prev) => ({ ...prev, [prop.id]: e.target.value }))}
+                        className="h-9 rounded-lg border border-input bg-background px-2.5 text-xs"
+                      >
+                        <option value="">(sin asignar)</option>
+                        {(prop.field === "category_id"
+                          ? categories.filter((c) => c.is_active)
+                          : brands.filter((b) => b.is_active)
+                        ).map((item) => (
+                          <option key={item.id} value={item.id}>{item.name}</option>
+                        ))}
+                      </select>
                     </div>
-                  ) : prop.kind === "product_update" &&
-                    (prop.field === "category_id" || prop.field === "brand_id") ? (
-                    <div className="grid gap-3 md:grid-cols-2">
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Antes (actual)</Label>
-                        <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                          {taxonomyLabel(prop.field, prop.before)}
-                        </div>
+                  ) : prop.field === "quote_only" ? (
+                    <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
+                      <div className="rounded-lg border border-border bg-muted/30 px-2.5 py-2 text-muted-foreground">
+                        Antes: {prop.before === "true" ? "Solo cotización" : "Compra directa"}
                       </div>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">
-                          Después (seleccionable)
-                        </Label>
-                        <select
-                          value={afterDisplay}
-                          onChange={(e) =>
-                            setEditedAfter((prev) => ({ ...prev, [prop.id]: e.target.value }))
-                          }
-                          className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-xs"
-                        >
-                          <option value="">(sin asignar)</option>
-                          {(prop.field === "category_id"
-                            ? categories.filter((c) => c.is_active)
-                            : brands.filter((b) => b.is_active)
-                          ).map((item) => (
-                            <option key={item.id} value={item.id}>
-                              {item.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                      <select
+                        value={afterValue}
+                        onChange={(e) => setEditedAfter((prev) => ({ ...prev, [prop.id]: e.target.value }))}
+                        className="h-9 rounded-lg border border-input bg-background px-2.5 text-xs"
+                      >
+                        <option value="false">Compra directa</option>
+                        <option value="true">Solo cotización</option>
+                      </select>
                     </div>
                   ) : (
-                    <div className="grid gap-3 md:grid-cols-2">
+                    <div className="grid gap-2.5 md:grid-cols-2">
                       <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Antes (actual)</Label>
+                        <Label className="text-[11px] text-muted-foreground">Antes</Label>
                         <Textarea
                           readOnly
-                          value={prop.before || "(vacío)"}
-                          rows={Math.min(6, Math.max(2, prop.before.split("\n").length))}
-                          className="bg-muted/40 font-mono text-xs"
+                          value={
+                            prop.field === "price_cop" && prop.before
+                              ? formatCop(prop.before)
+                              : prop.before || "(vacío)"
+                          }
+                          rows={prop.field === "price_cop" || prop.field === "stock" || prop.field === "sku" ? 1 : 3}
+                          className="bg-muted/30 font-mono text-xs tabular-nums"
                         />
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">
-                          Después (editable)
-                        </Label>
+                        <Label className="text-[11px] text-muted-foreground">Después (editable)</Label>
                         <Textarea
-                          value={afterDisplay}
-                          onChange={(e) =>
-                            setEditedAfter((prev) => ({ ...prev, [prop.id]: e.target.value }))
-                          }
-                          rows={Math.min(6, Math.max(2, afterDisplay.split("\n").length))}
-                          className="font-mono text-xs"
+                          value={afterValue}
+                          onChange={(e) => setEditedAfter((prev) => ({ ...prev, [prop.id]: e.target.value }))}
+                          rows={prop.field === "price_cop" || prop.field === "stock" || prop.field === "sku" ? 1 : 3}
+                          className="font-mono text-xs tabular-nums"
                         />
                       </div>
                     </div>
@@ -1129,36 +1729,51 @@ export function StoreAgentSection({
                 </div>
               );
             })}
-          </CardContent>
-        </Card>
-      )}
+          </div>
+        </div>
+        )}
+      </AuditAccordionRow>
 
+      {/* #4 Limpieza de proveedores (inyectado desde CatalogAuditPanel para compartir estado) */}
+      {cleanupRow}
+
+      {/* CONFIGURACIÓN ADICIONAL (inyectado desde CatalogAuditPanel) */}
+      {additionalConfigSection}
+
+      {/* Confirmación de aplicación en lote */}
       <ConfirmDialog
         open={confirmApplyOpen}
         onOpenChange={setConfirmApplyOpen}
-        title="Confirmar cambios del agente"
-        description={`Se aplicarán ${selectedProposals.length} propuesta(s) aprobadas. Se guardará un respaldo local previo para poder revertir con "Deshacer último lote". Nunca se modifican precios, stock, pagos, botones ni imágenes.`}
-        confirmLabel="Aplicar ahora"
+        title="Confirmar cambios seleccionados"
+        description={`Se aplicarán ${selectedStats.fields} campo(s)${selectedStats.images ? ` y ${selectedStats.images} foto(s)` : ""} en ${selectedStats.products} producto(s).${selectedStats.commercial ? ` Incluye ${selectedStats.commercial} cambio(s) de precio, stock o modo cotización.` : ""} Se guardará un respaldo previo para Deshacer.`}
+        confirmLabel="Aplicar cambios"
         cancelLabel="Cancelar"
         variant="default"
         busy={applying}
-        onConfirm={() => void applySelectedProposals()}
+        onConfirm={applySelectedProposals}
       />
 
-      <ConfirmDialog
-        open={confirmUndoOpen}
-        onOpenChange={setConfirmUndoOpen}
-        title="Deshacer último lote"
-        description={
-          undoSnapshot
-            ? `Se restaurarán ${undoSnapshot.entries.length} registro(s) al valor exacto que tenían antes del último lote aplicado.`
-            : undefined
-        }
-        confirmLabel="Sí, revertir"
-        cancelLabel="Cancelar"
-        variant="destructive"
-        busy={undoing}
-        onConfirm={() => void runUndo()}
+      {/* Modal de reparación rápida de botones */}
+      <ButtonRepairModal
+        target={buttonRepairTarget}
+        onClose={() => setButtonRepairTarget(null)}
+        onConfirm={handleConfirmButtonRepair}
+        busy={savingButtons}
+      />
+
+      {/* Modal de subida directa de foto local */}
+      <LocalPhotoUploadModal
+        product={photoTarget}
+        onClose={() => setPhotoTarget(null)}
+        onUploaded={handlePhotoUploaded}
+      />
+
+      {/* Modal de ajuste rápido de precio/stock/SKU */}
+      <QuickInventoryModal
+        product={inventoryTarget}
+        onClose={() => setInventoryTarget(null)}
+        onSave={handleSaveQuickInventory}
+        busy={savingInventory}
       />
     </div>
   );

@@ -97,6 +97,11 @@ export type ExistingCatalogProduct = {
   absorbed_by: string | null;
   custom_buttons?: unknown;
   allowed_payment_method_ids?: unknown;
+  show_whatsapp?: boolean;
+  hide_default_cta?: boolean;
+  updated_at?: string | null;
+  /** Raw JSON array from DB before parseVariants strips invalid/blank-text button rows. */
+  raw_variants?: unknown;
 };
 
 export type ImportAction = "create" | "update" | "skip";

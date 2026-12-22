@@ -1,6 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
+import {
+  CATALOG_BOT_LLM_PREFS_KEY,
+  catalogBotLlmPrefsSchema,
+  DEFAULT_CATALOG_BOT_LLM_PREFS,
+  orderProvidersForCatalogBot,
+  parseCatalogBotLlmPrefs,
+  type CatalogBotLlmPrefs,
+} from "@/lib/catalog-bot-llm";
 
 export type LLMProvider = "gemini" | "groq" | "openrouter" | "custom";
 
@@ -46,24 +54,93 @@ function isSafeProviderUrl(raw: string): boolean {
   return true;
 }
 
-async function assertAdmin(context: { supabase: unknown; userId: string }) {
-  const supabase = context.supabase as {
-    from: (t: string) => {
-      select: (c: string) => {
-        eq: (
-          c: string,
-          v: string,
-        ) => { maybeSingle: () => Promise<{ data: { role: string; is_active: boolean } | null }> };
+type RoleQueryClient = {
+  from: (t: string) => {
+    select: (c: string) => {
+      eq: (c: string, v: string | boolean) => {
+        eq: (c: string, v: string | boolean) => {
+          limit: (n: number) => Promise<{
+            data: { role: string; is_active: boolean }[] | null;
+            error: { message: string } | null;
+          }>;
+        };
       };
     };
   };
-  const { data } = await supabase
+};
+
+async function assertAdmin(context: { supabase: unknown; userId: string }) {
+  const supabase = context.supabase as RoleQueryClient;
+  const { data, error } = await supabase
     .from("user_roles")
     .select("role, is_active")
     .eq("user_id", context.userId)
-    .maybeSingle();
-  if (!data || !data.is_active || (data.role !== "admin" && data.role !== "super_admin")) {
+    .eq("is_active", true)
+    .limit(10);
+  const rows = data ?? [];
+  const allowed = !error && rows.some((r) => r.role === "admin" || r.role === "super_admin");
+  if (!allowed) {
     throw new Error("Acceso denegado: Se requieren permisos de administrador");
+  }
+}
+
+async function assertSuperAdmin(context: { supabase: unknown; userId: string }) {
+  const supabase = context.supabase as {
+    from: (t: string) => {
+      select: (c: string) => {
+        eq: (c: string, v: string | boolean) => {
+          eq: (c: string, v: string | boolean) => {
+            eq: (c: string, v: string | boolean) => {
+              limit: (n: number) => Promise<{
+                data: { role: string; is_active: boolean }[] | null;
+                error: { message: string } | null;
+              }>;
+            };
+          };
+        };
+      };
+    };
+  };
+  const { data, error } = await supabase
+    .from("user_roles")
+    .select("role, is_active")
+    .eq("user_id", context.userId)
+    .eq("is_active", true)
+    .eq("role", "super_admin")
+    .limit(1);
+  if (error || !data || data.length === 0) {
+    throw new Error("Acceso denegado: Esta configuración requiere rol de Super Administrador.");
+  }
+}
+
+/**
+ * Lee las preferencias de orden de IA del Bot de Productos desde `integration_secrets`.
+ * Solo para uso en servidor (con `supabaseAdmin`).
+ */
+export async function readCatalogBotLlmPrefs(supabaseAdmin: {
+  from: (t: string) => {
+    select: (c: string) => {
+      eq: (c: string, v: string) => {
+        limit: (n: number) => Promise<{
+          data: { key: string; value: string }[] | null;
+          error: { message: string } | null;
+        }>;
+      };
+    };
+  };
+}): Promise<CatalogBotLlmPrefs> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("integration_secrets")
+      .select("key, value")
+      .eq("key", CATALOG_BOT_LLM_PREFS_KEY)
+      .limit(1);
+    if (error || !data || data.length === 0) {
+      return { ...DEFAULT_CATALOG_BOT_LLM_PREFS };
+    }
+    return parseCatalogBotLlmPrefs(data[0]?.value);
+  } catch {
+    return { ...DEFAULT_CATALOG_BOT_LLM_PREFS };
   }
 }
 
@@ -79,7 +156,7 @@ export const listLlmProviders = createServerFn({ method: "GET" })
 
     if (error) return [] as LlmProviderRow[];
 
-    return (data ?? []).map((p: any) => ({
+    return (data ?? []).map((p) => ({
       id: p.id,
       name: p.name,
       base_url: p.base_url,
@@ -91,6 +168,83 @@ export const listLlmProviders = createServerFn({ method: "GET" })
       system_prompt: p.system_prompt,
       max_tokens: p.max_tokens,
     })) as LlmProviderRow[];
+  });
+
+export const getCatalogBotLlmConfig = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertSuperAdmin(context as never);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const [{ data, error }, prefs] = await Promise.all([
+      supabaseAdmin
+        .from("llm_providers")
+        .select("id, name, base_url, model, priority, is_active, api_key, temperature, system_prompt, max_tokens")
+        .order("priority", { ascending: true })
+        .order("created_at", { ascending: true }),
+      readCatalogBotLlmPrefs(supabaseAdmin as never),
+    ]);
+
+    const rawRows: LlmProviderRow[] = error
+      ? []
+      : (data ?? []).map((p) => ({
+          id: p.id,
+          name: p.name,
+          base_url: p.base_url,
+          model: p.model,
+          priority: p.priority,
+          is_active: p.is_active,
+          has_key: Boolean(p.api_key),
+          temperature: Number(p.temperature ?? 0.2),
+          system_prompt: p.system_prompt,
+          max_tokens: p.max_tokens,
+        }));
+
+    return {
+      prefs,
+      providers: orderProvidersForCatalogBot(rawRows, prefs),
+      kiaraProviders: rawRows,
+    };
+  });
+
+export const saveCatalogBotLlmPrefs = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data: unknown) => catalogBotLlmPrefsSchema.parse(data))
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context as never);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // Validar que los IDs enviados correspondan a proveedores reales para mantener limpio el registro.
+    const validIds: string[] = [];
+    if (data.providerOrder.length > 0) {
+      const { data: existing } = await supabaseAdmin
+        .from("llm_providers")
+        .select("id")
+        .in("id", data.providerOrder);
+      const allowedSet = new Set((existing ?? []).map((r) => r.id));
+      const seen = new Set<string>();
+      for (const id of data.providerOrder) {
+        if (allowedSet.has(id) && !seen.has(id)) {
+          seen.add(id);
+          validIds.push(id);
+        }
+      }
+    }
+
+    const clean: CatalogBotLlmPrefs = {
+      useKiaraOrder: data.useKiaraOrder,
+      providerOrder: validIds,
+    };
+
+    const { error } = await supabaseAdmin.from("integration_secrets").upsert(
+      {
+        key: CATALOG_BOT_LLM_PREFS_KEY,
+        value: JSON.stringify(clean),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "key" },
+    );
+    if (error) throw new Error(error.message);
+    return { ok: true as const, prefs: clean };
   });
 
 export const saveLlmProvider = createServerFn({ method: "POST" })
@@ -113,14 +267,14 @@ export const saveLlmProvider = createServerFn({ method: "POST" })
     };
 
     if (data.id) {
-      const { error } = await supabaseAdmin.from("llm_providers").update(payload as any).eq("id", data.id);
+      const { error } = await supabaseAdmin.from("llm_providers").update(payload as never).eq("id", data.id);
       if (error) throw new Error(error.message);
       return { ok: true, id: data.id };
     }
 
     const { data: inserted, error } = await supabaseAdmin
       .from("llm_providers")
-      .insert(payload as any)
+      .insert(payload as never)
       .select("id")
       .single();
 
@@ -188,6 +342,7 @@ export const testLlmProvider = createServerFn({ method: "POST" })
       const res = await fetch(url, {
         method: "POST",
         redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
         headers: {
           "Content-Type": "application/json",
           ...(prov.api_key ? { Authorization: `Bearer ${prov.api_key}` } : {}),
@@ -201,12 +356,23 @@ export const testLlmProvider = createServerFn({ method: "POST" })
 
       const elapsed = Date.now() - start;
       if (!res.ok) {
-        const text = await res.text();
-        return { ok: false, ms: elapsed, message: `HTTP ${res.status}: ${text.slice(0, 150)}` };
+        await res.body?.cancel().catch(() => undefined);
+        const reason =
+          res.status === 401 || res.status === 403
+            ? "credenciales inválidas o sin permiso"
+            : res.status === 429
+              ? "límite de uso alcanzado (429)"
+              : `HTTP ${res.status}`;
+        return { ok: false, ms: elapsed, message: reason };
       }
 
       return { ok: true, ms: elapsed, message: "Conexión exitosa" };
     } catch (e) {
-      return { ok: false, ms: Date.now() - start, message: (e as Error).message };
+      const name = e instanceof Error ? e.name : "";
+      return {
+        ok: false,
+        ms: Date.now() - start,
+        message: name === "TimeoutError" || name === "AbortError" ? "Tiempo de espera agotado" : "Error de conexión",
+      };
     }
   });
