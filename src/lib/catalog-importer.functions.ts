@@ -62,6 +62,7 @@ async function safeFetchPublic(
     });
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get("location");
+      await res.body?.cancel().catch(() => undefined);
       if (!location || hop === MAX_REDIRECTS) {
         throw new Error("El sitio devolvió demasiadas redirecciones o una redirección no válida.");
       }
@@ -85,19 +86,26 @@ async function readBoundedText(res: Response, maxBytes: number): Promise<string>
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel();
+    if (!value || value.byteLength === 0) continue;
+    const remaining = maxBytes - total;
+    if (remaining <= 0) {
+      await reader.cancel().catch(() => undefined);
+      break;
+    }
+    if (value.byteLength >= remaining) {
+      chunks.push(value.subarray(0, remaining));
+      total += remaining;
+      await reader.cancel().catch(() => undefined);
       break;
     }
     chunks.push(value);
+    total += value.byteLength;
   }
   const merged = new Uint8Array(total);
   let offset = 0;
   for (const c of chunks) {
-    const slice = offset + c.byteLength > total ? c.subarray(0, total - offset) : c;
-    merged.set(slice, offset);
-    offset += slice.byteLength;
+    merged.set(c, offset);
+    offset += c.byteLength;
   }
   return new TextDecoder("utf-8", { fatal: false }).decode(merged);
 }

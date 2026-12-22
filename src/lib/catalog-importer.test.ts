@@ -92,6 +92,9 @@ describe("catalog-importer", () => {
       '<p>Hola</p><script>alert(1)</script><iframe src="https://evil.test"></iframe><ul><li onclick="x()">Item</li></ul>',
     );
     expect(clean).toBe("<p>Hola</p><ul><li>Item</li></ul>");
+
+    const unclosed = sanitizeProductHtml("<p>Seguro</p><script>alert('sin cierre')");
+    expect(unclosed).toBe("<p>Seguro</p>");
   });
 
   it("parsea JSON de AI Studio aunque venga envuelto en bloque markdown", () => {
@@ -319,5 +322,61 @@ Aquí tienes el resultado:
     const mergedButtons = updatePayload.custom_buttons as { id: string; text: string; action_type: string }[];
     expect(mergedButtons.map((b) => b.id)).toContain("btn-1");
     expect(mergedButtons.map((b) => b.action_type)).toEqual(["link", "whatsapp", "add_to_cart"]);
+  });
+
+  it("no desactiva quote_only ni agrega carrito al actualizar un producto solo cotización salvo que se marque", () => {
+    const quoteOnlyExisting: ExistingCatalogProduct[] = [
+      {
+        ...existingProducts[0],
+        quote_only: true,
+        custom_buttons: [],
+      },
+    ];
+    const parsed = parseAiCatalogJson(
+      JSON.stringify({
+        products: [
+          {
+            name: "Resina Elegoo Lavable en Agua 1000g",
+            slug: "resina-elegoo-lavable-en-agua",
+            price_cop: 95000,
+            stock: 4,
+            sku: "",
+            short: "",
+            description: "",
+            specs: [],
+            variant_label: "Color",
+            variants: [],
+            quote_only: false,
+            featured: false,
+            needs_review: false,
+          },
+        ],
+      }),
+    );
+
+    const preview = buildImportPreview(parsed.products, quoteOnlyExisting, categories, brands);
+    expect(preview[0].action).toBe("update");
+    expect(preview[0].updateFields.quoteOnly).toBe(false);
+
+    const safePatch = buildSafeProductPayload(
+      { ...preview[0], quickBuy: { whatsapp: true, cart: true } },
+      [],
+    );
+    expect("quote_only" in safePatch).toBe(false);
+    expect(safePatch.sku).toBe("ELG-WASH");
+    const safeButtons = safePatch.custom_buttons as { action_type: string }[];
+    expect(safeButtons.map((b) => b.action_type)).toEqual(["whatsapp"]);
+
+    const explicitPatch = buildSafeProductPayload(
+      {
+        ...preview[0],
+        updateFields: { ...preview[0].updateFields, quoteOnly: true },
+        quickBuy: { whatsapp: true, cart: true },
+      },
+      [],
+    );
+    expect(explicitPatch.quote_only).toBe(false);
+    const explicitButtons = explicitPatch.custom_buttons as { action_type: string }[];
+    expect(explicitButtons.map((b) => b.action_type)).toEqual(["whatsapp", "add_to_cart"]);
   });
 });

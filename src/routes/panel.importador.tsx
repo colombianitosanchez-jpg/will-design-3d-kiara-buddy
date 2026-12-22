@@ -467,14 +467,22 @@ function CatalogImporterPage() {
   async function resolveAndUploadImages(
     urls: string[],
     localKeys: string[],
+    uploadedLocalCache?: Map<string, string>,
   ): Promise<{ uploaded: string[]; warnings: string[] }> {
     const uploaded: string[] = [];
     const warnings: string[] = [];
 
     for (const key of localKeys) {
+      const cached = uploadedLocalCache?.get(key);
+      if (cached) {
+        uploaded.push(cached);
+        continue;
+      }
       const f = localFilesByKey[key];
       if (!f) continue;
-      uploaded.push(await uploadProductImage(f));
+      const uploadedUrl = await uploadProductImage(f);
+      uploadedLocalCache?.set(key, uploadedUrl);
+      uploaded.push(uploadedUrl);
     }
     for (const url of urls) {
       try {
@@ -515,9 +523,11 @@ function CatalogImporterPage() {
           const variantUploaded: Record<number, string[]> = {};
 
           if (shouldUploadImages) {
+            const localUploadCache = new Map<string, string>();
             const pImg = await resolveAndUploadImages(
               item.selectedImageUrls,
               item.selectedLocalFileKeys,
+              localUploadCache,
             );
             parentUploaded = pImg.uploaded;
             result.imagesUploaded += parentUploaded.length;
@@ -527,13 +537,17 @@ function CatalogImporterPage() {
               const v = item.draft.variants[vi];
               if (!v.is_active) continue;
               if (!v.image_candidates.length && !(v.local_file_keys?.length ?? 0)) continue;
+              const reusedCount = (v.local_file_keys ?? []).filter((k) =>
+                localUploadCache.has(k),
+              ).length;
               const vImg = await resolveAndUploadImages(
                 v.image_candidates.slice(0, 2),
                 v.local_file_keys ?? [],
+                localUploadCache,
               );
               if (vImg.uploaded.length) {
                 variantUploaded[vi] = vImg.uploaded;
-                result.imagesUploaded += vImg.uploaded.length;
+                result.imagesUploaded += Math.max(0, vImg.uploaded.length - reusedCount);
               }
             }
           }
@@ -1081,6 +1095,7 @@ function CatalogImporterPage() {
                                 ["images", "Imágenes"],
                                 ["variants", "Variantes"],
                                 ["featured", "Destacado"],
+                                ["quoteOnly", "Solo cotización"],
                               ] as const
                             ).map(([key, label]) => (
                               <label key={key} className="flex cursor-pointer items-center gap-1.5 font-medium">
@@ -1140,7 +1155,6 @@ function CatalogImporterPage() {
                               updateItem(item.draft.tempId, (it) => ({
                                 ...it,
                                 draft: { ...it.draft, price_cop: nextPrice },
-                                active: nextPrice > 0 || it.draft.quote_only,
                                 warnings:
                                   nextPrice > 0
                                     ? it.warnings.filter((w) => w.code !== "price_zero")

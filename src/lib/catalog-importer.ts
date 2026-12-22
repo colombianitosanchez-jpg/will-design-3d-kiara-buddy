@@ -146,6 +146,7 @@ export type ImportPreviewItem = {
     taxonomy: boolean;
     variants: boolean;
     featured: boolean;
+    quoteOnly: boolean;
   };
 };
 
@@ -301,7 +302,8 @@ export function sanitizeProductHtml(raw: string | null | undefined): string {
   if (!input) return "";
 
   const strippedBlocks = input
-    .replace(/<(script|style|iframe|object|embed|noscript|svg)[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(script|style|iframe|object|embed|noscript|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(script|style|iframe|object|embed|noscript|svg)\b[^>]*>[\s\S]*$/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "");
 
   const allowed = new Set([
@@ -789,6 +791,7 @@ export function buildImportPreview(
         taxonomy: Boolean(cat.id || br.id),
         variants: draft.variants.length > 0,
         featured: false,
+        quoteOnly: false,
       },
     };
   });
@@ -871,10 +874,12 @@ export function buildSafeProductPayload(
   if (item.action === "update" && matchedProduct) {
     const patch: Record<string, unknown> = {
       name: draft.name.trim() || matchedProduct.name,
-      sku: draft.sku ?? matchedProduct.sku,
+      sku: draft.sku?.trim() || matchedProduct.sku,
       kiara_tip: draft.kiara_tip.trim() || matchedProduct.kiara_tip,
-      quote_only: draft.quote_only,
     };
+    if (item.updateFields.quoteOnly) {
+      patch.quote_only = draft.quote_only;
+    }
     if (item.updateFields.price && draft.price_cop > 0) patch.price_cop = Math.round(draft.price_cop);
     if (item.updateFields.stock) patch.stock = Math.max(0, Math.round(draft.stock));
     if (item.updateFields.short && draft.short.trim()) patch.short = draft.short.trim();
@@ -897,9 +902,12 @@ export function buildSafeProductPayload(
       );
     }
     if (item.updateFields.featured) patch.featured = draft.featured;
+    const effectiveQuoteOnly = item.updateFields.quoteOnly
+      ? draft.quote_only
+      : matchedProduct.quote_only;
     const existingButtons = parseProductButtons(matchedProduct.custom_buttons);
     const mergedButtons = applyQuickBuyButtons(existingButtons, item.quickBuy, {
-      quoteOnly: draft.quote_only,
+      quoteOnly: effectiveQuoteOnly,
       mode: "merge",
     });
     if (mergedButtons.addedWhatsapp || mergedButtons.addedCart) {

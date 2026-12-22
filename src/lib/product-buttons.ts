@@ -420,6 +420,66 @@ export function getQuickBuyButtonState(buttons: ProductButton[]): {
 }
 
 /**
+ * Indica si un botón `whatsapp` o `add_to_cart` tiene personalización propia
+ * (texto, mensaje, foto, número, colores, estilos o no fue creado por el control rápido).
+ */
+export function isCustomizedQuickBuyButton(button: ProductButton): boolean {
+  const hasVisualOverride =
+    Boolean(button.custom_hex?.trim()) ||
+    Boolean(button.color_id?.trim()) ||
+    Boolean(button.text_color?.trim()) ||
+    Boolean(button.media_url?.trim()) ||
+    Boolean(button.icon_url?.trim()) ||
+    button.show_on_card === false;
+
+  if (button.action_type === "whatsapp") {
+    return (
+      !button.id.startsWith("quick-wa-") ||
+      button.text.trim() !== "Comprar" ||
+      Boolean(button.whatsapp_message?.trim()) ||
+      Boolean(button.whatsapp_image_url?.trim()) ||
+      Boolean(button.action_value?.trim()) ||
+      button.capture_order === false ||
+      hasVisualOverride
+    );
+  }
+  if (button.action_type === "add_to_cart") {
+    return (
+      !button.id.startsWith("quick-cart-") ||
+      button.text.trim() !== "🛒" ||
+      hasVisualOverride
+    );
+  }
+  return false;
+}
+
+/**
+ * Calcula qué botones rápidos se eliminarían en modo `sync` y si conviene
+ * pedir confirmación previa al usuario (cuando hay botones personalizados o múltiples).
+ */
+export function getQuickBuyRemovalImpact(
+  existing: ProductButton[],
+  selection: Partial<QuickBuySelection>,
+): {
+  buttonsToRemove: ProductButton[];
+  customizedToRemove: ProductButton[];
+  requiresConfirmation: boolean;
+} {
+  const waRemoving =
+    selection.whatsapp === false ? existing.filter((b) => b.action_type === "whatsapp") : [];
+  const cartRemoving =
+    selection.cart === false ? existing.filter((b) => b.action_type === "add_to_cart") : [];
+  const buttonsToRemove = [...waRemoving, ...cartRemoving];
+  const customizedToRemove = buttonsToRemove.filter(isCustomizedQuickBuyButton);
+  const hasDuplicates = waRemoving.length > 1 || cartRemoving.length > 1;
+  return {
+    buttonsToRemove,
+    customizedToRemove,
+    requiresConfirmation: customizedToRemove.length > 0 || hasDuplicates,
+  };
+}
+
+/**
  * Agrega (o sincroniza) los botones rápidos sin dañar otros botones existentes
  * (`link`, `checkout`, `order_request`) ni duplicar acciones.
  *

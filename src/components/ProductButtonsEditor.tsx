@@ -10,6 +10,7 @@ import { useSiteContent } from "@/hooks/use-site-content";
 import { getActiveTheme } from "@/lib/theme";
 import { UnifiedButton } from "@/components/UnifiedButton";
 import { QuickBuyButtonsControl } from "@/components/QuickBuyButtonsControl";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { MediaDropZone } from "@/components/MediaDropZone";
 import { SITE_INTERNAL_PAGES } from "@/lib/site-pages";
 import { accentPalette } from "@/lib/hero-stats";
@@ -17,11 +18,13 @@ import {
   applyQuickBuyButtons,
   BUTTON_ICON_SHAPES,
   getQuickBuyButtonState,
+  getQuickBuyRemovalImpact,
   ICON_SHAPE_LABELS,
   type ButtonIconShape,
   newProductButton,
   type ProductButton,
   type ButtonAnimationType,
+  type QuickBuySelection,
 } from "@/lib/product-buttons";
 import {
   DndContext,
@@ -85,7 +88,20 @@ export function ProductButtonsEditor({
     }
   };
 
+  const [pendingQuickBuyRemoval, setPendingQuickBuyRemoval] = useState<{
+    next: QuickBuySelection;
+    buttons: ProductButton[];
+  } | null>(null);
+
   const quickState = getQuickBuyButtonState(buttons);
+
+  const applyQuickSelection = (next: QuickBuySelection) => {
+    const res = applyQuickBuyButtons(buttons, next, {
+      quoteOnly,
+      mode: "sync",
+    });
+    onChange(res.buttons);
+  };
 
   return (
     <div className="grid gap-3">
@@ -93,11 +109,33 @@ export function ProductButtonsEditor({
         value={{ whatsapp: quickState.hasWhatsapp, cart: quickState.hasCart }}
         quoteOnly={quoteOnly}
         onChange={(next) => {
-          const res = applyQuickBuyButtons(buttons, next, {
-            quoteOnly,
-            mode: "sync",
-          });
-          onChange(res.buttons);
+          const impact = getQuickBuyRemovalImpact(buttons, next);
+          if (impact.requiresConfirmation) {
+            setPendingQuickBuyRemoval({ next, buttons: impact.buttonsToRemove });
+            return;
+          }
+          applyQuickSelection(next);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingQuickBuyRemoval)}
+        onOpenChange={(open) => {
+          if (!open) setPendingQuickBuyRemoval(null);
+        }}
+        title="¿Eliminar botones personalizados?"
+        description={
+          pendingQuickBuyRemoval
+            ? `Al desactivar esta opción se eliminarán ${pendingQuickBuyRemoval.buttons.length} botón${pendingQuickBuyRemoval.buttons.length === 1 ? "" : "es"} (${pendingQuickBuyRemoval.buttons.map((b) => `«${b.text}»`).join(", ")}) junto con su configuración personalizada.`
+            : ""
+        }
+        confirmLabel="Sí, eliminar"
+        variant="destructive"
+        onConfirm={() => {
+          if (pendingQuickBuyRemoval) {
+            applyQuickSelection(pendingQuickBuyRemoval.next);
+          }
+          setPendingQuickBuyRemoval(null);
         }}
       />
 

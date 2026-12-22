@@ -4,6 +4,8 @@ import {
   createQuickCartButton,
   createQuickWhatsappButton,
   getQuickBuyButtonState,
+  getQuickBuyRemovalImpact,
+  isCustomizedQuickBuyButton,
   parseProductButtons,
   summarizeQuickBuyBulkPlan,
   validateProductButtons,
@@ -177,5 +179,39 @@ describe("quick-buy buttons presets", () => {
     expect(plan.updates.find((u) => u.id === "p4")?.nextButtons.map((b) => b.action_type)).toEqual([
       "whatsapp",
     ]);
+  });
+
+  it("exige confirmación solo al quitar botones rápidos personalizados o duplicados", () => {
+    const stdWa = createQuickWhatsappButton();
+    const stdCart = createQuickCartButton();
+    expect(isCustomizedQuickBuyButton(stdWa)).toBe(false);
+    expect(isCustomizedQuickBuyButton(stdCart)).toBe(false);
+
+    const stdImpact = getQuickBuyRemovalImpact([stdWa, stdCart], {
+      whatsapp: false,
+      cart: true,
+    });
+    expect(stdImpact.buttonsToRemove).toHaveLength(1);
+    expect(stdImpact.requiresConfirmation).toBe(false);
+
+    const customWa: ProductButton = {
+      ...createQuickWhatsappButton(),
+      text: "Hablar con asesor",
+      whatsapp_message: "Hola personalizado",
+    };
+    expect(isCustomizedQuickBuyButton(customWa)).toBe(true);
+    const customImpact = getQuickBuyRemovalImpact([customWa, stdCart], {
+      whatsapp: false,
+      cart: true,
+    });
+    expect(customImpact.customizedToRemove).toHaveLength(1);
+    expect(customImpact.requiresConfirmation).toBe(true);
+
+    const dupImpact = getQuickBuyRemovalImpact(
+      [createQuickWhatsappButton(), createQuickWhatsappButton()],
+      { whatsapp: false, cart: false },
+    );
+    expect(dupImpact.buttonsToRemove).toHaveLength(2);
+    expect(dupImpact.requiresConfirmation).toBe(true);
   });
 });
