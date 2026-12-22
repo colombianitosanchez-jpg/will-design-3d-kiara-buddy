@@ -18,24 +18,81 @@ import {
   type AgentSiteContentRow,
 } from "@/lib/store-agent";
 
+const MAX_LLM_RESPONSE_BYTES = 256_000;
+const TOTAL_LLM_BUDGET_MS = 25_000;
+const PER_ATTEMPT_TIMEOUT_MS = 12_000;
+const PRODUCT_PAGE_SIZE = 1000;
+const MAX_PRODUCT_PAGES = 10;
+
+async function readBoundedResponseText(res: Response, maxBytes: number): Promise<string> {
+  const contentLength = Number(res.headers.get("content-length") ?? 0);
+  if (contentLength > maxBytes) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new Error("La respuesta del proveedor excedió el límite de tamaño permitido.");
+  }
+  const reader = res.body?.getReader();
+  if (!reader) {
+    const fallback = await res.text();
+    if (fallback.length > maxBytes) {
+      throw new Error("La respuesta del proveedor excedió el límite de tamaño permitido.");
+    }
+    return fallback;
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value || value.byteLength === 0) continue;
+    if (total + value.byteLength > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error("La respuesta del proveedor excedió el límite de tamaño permitido.");
+    }
+    chunks.push(value);
+    total += value.byteLength;
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8", { fatal: false }).decode(merged);
+}
+
+function summarizeProviderError(status: number): string {
+  if (status === 401 || status === 403) return "credenciales inválidas o sin permiso";
+  if (status === 429) return "límite de uso alcanzado (429)";
+  if (status >= 500) return `error interno del proveedor (HTTP ${status})`;
+  return `HTTP ${status}`;
+}
+
 async function assertSuperAdmin(context: { supabase: unknown; userId: string }) {
   const supabase = context.supabase as {
     from: (t: string) => {
       select: (c: string) => {
-        eq: (
-          c: string,
-          v: string,
-        ) => { maybeSingle: () => Promise<{ data: { role: string; is_active: boolean } | null }> };
+        eq: (c: string, v: string | boolean) => {
+          eq: (c: string, v: string | boolean) => {
+            eq: (c: string, v: string | boolean) => {
+              limit: (n: number) => Promise<{
+                data: { role: string; is_active: boolean }[] | null;
+                error: { message: string } | null;
+              }>;
+            };
+          };
+        };
       };
     };
   };
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("user_roles")
     .select("role, is_active")
     .eq("user_id", context.userId)
-    .maybeSingle();
+    .eq("is_active", true)
+    .eq("role", "super_admin")
+    .limit(1);
 
-  if (!data || !data.is_active || data.role !== "super_admin") {
+  if (error || !data || data.length === 0) {
     throw new Error("Acceso denegado: el Agente de Configuración requiere rol de Super Administrador.");
   }
 }
@@ -60,6 +117,7 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
         mode: z.enum(["products_batch", "site_and_menu"]),
         instruction: z.string().trim().min(3).max(1200),
         productIds: z.array(z.string().uuid()).max(AGENT_PRODUCT_BATCH_SIZE).optional(),
+        blockedTerms: z.array(z.string().trim().min(3).max(80)).max(30).optional(),
       })
       .parse(input),
   )
@@ -124,13 +182,13 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
         .from("products")
         .select(
           "id, slug, name, price_cop, stock, sku, short, description, kiara_tip, specs, image_url, images, category_id, brand_id, featured, active, quote_only, variant_label, variants, absorbed_by",
-        );
+        )
+        .eq("active", true)
+        .is("absorbed_by", null);
 
       const { data: prodsRaw } = data.productIds?.length
         ? await baseQuery.in("id", data.productIds.slice(0, AGENT_PRODUCT_BATCH_SIZE))
         : await baseQuery
-            .eq("active", true)
-            .is("absorbed_by", null)
             .order("updated_at", { ascending: true })
             .limit(AGENT_PRODUCT_BATCH_SIZE);
 
@@ -157,12 +215,28 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
         absorbed_by: row.absorbed_by ?? null,
       }));
     } else {
-      // En modo site_and_menu cargamos solo IDs/categorías para validar menús vacíos en servidor.
-      const { data: prodsMin } = await supabaseAdmin
-        .from("products")
-        .select("id, slug, name, category_id, brand_id, active, absorbed_by")
-        .eq("active", true)
-        .is("absorbed_by", null);
+      // En modo site_and_menu cargamos IDs/categorías paginados para validar menús vacíos en catálogos >1000 filas.
+      const prodsMin: {
+        id: string;
+        slug: string;
+        name: string;
+        category_id: string | null;
+        brand_id: string | null;
+        active: boolean | null;
+        absorbed_by: string | null;
+      }[] = [];
+      for (let page = 0; page < MAX_PRODUCT_PAGES; page++) {
+        const from = page * PRODUCT_PAGE_SIZE;
+        const { data: batch } = await supabaseAdmin
+          .from("products")
+          .select("id, slug, name, category_id, brand_id, active, absorbed_by")
+          .eq("active", true)
+          .is("absorbed_by", null)
+          .range(from, from + PRODUCT_PAGE_SIZE - 1);
+        if (!batch?.length) break;
+        prodsMin.push(...batch);
+        if (batch.length < PRODUCT_PAGE_SIZE) break;
+      }
       products = (prodsMin ?? []).map((row) => ({
         id: row.id,
         slug: row.slug,
@@ -217,6 +291,12 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
             `- Páginas válidas: ${SITE_PAGES.map((p) => p.value).join(", ")}`,
             `- Anclajes de servicio válidos: ${[...new Set([...services.filter((s) => s.is_active).map((s) => s.slug), ...SERVICE_ANCHORS.map((a) => a.value)])].join(", ")}`,
           ].join("\n");
+
+    const customTermsLine =
+      data.blockedTerms && data.blockedTerms.length > 0
+        ? `\n- Proveedores adicionales bloqueados en esta sesión: ${data.blockedTerms.join(", ")}.`
+        : "";
+    const finalSystemPrompt = `${systemPrompt}${customTermsLine}`;
 
     const userPrompt =
       data.mode === "products_batch"
@@ -283,8 +363,15 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
           );
 
     const failures: string[] = [];
+    const deadline = Date.now() + TOTAL_LLM_BUDGET_MS;
 
     for (const p of activeProviders) {
+      const remainingBefore = deadline - Date.now();
+      if (remainingBefore < 2_000) {
+        failures.push(`${p.name}: omitido por presupuesto de tiempo agotado`);
+        break;
+      }
+
       const endpoint = `${p.base_url.replace(/\/+$/, "")}/chat/completions`;
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
@@ -295,16 +382,17 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
         temperature: 0.2,
         max_tokens: Math.min(Math.max(Number(p.max_tokens ?? 4096) || 4096, 1500), 8192),
         messages: [
-          { role: "system", content: systemPrompt },
+          { role: "system", content: finalSystemPrompt },
           { role: "user", content: userPrompt },
         ],
       };
 
-      const attempt = async (withJsonFormat: boolean) =>
-        fetch(endpoint, {
+      const attempt = async (withJsonFormat: boolean) => {
+        const timeoutMs = Math.max(1_500, Math.min(PER_ATTEMPT_TIMEOUT_MS, deadline - Date.now()));
+        return fetch(endpoint, {
           method: "POST",
           redirect: "manual",
-          signal: AbortSignal.timeout(25_000),
+          signal: AbortSignal.timeout(timeoutMs),
           headers,
           body: JSON.stringify(
             withJsonFormat
@@ -312,16 +400,21 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
               : baseBody,
           ),
         });
+      };
 
       try {
         let res = await attempt(true);
-        if (res.status === 400) res = await attempt(false);
+        if (res.status === 400 && deadline - Date.now() >= 4_000) {
+          await res.body?.cancel().catch(() => undefined);
+          res = await attempt(false);
+        }
         if (!res.ok) {
-          const detail = (await res.text().catch(() => "")).slice(0, 140);
-          failures.push(`${p.name}: HTTP ${res.status}${detail ? ` (${detail})` : ""}`);
+          await res.body?.cancel().catch(() => undefined);
+          failures.push(`${p.name}: ${summarizeProviderError(res.status)}`);
           continue;
         }
-        const json = (await res.json()) as {
+        const rawBody = await readBoundedResponseText(res, MAX_LLM_RESPONSE_BYTES);
+        const json = JSON.parse(rawBody) as {
           choices?: { message?: { content?: string | { text?: string }[] } }[];
         };
         const content = json.choices?.[0]?.message?.content;
@@ -347,6 +440,7 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
           menuItems,
           services,
           siteContent,
+          blockedTerms: data.blockedTerms,
         });
         return {
           proposals: validated.proposals,
@@ -356,7 +450,14 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
           warnings: failures,
         };
       } catch (err) {
-        failures.push(`${p.name}: ${(err as Error).message}`);
+        const name = err instanceof Error ? err.name : "";
+        if (name === "TimeoutError" || name === "AbortError") {
+          failures.push(`${p.name}: tiempo de espera agotado`);
+        } else if (err instanceof SyntaxError) {
+          failures.push(`${p.name}: respuesta JSON inválida`);
+        } else {
+          failures.push(`${p.name}: error de comunicación con el proveedor`);
+        }
       }
     }
 

@@ -36,7 +36,11 @@ import {
   type AuditFieldName,
   type AuditProductFinding,
 } from "@/lib/catalog-audit";
-import type { ExistingCatalogProduct, ImportedSpec } from "@/lib/catalog-importer";
+import {
+  sanitizeProductHtml,
+  type ExistingCatalogProduct,
+  type ImportedSpec,
+} from "@/lib/catalog-importer";
 import type {
   AgentBrandRef,
   AgentCategoryRef,
@@ -112,8 +116,10 @@ function buildUpdatePatchForProduct(
     }
 
     if (hasManual) {
-      if (manualValue.trim() !== ch.before.trim()) {
-        patch[ch.field] = manualValue.trim();
+      const cleanedManual =
+        ch.field === "description" ? sanitizeProductHtml(manualValue) : manualValue.trim();
+      if (cleanedManual !== ch.before.trim()) {
+        patch[ch.field] = cleanedManual;
       }
     } else if (finding.proposedPatch[ch.field] !== undefined) {
       patch[ch.field] = finding.proposedPatch[ch.field];
@@ -155,13 +161,28 @@ export function CatalogAuditPanel() {
   const runScan = useCallback(async () => {
     setLoading(true);
     try {
-      const [prodRes, catRes, brandRes, menuRes, svcRes, contentRes] = await Promise.all([
-        supabase
-          .from("products")
-          .select(
-            "id, slug, name, price_cop, stock, sku, short, description, kiara_tip, specs, image_url, images, category_id, brand_id, featured, active, quote_only, variant_label, variants, absorbed_by",
-          )
-          .order("slug"),
+      const fetchAllProducts = async () => {
+        const PAGE_SIZE = 1000;
+        const rows: Record<string, unknown>[] = [];
+        for (let page = 0; page < 10; page++) {
+          const from = page * PAGE_SIZE;
+          const res = await supabase
+            .from("products")
+            .select(
+              "id, slug, name, price_cop, stock, sku, short, description, kiara_tip, specs, image_url, images, category_id, brand_id, featured, active, quote_only, variant_label, variants, absorbed_by",
+            )
+            .order("slug")
+            .range(from, from + PAGE_SIZE - 1);
+          if (res.error) throw res.error;
+          if (!res.data?.length) break;
+          rows.push(...(res.data as unknown as Record<string, unknown>[]));
+          if (res.data.length < PAGE_SIZE) break;
+        }
+        return rows;
+      };
+
+      const [rawProducts, catRes, brandRes, menuRes, svcRes, contentRes] = await Promise.all([
+        fetchAllProducts(),
         supabase
           .from("categories")
           .select("id, slug, name, parent_id, is_active, image_url")
@@ -180,34 +201,33 @@ export function CatalogAuditPanel() {
         supabase.from("site_content").select("key, value, section"),
       ]);
 
-      if (prodRes.error) throw prodRes.error;
       if (catRes.error) throw catRes.error;
       if (brandRes.error) throw brandRes.error;
       if (menuRes.error) throw menuRes.error;
       if (svcRes.error) throw svcRes.error;
       if (contentRes.error) throw contentRes.error;
 
-      const normalizedProducts: ExistingCatalogProduct[] = (prodRes.data ?? []).map((row) => ({
-        id: row.id,
-        slug: row.slug,
-        name: row.name,
+      const normalizedProducts: ExistingCatalogProduct[] = rawProducts.map((row) => ({
+        id: String(row.id),
+        slug: String(row.slug),
+        name: String(row.name),
         price_cop: Number(row.price_cop ?? 0),
         stock: Number(row.stock ?? 0),
-        sku: row.sku ?? null,
-        short: row.short ?? "",
-        description: row.description ?? "",
-        kiara_tip: row.kiara_tip ?? "",
+        sku: (row.sku as string | null) ?? null,
+        short: String(row.short ?? ""),
+        description: String(row.description ?? ""),
+        kiara_tip: String(row.kiara_tip ?? ""),
         specs: Array.isArray(row.specs) ? (row.specs as ImportedSpec[]) : [],
-        image_url: row.image_url ?? null,
+        image_url: (row.image_url as string | null) ?? null,
         images: Array.isArray(row.images) ? (row.images as string[]) : [],
-        category_id: row.category_id ?? null,
-        brand_id: row.brand_id ?? null,
+        category_id: (row.category_id as string | null) ?? null,
+        brand_id: (row.brand_id as string | null) ?? null,
         featured: Boolean(row.featured),
         active: Boolean(row.active),
         quote_only: Boolean(row.quote_only),
-        variant_label: row.variant_label ?? "Color",
+        variant_label: String(row.variant_label ?? "Color"),
         variants: parseVariants(row.variants),
-        absorbed_by: row.absorbed_by ?? null,
+        absorbed_by: (row.absorbed_by as string | null) ?? null,
       }));
 
       setProducts(normalizedProducts);
@@ -343,6 +363,7 @@ export function CatalogAuditPanel() {
 
     setBulkBusy(true);
     let okCount = 0;
+    const succeededIds = new Set<string>();
     const errors: string[] = [];
     try {
       for (const entry of queue) {
@@ -355,13 +376,18 @@ export function CatalogAuditPanel() {
           continue;
         }
         okCount++;
+        succeededIds.add(entry.finding.productId);
         setProducts((prev) =>
           prev.map((p) =>
             p.id === entry.finding.productId ? { ...p, ...entry.patch } : p,
           ),
         );
       }
-      setOverrides({});
+      setOverrides((prev) => {
+        const next = { ...prev };
+        succeededIds.forEach((id) => delete next[id]);
+        return next;
+      });
       await queryClient.invalidateQueries({ queryKey: ["products"] });
       if (errors.length > 0) {
         toast.warning(
@@ -506,6 +532,7 @@ export function CatalogAuditPanel() {
               services={services}
               siteContent={siteContent}
               legacyStorageHost={legacyHostInput.trim()}
+              blockedTerms={blockedTerms}
               onRefreshStore={runScan}
             />
           )}

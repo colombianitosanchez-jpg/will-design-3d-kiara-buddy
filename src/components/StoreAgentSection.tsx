@@ -21,12 +21,13 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { ExistingCatalogProduct, ImportedSpec } from "@/lib/catalog-importer";
-import { parseHomeOrder } from "@/lib/home-sections";
 import {
   AGENT_PRODUCT_BATCH_SIZE,
   clearUndoSnapshot,
   diagnoseStore,
+  getDefaultSiteContentSection,
   loadUndoSnapshot,
+  sanitizeEditedProposalValue,
   saveUndoSnapshot,
   type AgentBrandRef,
   type AgentCategoryRef,
@@ -49,6 +50,7 @@ type StoreAgentSectionProps = {
   services: AgentServiceRef[];
   siteContent: AgentSiteContentRow[];
   legacyStorageHost: string;
+  blockedTerms?: string[];
   onRefreshStore: () => Promise<void>;
 };
 
@@ -92,25 +94,6 @@ type NarrowMenuPatch = {
   is_active?: boolean;
 };
 
-function parseSpecsJson(raw: string): ImportedSpec[] | null {
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return null;
-    return parsed
-      .filter(
-        (row): row is { label: string; value: string } =>
-          Boolean(row) &&
-          typeof row === "object" &&
-          typeof (row as { label?: unknown }).label === "string" &&
-          typeof (row as { value?: unknown }).value === "string",
-      )
-      .map((row) => ({ label: row.label.trim(), value: row.value.trim() }))
-      .filter((row) => row.label || row.value);
-  } catch {
-    return null;
-  }
-}
-
 function proposalBadge(p: StoreAgentProposal): { label: string; target: string } {
   if (p.kind === "product_update") return { label: `Producto · ${p.field}`, target: p.name };
   if (p.kind === "site_content_update") return { label: "Página / SEO", target: p.key };
@@ -126,6 +109,7 @@ export function StoreAgentSection({
   services,
   siteContent,
   legacyStorageHost,
+  blockedTerms,
   onRefreshStore,
 }: StoreAgentSectionProps) {
   const { isSuperAdmin } = useAuth();
@@ -133,6 +117,7 @@ export function StoreAgentSection({
   const fnRunAgent = useServerFn(runStoreAgentTask);
 
   const [agentMode, setAgentMode] = useState<"site_and_menu" | "products_batch">("site_and_menu");
+  const [batchIndex, setBatchIndex] = useState(0);
   const [instruction, setInstruction] = useState(QUICK_COMMANDS[0].prompt);
   const [running, setRunning] = useState(false);
   const [providerUsed, setProviderUsed] = useState<string | null>(null);
@@ -161,6 +146,41 @@ export function StoreAgentSection({
         legacyStorageHost,
       }),
     [products, categories, brands, menuItems, services, siteContent, legacyStorageHost],
+  );
+
+  const totalBatches = Math.max(
+    1,
+    Math.ceil(diagnosis.productIdsNeedingText.length / AGENT_PRODUCT_BATCH_SIZE),
+  );
+  const safeBatchIndex = Math.min(batchIndex, totalBatches - 1);
+  const currentBatchIds = useMemo(
+    () =>
+      diagnosis.productIdsNeedingText.slice(
+        safeBatchIndex * AGENT_PRODUCT_BATCH_SIZE,
+        (safeBatchIndex + 1) * AGENT_PRODUCT_BATCH_SIZE,
+      ),
+    [diagnosis.productIdsNeedingText, safeBatchIndex],
+  );
+
+  const catNameById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c.name])),
+    [categories],
+  );
+  const brandNameById = useMemo(
+    () => new Map(brands.map((b) => [b.id, b.name])),
+    [brands],
+  );
+  const menuLabelById = useMemo(
+    () => new Map(menuItems.map((m) => [m.id, m.label])),
+    [menuItems],
+  );
+  const activeCategoryIds = useMemo(
+    () => new Set(categories.filter((c) => c.is_active).map((c) => c.id)),
+    [categories],
+  );
+  const activeBrandIds = useMemo(
+    () => new Set(brands.filter((b) => b.is_active).map((b) => b.id)),
+    [brands],
   );
 
   const selectedProposals = useMemo(
@@ -192,6 +212,7 @@ export function StoreAgentSection({
           mode,
           instruction: cleanPrompt,
           productIds: mode === "products_batch" ? productIds : undefined,
+          blockedTerms: blockedTerms?.length ? blockedTerms.slice(0, 30) : undefined,
         },
       });
       setProposals(res.proposals);
@@ -203,7 +224,13 @@ export function StoreAgentSection({
       );
       const defaultSelected: Record<string, boolean> = {};
       for (const prop of res.proposals) {
-        defaultSelected[prop.id] = !prop.needsReview;
+        const autoSafe =
+          !prop.needsReview &&
+          prop.confidence === "alta" &&
+          prop.kind !== "menu_create" &&
+          prop.kind !== "menu_update" &&
+          !(prop.kind === "product_update" && prop.field === "specs");
+        defaultSelected[prop.id] = autoSafe;
       }
       setSelectedIds(defaultSelected);
       setEditedAfter({});
@@ -234,6 +261,7 @@ export function StoreAgentSection({
 
     setApplying(true);
     const snapshotEntries: UndoSnapshotEntry[] = [];
+    const succeededIds = new Set<string>();
     const errors: string[] = [];
     let appliedCount = 0;
 
@@ -241,55 +269,64 @@ export function StoreAgentSection({
       const prodById = new Map(products.map((p) => [p.id, p]));
       const scByKey = new Map(siteContent.map((r) => [r.key, r]));
       const menuById = new Map(menuItems.map((m) => [m.id, m]));
+      const editCtx = { activeCategoryIds, activeBrandIds, blockedTerms };
 
       // Agrupamos updates de productos por ID para una sola escritura limpia por fila.
-      const productUpdates = new Map<string, { patch: NarrowProductPatch; label: string }>();
+      const productUpdates = new Map<
+        string,
+        { patch: NarrowProductPatch; label: string; propIds: string[] }
+      >();
 
       for (const prop of selectedProposals) {
-        const afterValue = editedAfter[prop.id] !== undefined ? editedAfter[prop.id] : "";
         const hasEdit = editedAfter[prop.id] !== undefined;
+        const rawCandidate = hasEdit
+          ? editedAfter[prop.id]
+          : prop.kind === "menu_create"
+            ? prop.label
+            : prop.after;
+
+        const validated = sanitizeEditedProposalValue(prop, rawCandidate, editCtx);
+        if (!validated.ok) {
+          errors.push(validated.error);
+          continue;
+        }
 
         if (prop.kind === "product_update") {
           const current = prodById.get(prop.productId);
-          if (!current) continue;
-          const val = hasEdit ? afterValue : prop.after;
+          if (!current || !current.active || current.absorbed_by) {
+            errors.push(`${prop.slug}: producto inactivo, absorbido o no encontrado`);
+            continue;
+          }
           const bucket = productUpdates.get(prop.productId) ?? {
             patch: {},
             label: prop.name,
+            propIds: [],
           };
 
           if (prop.field === "specs") {
-            const parsed = parseSpecsJson(val);
-            if (!parsed) {
-              errors.push(`${prop.slug}: JSON de specs inválido`);
-              continue;
-            }
-            bucket.patch.specs = parsed;
+            bucket.patch.specs = validated.value as ImportedSpec[];
           } else if (prop.field === "category_id") {
-            bucket.patch.category_id = val.trim() || null;
+            bucket.patch.category_id = validated.value as string | null;
           } else if (prop.field === "brand_id") {
-            bucket.patch.brand_id = val.trim() || null;
+            bucket.patch.brand_id = validated.value as string | null;
           } else {
-            bucket.patch[prop.field] = val.trim();
+            bucket.patch[prop.field] = validated.value as string;
           }
+          bucket.propIds.push(prop.id);
           productUpdates.set(prop.productId, bucket);
           continue;
         }
 
         if (prop.kind === "site_content_update") {
-          const val = hasEdit ? afterValue : prop.after;
-          const finalValue =
-            prop.key === "home_sections_order"
-              ? JSON.stringify(parseHomeOrder(val))
-              : val.trim();
           const prev = scByKey.get(prop.key);
+          const section = prev?.section ?? prop.section ?? getDefaultSiteContentSection(prop.key);
           const { error: scErr } = await supabase
             .from("site_content")
             .upsert(
               {
                 key: prop.key,
-                value: finalValue,
-                section: prev?.section ?? prop.section ?? "general",
+                value: String(validated.value),
+                section,
               },
               { onConflict: "key" },
             );
@@ -301,35 +338,33 @@ export function StoreAgentSection({
             table: "site_content",
             action: "upsert",
             key: prop.key,
-            section: prev?.section ?? prop.section ?? "general",
+            section,
             existed: Boolean(prev),
             beforeValue: prev?.value ?? "",
             label: prop.key,
           });
+          succeededIds.add(prop.id);
           appliedCount++;
           continue;
         }
 
         if (prop.kind === "menu_update") {
           const prev = menuById.get(prop.menuItemId);
-          if (!prev) continue;
-          const rawVal = hasEdit ? afterValue : prop.after;
+          if (!prev) {
+            errors.push(`menu.${prop.label}: ítem no encontrado`);
+            continue;
+          }
           const patch: NarrowMenuPatch = {};
           const before: Partial<Record<AllowedMenuUpdateField, unknown>> = {};
 
           if (prop.field === "label") {
-            patch.label = rawVal.trim();
+            patch.label = validated.value as string;
             before.label = prev.label;
           } else if (prop.field === "display_order") {
-            const n = Number(rawVal);
-            if (!Number.isFinite(n)) {
-              errors.push(`menu.${prop.label}: orden inválido`);
-              continue;
-            }
-            patch.display_order = Math.round(n);
+            patch.display_order = validated.value as number;
             before.display_order = prev.display_order;
           } else {
-            patch.is_active = rawVal === "true" || rawVal === "1";
+            patch.is_active = validated.value as boolean;
             before.is_active = prev.is_active;
           }
 
@@ -348,15 +383,17 @@ export function StoreAgentSection({
             label: prop.label,
             before,
           });
+          succeededIds.add(prop.id);
           appliedCount++;
           continue;
         }
 
         if (prop.kind === "menu_create") {
+          const safeLabel = validated.value as string;
           const { data: inserted, error: iErr } = await supabase
             .from("menu_items")
             .insert({
-              label: prop.label,
+              label: safeLabel,
               slug: prop.slug,
               parent_id: prop.parent_id,
               display_order: prop.display_order,
@@ -371,21 +408,22 @@ export function StoreAgentSection({
             .select("id")
             .single();
           if (iErr || !inserted?.id) {
-            errors.push(`menu_create.${prop.label}: ${iErr?.message ?? "sin id"}`);
+            errors.push(`menu_create.${safeLabel}: ${iErr?.message ?? "sin id"}`);
             continue;
           }
           snapshotEntries.push({
             table: "menu_items",
             action: "insert",
             id: inserted.id,
-            label: prop.label,
+            label: safeLabel,
           });
+          succeededIds.add(prop.id);
           appliedCount++;
         }
       }
 
       // Ejecutar updates agrupados de productos guardando snapshot previo exacto.
-      for (const [productId, { patch, label }] of productUpdates.entries()) {
+      for (const [productId, { patch, label, propIds }] of productUpdates.entries()) {
         const current = prodById.get(productId);
         if (!current || Object.keys(patch).length === 0) continue;
         const { error: pErr } = await supabase
@@ -410,15 +448,17 @@ export function StoreAgentSection({
           label,
           before,
         });
+        propIds.forEach((id) => succeededIds.add(id));
         appliedCount++;
       }
 
+      let snapshotSaved = true;
       if (snapshotEntries.length > 0) {
         const snap: UndoSnapshot = {
           createdAt: new Date().toISOString(),
           entries: snapshotEntries,
         };
-        saveUndoSnapshot(snap);
+        snapshotSaved = saveUndoSnapshot(snap);
         setUndoSnapshot(snap);
       }
 
@@ -429,12 +469,26 @@ export function StoreAgentSection({
         onRefreshStore(),
       ]);
 
-      const appliedSet = new Set(selectedProposals.map((p) => p.id));
-      setProposals((prev) => prev.filter((p) => !appliedSet.has(p.id)));
-      setSelectedIds({});
+      setProposals((prev) => prev.filter((p) => !succeededIds.has(p.id)));
+      setSelectedIds((prev) => {
+        const next = { ...prev };
+        succeededIds.forEach((id) => delete next[id]);
+        return next;
+      });
+      setEditedAfter((prev) => {
+        const next = { ...prev };
+        succeededIds.forEach((id) => delete next[id]);
+        return next;
+      });
 
       if (errors.length > 0) {
-        toast.warning(`Se aplicaron ${appliedCount} cambio(s). ${errors.length} fallaron: ${errors[0]}`);
+        toast.warning(
+          `Se aplicaron ${appliedCount} cambio(s). ${errors.length} quedaron pendientes: ${errors[0]}`,
+        );
+      } else if (!snapshotSaved) {
+        toast.warning(
+          `Se aplicaron ${appliedCount} cambio(s), pero el navegador bloqueó guardar el respaldo local para Deshacer.`,
+        );
       } else {
         toast.success(`Se aplicaron ${appliedCount} cambio(s) con respaldo para Deshacer.`);
       }
@@ -453,6 +507,7 @@ export function StoreAgentSection({
     setUndoing(true);
     let restored = 0;
     const errors: string[] = [];
+    const failedEntries: UndoSnapshotEntry[] = [];
 
     try {
       for (const entry of [...undoSnapshot.entries].reverse()) {
@@ -465,8 +520,10 @@ export function StoreAgentSection({
           if ("category_id" in entry.before) patch.category_id = (entry.before.category_id as string | null) ?? null;
           if ("brand_id" in entry.before) patch.brand_id = (entry.before.brand_id as string | null) ?? null;
           const { error } = await supabase.from("products").update(patch).eq("id", entry.id);
-          if (error) errors.push(`${entry.label}: ${error.message}`);
-          else restored++;
+          if (error) {
+            errors.push(`${entry.label}: ${error.message}`);
+            failedEntries.push(entry);
+          } else restored++;
         } else if (entry.table === "site_content") {
           if (entry.existed) {
             const { error } = await supabase
@@ -475,12 +532,16 @@ export function StoreAgentSection({
                 { key: entry.key, value: entry.beforeValue, section: entry.section },
                 { onConflict: "key" },
               );
-            if (error) errors.push(`${entry.key}: ${error.message}`);
-            else restored++;
+            if (error) {
+              errors.push(`${entry.key}: ${error.message}`);
+              failedEntries.push(entry);
+            } else restored++;
           } else {
             const { error } = await supabase.from("site_content").delete().eq("key", entry.key);
-            if (error) errors.push(`${entry.key}: ${error.message}`);
-            else restored++;
+            if (error) {
+              errors.push(`${entry.key}: ${error.message}`);
+              failedEntries.push(entry);
+            } else restored++;
           }
         } else if (entry.table === "menu_items" && entry.action === "update") {
           const patch: NarrowMenuPatch = {};
@@ -488,17 +549,47 @@ export function StoreAgentSection({
           if ("display_order" in entry.before) patch.display_order = Number(entry.before.display_order ?? 0);
           if ("is_active" in entry.before) patch.is_active = Boolean(entry.before.is_active);
           const { error } = await supabase.from("menu_items").update(patch).eq("id", entry.id);
-          if (error) errors.push(`${entry.label}: ${error.message}`);
-          else restored++;
+          if (error) {
+            errors.push(`${entry.label}: ${error.message}`);
+            failedEntries.push(entry);
+          } else restored++;
         } else if (entry.table === "menu_items" && entry.action === "insert") {
+          // Proteger contra ON DELETE CASCADE de menu_items_parent_id_fkey si ya tiene submenús.
+          const { data: children, error: childErr } = await supabase
+            .from("menu_items")
+            .select("id")
+            .eq("parent_id", entry.id)
+            .limit(1);
+          if (childErr) {
+            errors.push(`${entry.label}: no se pudo verificar submenús (${childErr.message})`);
+            failedEntries.push(entry);
+            continue;
+          }
+          if (children && children.length > 0) {
+            errors.push(`${entry.label}: tiene submenús asociados; elimínalos o muévelos en /panel/menu antes de revertir.`);
+            failedEntries.push(entry);
+            continue;
+          }
           const { error } = await supabase.from("menu_items").delete().eq("id", entry.id);
-          if (error) errors.push(`${entry.label}: ${error.message}`);
-          else restored++;
+          if (error) {
+            errors.push(`${entry.label}: ${error.message}`);
+            failedEntries.push(entry);
+          } else restored++;
         }
       }
 
-      clearUndoSnapshot();
-      setUndoSnapshot(null);
+      if (failedEntries.length > 0) {
+        const remaining: UndoSnapshot = {
+          createdAt: undoSnapshot.createdAt,
+          entries: failedEntries.reverse(),
+        };
+        saveUndoSnapshot(remaining);
+        setUndoSnapshot(remaining);
+      } else {
+        clearUndoSnapshot();
+        setUndoSnapshot(null);
+      }
+
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["products"] }),
         queryClient.invalidateQueries({ queryKey: ["menu_items"] }),
@@ -507,7 +598,9 @@ export function StoreAgentSection({
       ]);
 
       if (errors.length > 0) {
-        toast.warning(`Se revirtieron ${restored} cambio(s). ${errors.length} fallaron: ${errors[0]}`);
+        toast.warning(
+          `Se revirtieron ${restored} cambio(s). ${errors.length} quedaron en el respaldo: ${errors[0]}`,
+        );
       } else {
         toast.success(`Último lote revertido correctamente (${restored} registro(s)).`);
       }
@@ -763,12 +856,45 @@ export function StoreAgentSection({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <ShieldCheck className="h-4 w-4 text-[var(--brand-teal-deep)]" />
-              {providerUsed
-                ? `Última ejecución con: ${providerUsed}`
-                : "Usa tus proveedores configurados en Panel → Kiara IA."}
-            </p>
+            <div className="space-y-1">
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <ShieldCheck className="h-4 w-4 text-[var(--brand-teal-deep)]" />
+                {providerUsed
+                  ? `Última ejecución con: ${providerUsed}`
+                  : "Usa tus proveedores configurados en Panel → Kiara IA."}
+              </p>
+              {agentMode === "products_batch" && diagnosis.productIdsNeedingText.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span>
+                    Lote {safeBatchIndex + 1} de {totalBatches} ({currentBatchIds.length} producto(s))
+                  </span>
+                  {totalBatches > 1 && (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={safeBatchIndex <= 0 || running}
+                        onClick={() => setBatchIndex((i) => Math.max(0, i - 1))}
+                        className="h-6 px-2 text-xs"
+                      >
+                        Anterior
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={safeBatchIndex >= totalBatches - 1 || running}
+                        onClick={() => setBatchIndex((i) => Math.min(totalBatches - 1, i + 1))}
+                        className="h-6 px-2 text-xs"
+                      >
+                        Siguiente lote
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
             <Button
               type="button"
               disabled={!isSuperAdmin || running}
@@ -776,9 +902,7 @@ export function StoreAgentSection({
                 void invokeAgent(
                   agentMode,
                   instruction,
-                  agentMode === "products_batch"
-                    ? diagnosis.productIdsNeedingText.slice(0, AGENT_PRODUCT_BATCH_SIZE)
-                    : undefined,
+                  agentMode === "products_batch" ? currentBatchIds : undefined,
                 )
               }
               className="gap-2 rounded-full bg-[var(--brand-wine)] font-bold text-white hover:opacity-90"
@@ -814,16 +938,36 @@ export function StoreAgentSection({
                 </CardDescription>
               </div>
               {isSuperAdmin && (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={selectedProposals.length === 0 || applying}
-                  onClick={() => setConfirmApplyOpen(true)}
-                  className="gap-2 rounded-full bg-[var(--brand-teal-deep)] font-bold text-white hover:opacity-90"
-                >
-                  {applying && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Aplicar seleccionadas ({selectedProposals.length})
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const allSelected = selectedProposals.length === proposals.length;
+                      const next: Record<string, boolean> = {};
+                      if (!allSelected) {
+                        for (const p of proposals) next[p.id] = true;
+                      }
+                      setSelectedIds(next);
+                    }}
+                    className="rounded-full text-xs"
+                  >
+                    {selectedProposals.length === proposals.length
+                      ? "Desmarcar todo"
+                      : "Marcar todo"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={selectedProposals.length === 0 || applying}
+                    onClick={() => setConfirmApplyOpen(true)}
+                    className="gap-2 rounded-full bg-[var(--brand-teal-deep)] font-bold text-white hover:opacity-90"
+                  >
+                    {applying && <Loader2 className="h-4 w-4 animate-spin" />}
+                    Aplicar seleccionadas ({selectedProposals.length})
+                  </Button>
+                </div>
               )}
             </div>
           </CardHeader>
@@ -832,12 +976,24 @@ export function StoreAgentSection({
               const badge = proposalBadge(prop);
               const checked = Boolean(selectedIds[prop.id]);
               const isMenuCreate = prop.kind === "menu_create";
+              const taxonomyLabel = (field: "category_id" | "brand_id", id: string) => {
+                if (!id) return "(sin asignar)";
+                const name = field === "category_id" ? catNameById.get(id) : brandNameById.get(id);
+                return name ? `${name} (${id.slice(0, 8)}…)` : id;
+              };
               const afterDisplay =
                 editedAfter[prop.id] !== undefined
                   ? editedAfter[prop.id]
                   : isMenuCreate
-                    ? `${prop.target_kind}: ${prop.category_id ?? prop.service_anchor ?? prop.site_page ?? ""}`
+                    ? prop.label
                     : prop.after;
+              const menuTargetLabel = isMenuCreate
+                ? prop.target_kind === "category"
+                  ? `Categoría: ${catNameById.get(prop.category_id ?? "") ?? prop.category_id ?? "—"}`
+                  : prop.target_kind === "service"
+                    ? `Servicio: ${prop.service_anchor ?? "—"}`
+                    : `Página: ${prop.site_page ?? "—"}`
+                : "";
 
               return (
                 <div
@@ -882,7 +1038,69 @@ export function StoreAgentSection({
                     </label>
                   </div>
 
-                  {!isMenuCreate && (
+                  {isMenuCreate ? (
+                    <div className="grid gap-3 rounded-xl border border-border bg-muted/20 p-3 text-xs md:grid-cols-2">
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">
+                          Etiqueta (editable)
+                        </Label>
+                        <Textarea
+                          value={afterDisplay}
+                          onChange={(e) =>
+                            setEditedAfter((prev) => ({ ...prev, [prop.id]: e.target.value }))
+                          }
+                          rows={1}
+                          className="text-xs"
+                        />
+                      </div>
+                      <div className="space-y-1 text-muted-foreground">
+                        <p>
+                          <strong className="text-foreground">Destino:</strong> {menuTargetLabel}
+                        </p>
+                        <p>
+                          <strong className="text-foreground">Slug:</strong>{" "}
+                          <code className="font-mono">{prop.slug}</code> ·{" "}
+                          <strong className="text-foreground">Orden:</strong> {prop.display_order}
+                        </p>
+                        <p>
+                          <strong className="text-foreground">Padre:</strong>{" "}
+                          {prop.parent_id ? menuLabelById.get(prop.parent_id) ?? prop.parent_id : "Raíz"}
+                        </p>
+                      </div>
+                    </div>
+                  ) : prop.kind === "product_update" &&
+                    (prop.field === "category_id" || prop.field === "brand_id") ? (
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Antes (actual)</Label>
+                        <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                          {taxonomyLabel(prop.field, prop.before)}
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">
+                          Después (seleccionable)
+                        </Label>
+                        <select
+                          value={afterDisplay}
+                          onChange={(e) =>
+                            setEditedAfter((prev) => ({ ...prev, [prop.id]: e.target.value }))
+                          }
+                          className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-xs"
+                        >
+                          <option value="">(sin asignar)</option>
+                          {(prop.field === "category_id"
+                            ? categories.filter((c) => c.is_active)
+                            : brands.filter((b) => b.is_active)
+                          ).map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  ) : (
                     <div className="grid gap-3 md:grid-cols-2">
                       <div className="space-y-1">
                         <Label className="text-[11px] text-muted-foreground">Antes (actual)</Label>

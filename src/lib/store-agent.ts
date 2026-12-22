@@ -1,7 +1,12 @@
 import { z } from "zod";
-import { cleanSupplierSpecs, cleanSupplierTextAndUrls, DEFAULT_LEGACY_STORAGE_HOST } from "@/lib/catalog-audit";
+import {
+  cleanSupplierSpecs,
+  cleanSupplierTextAndUrls,
+  DEFAULT_LEGACY_STORAGE_HOST,
+  DEFAULT_SUPPLIER_BLOCKLIST,
+} from "@/lib/catalog-audit";
 import { sanitizeProductHtml, type ExistingCatalogProduct, type ImportedSpec } from "@/lib/catalog-importer";
-import { HOME_SECTIONS, parseHomeOrder } from "@/lib/home-sections";
+import { HOME_SECTIONS, parseHomeOrder, type HomeSectionKey } from "@/lib/home-sections";
 import { menuHref, SERVICE_ANCHORS, SITE_PAGES, type MenuItemRow } from "@/lib/menu";
 import { slugify } from "@/lib/product-hierarchy";
 
@@ -63,15 +68,93 @@ export const ALLOWED_SITE_CONTENT_KEYS = [
   "quoter_disclaimer",
   "about_title",
   "about_subtitle",
-  "about_body",
-  "about_mission",
-  "about_vision",
+  "about_short",
+  "about_long",
+  "about_mission_text",
+  "about_vision_text",
   "home_sections_order",
 ] as const;
 
 export type AllowedSiteContentKey = (typeof ALLOWED_SITE_CONTENT_KEYS)[number];
 
+/** Sección real usada por cada editor de `/panel` al hacer upsert en `site_content`. */
+export const SITE_CONTENT_DEFAULT_SECTION: Record<AllowedSiteContentKey, string> = {
+  site_title: "Marca y SEO",
+  site_subtitle: "Marca y SEO",
+  site_description: "Marca y SEO",
+  seo_servicios_title: "Marca y SEO",
+  seo_home_description: "Marca y SEO",
+  seo_servicios_description: "Marca y SEO",
+  hero_title: "Inicio",
+  hero_subtitle: "Inicio",
+  hero_badge_title: "Inicio",
+  services_section_title: "Servicios",
+  services_section_subtitle: "Servicios",
+  featured_products_title: "Inicio",
+  featured_products_subtitle: "Inicio",
+  portfolio_live_title: "Inicio",
+  portfolio_live_subtitle: "Inicio",
+  store_chip: "Tienda",
+  store_subtitle: "Tienda",
+  quoter_badge: "Cotizadores",
+  quoter_title: "Cotizadores",
+  quoter_subtitle: "Cotizadores",
+  quoter_service_label: "Cotizadores",
+  quoter_disclaimer: "Cotizadores",
+  about_title: "Inicio",
+  about_subtitle: "Inicio",
+  about_short: "Inicio",
+  about_long: "Inicio",
+  about_mission_text: "Inicio",
+  about_vision_text: "Inicio",
+  home_sections_order: "Inicio",
+};
+
+export function getDefaultSiteContentSection(key: AllowedSiteContentKey): string {
+  return SITE_CONTENT_DEFAULT_SECTION[key] ?? "Inicio";
+}
+
 const ALLOWED_SITE_CONTENT_SET = new Set<string>(ALLOWED_SITE_CONTENT_KEYS);
+
+const VALID_HOME_SECTION_SET = new Set<string>(HOME_SECTIONS.map((s) => s.key));
+
+/**
+ * Valida estrictamente un JSON de `home_sections_order` antes de normalizarlo.
+ * Rechaza JSON inválido, no-arrays, arrays vacíos o claves desconocidas para
+ * evitar sobrescribir el orden real con el orden por defecto.
+ */
+export function parseStrictHomeOrder(
+  raw: unknown,
+): { order: HomeSectionKey[] | null; error: string | null } {
+  let list: unknown;
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      return { order: null, error: "El orden de secciones del inicio está vacío." };
+    }
+    try {
+      list = JSON.parse(trimmed);
+    } catch {
+      return { order: null, error: "JSON inválido en home_sections_order." };
+    }
+  } else {
+    return { order: null, error: "Formato inválido en home_sections_order." };
+  }
+
+  if (!Array.isArray(list) || list.length === 0) {
+    return { order: null, error: "home_sections_order debe ser un arreglo JSON no vacío." };
+  }
+  const invalid = list.filter((k) => typeof k !== "string" || !VALID_HOME_SECTION_SET.has(k));
+  if (invalid.length > 0) {
+    return {
+      order: null,
+      error: `Sección(es) desconocida(s) en home_sections_order: ${invalid.map(String).join(", ")}.`,
+    };
+  }
+  return { order: parseHomeOrder(JSON.stringify(list)), error: null };
+}
 
 const FORBIDDEN_SITE_KEY_RE =
   /(secret|token|password|api_key|image_url|media_url|logo_url|favicon_url|_cta_|button|theme|about_stats|hero_stats|about_values_items|about_workshop_items|canonical|contact_email|whatsapp|phone|map_embed|telegram|wompi|smtp)/i;
@@ -173,7 +256,7 @@ export type StoreDiagnosisReport = {
 };
 
 const TRUNCATED_OR_SUSPICIOUS_COPY_RE =
-  /(\biniciamos en\s*$|^\s*bienvenidos\s*$|\bsiguenos\b|\bmas\b\s*$|\bcolombia\s+es\s+el\s+m[aá]s\b)/i;
+  /(\biniciamos en\s*$|^\s*bienvenidos\s*$|\bsiguenos\b|\bcolombia\s+es\s+el\s+m[aá]s\s*$)/i;
 
 function plainTextLength(html: string | null | undefined): number {
   return (html ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ").trim().length;
@@ -300,10 +383,7 @@ export function diagnoseStore(input: {
       emptySafeContentKeys.push(key);
       continue;
     }
-    if (
-      (rawVal !== undefined && rawVal !== trimmed && rawVal.endsWith(" ")) ||
-      TRUNCATED_OR_SUSPICIOUS_COPY_RE.test(trimmed)
-    ) {
+    if (TRUNCATED_OR_SUSPICIOUS_COPY_RE.test(trimmed)) {
       suspiciousContentKeys.push(key);
     }
   }
@@ -603,7 +683,21 @@ export type ValidationContext = {
   menuItems: AgentMenuItemRef[];
   services: AgentServiceRef[];
   siteContent: AgentSiteContentRow[];
+  blockedTerms?: readonly string[];
 };
+
+const MAX_RAW_PROPOSALS = 40;
+
+function mergeBlockedTerms(custom?: readonly string[]): string[] {
+  const merged = new Set<string>(DEFAULT_SUPPLIER_BLOCKLIST);
+  if (custom) {
+    for (const raw of custom) {
+      const norm = raw.trim().toLowerCase();
+      if (norm.length >= 3) merged.add(norm);
+    }
+  }
+  return Array.from(merged);
+}
 
 function makeProposalId(prefix: string): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -638,6 +732,24 @@ export function validateAndSanitizeProposals(
     ctx.categories.filter((c) => c.is_active && c.parent_id).map((c) => c.parent_id!),
   );
 
+  const blockedTerms = mergeBlockedTerms(ctx.blockedTerms);
+  const cleanOpts = { blockedTerms, stripAllPlainUrls: false } as const;
+
+  const existingMenuSlugs = new Set(ctx.menuItems.map((m) => m.slug.trim().toLowerCase()));
+  const existingMenuTargets = new Set(
+    ctx.menuItems.map((m) => {
+      if (m.target_kind === "category" && m.category_id) return `category:${m.category_id}`;
+      if (m.target_kind === "service" && m.service_anchor) return `service:${m.service_anchor}`;
+      if (m.target_kind === "page" && m.site_page) {
+        const normalizedPage = m.site_page === "/contacto#cotizador" ? "/cotizador" : m.site_page;
+        return `page:${normalizedPage}`;
+      }
+      return "";
+    }).filter(Boolean),
+  );
+  let nextMenuDisplayOrder =
+    ctx.menuItems.reduce((max, m) => Math.max(max, Number(m.display_order) || 0), 0) + 1;
+
   const proposals: StoreAgentProposal[] = [];
   const rejectedReasons: string[] = [];
   let rejectedCount = 0;
@@ -647,7 +759,13 @@ export function validateAndSanitizeProposals(
     if (rejectedReasons.length < 10) rejectedReasons.push(why);
   };
 
-  for (const rawItem of rawList.slice(0, 40)) {
+  if (rawList.length > MAX_RAW_PROPOSALS) {
+    const excess = rawList.length - MAX_RAW_PROPOSALS;
+    rejectedCount += excess;
+    rejectedReasons.push(`Se descartaron ${excess} propuesta(s) por exceder el máximo de ${MAX_RAW_PROPOSALS}.`);
+  }
+
+  for (const rawItem of rawList.slice(0, MAX_RAW_PROPOSALS)) {
     const parsed = rawProposalSchema.safeParse(rawItem);
     if (!parsed.success) {
       reject("Propuesta con formato inválido");
@@ -663,11 +781,19 @@ export function validateAndSanitizeProposals(
         reject("Producto inexistente");
         continue;
       }
+      if (!product.active || product.absorbed_by) {
+        reject(`Producto inactivo o absorbido bloqueado: ${product.slug}`);
+        continue;
+      }
       const field = item.field as AllowedProductField;
       if (!ALLOWED_PRODUCT_FIELDS.includes(field)) {
         reject(`Campo blindado bloqueado: ${item.field ?? "desconocido"}`);
         continue;
       }
+      const hasVariants = Array.isArray(product.variants) && product.variants.length > 0;
+      const variantWarning = hasVariants
+        ? `Este producto tiene ${product.variants.length} variante(s); el cambio aplica al producto padre y a las variantes sin herencia congelada.`
+        : undefined;
 
       if (field === "specs") {
         const specsArr = z.array(rawSpecSchema).max(30).safeParse(item.value);
@@ -675,7 +801,7 @@ export function validateAndSanitizeProposals(
           reject(`Specs inválidas en ${product.slug}`);
           continue;
         }
-        const cleanRes = cleanSupplierSpecs(specsArr.data);
+        const cleanRes = cleanSupplierSpecs(specsArr.data, cleanOpts);
         if (!cleanRes.specs.length) {
           reject(`Specs vacías tras limpieza en ${product.slug}`);
           continue;
@@ -683,6 +809,11 @@ export function validateAndSanitizeProposals(
         const beforeStr = JSON.stringify(product.specs ?? [], null, 2);
         const afterStr = JSON.stringify(cleanRes.specs, null, 2);
         if (beforeStr === afterStr) continue;
+        const warnings: string[] = [];
+        if (cleanRes.remainingBrandMentions.length) {
+          warnings.push(`Revisar posible mención a proveedor: ${cleanRes.remainingBrandMentions.join(", ")}`);
+        }
+        if (variantWarning) warnings.push(variantWarning);
         proposals.push({
           id: makeProposalId("prod"),
           kind: "product_update",
@@ -695,9 +826,7 @@ export function validateAndSanitizeProposals(
           reason,
           confidence: cleanRes.remainingBrandMentions.length ? "revisar" : confidence,
           needsReview: Boolean(item.needs_review) || cleanRes.remainingBrandMentions.length > 0 || confidence !== "alta",
-          warning: cleanRes.remainingBrandMentions.length
-            ? `Revisar posible mención a proveedor: ${cleanRes.remainingBrandMentions.join(", ")}`
-            : undefined,
+          warning: warnings.length ? warnings.join(" ") : undefined,
         });
         continue;
       }
@@ -709,6 +838,9 @@ export function validateAndSanitizeProposals(
           continue;
         }
         if (product.category_id === catId) continue;
+        const catWarnings: string[] = [];
+        if (product.category_id) catWarnings.push("El producto ya tenía categoría asignada.");
+        if (variantWarning) catWarnings.push(variantWarning);
         proposals.push({
           id: makeProposalId("prod"),
           kind: "product_update",
@@ -720,8 +852,8 @@ export function validateAndSanitizeProposals(
           after: catId,
           reason: `${reason} (→ ${catById.get(catId)!.name})`,
           confidence,
-          needsReview: Boolean(item.needs_review) || Boolean(product.category_id),
-          warning: product.category_id ? "El producto ya tenía categoría asignada." : undefined,
+          needsReview: Boolean(item.needs_review) || Boolean(product.category_id) || hasVariants,
+          warning: catWarnings.length ? catWarnings.join(" ") : undefined,
         });
         continue;
       }
@@ -733,6 +865,9 @@ export function validateAndSanitizeProposals(
           continue;
         }
         if (product.brand_id === brId) continue;
+        const brWarnings: string[] = [];
+        if (product.brand_id) brWarnings.push("El producto ya tenía marca asignada.");
+        if (variantWarning) brWarnings.push(variantWarning);
         proposals.push({
           id: makeProposalId("prod"),
           kind: "product_update",
@@ -744,21 +879,28 @@ export function validateAndSanitizeProposals(
           after: brId,
           reason: `${reason} (→ ${brandById.get(brId)!.name})`,
           confidence,
-          needsReview: Boolean(item.needs_review) || Boolean(product.brand_id),
-          warning: product.brand_id ? "El producto ya tenía marca asignada." : undefined,
+          needsReview: Boolean(item.needs_review) || Boolean(product.brand_id) || hasVariants,
+          warning: brWarnings.length ? brWarnings.join(" ") : undefined,
         });
         continue;
       }
 
       const rawText = typeof item.value === "string" ? item.value : "";
       const sanitized = field === "description" ? sanitizeProductHtml(rawText) : rawText.trim();
-      const hygiene = cleanSupplierTextAndUrls(sanitized, { stripAllPlainUrls: false });
+      const hygiene = cleanSupplierTextAndUrls(sanitized, cleanOpts);
       if (!hygiene.cleaned) {
         reject(`Texto vacío en ${product.slug}.${field}`);
         continue;
       }
       const before = product[field] ?? "";
       if (before.trim() === hygiene.cleaned.trim()) continue;
+      const textWarnings: string[] = [];
+      if (hygiene.remainingBrandMentions.length) {
+        textWarnings.push(`Revisar mención a proveedor: ${hygiene.remainingBrandMentions.join(", ")}`);
+      } else if (hygiene.removedUrls.length) {
+        textWarnings.push(`Se limpiaron ${hygiene.removedUrls.length} URL(s) externa(s) automáticamente.`);
+      }
+      if (variantWarning) textWarnings.push(variantWarning);
       proposals.push({
         id: makeProposalId("prod"),
         kind: "product_update",
@@ -774,11 +916,7 @@ export function validateAndSanitizeProposals(
           Boolean(item.needs_review) ||
           hygiene.remainingBrandMentions.length > 0 ||
           confidence === "revisar",
-        warning: hygiene.remainingBrandMentions.length
-          ? `Revisar mención a proveedor: ${hygiene.remainingBrandMentions.join(", ")}`
-          : hygiene.removedUrls.length
-            ? `Se limpiaron ${hygiene.removedUrls.length} URL(s) externa(s) automáticamente.`
-            : undefined,
+        warning: textWarnings.length ? textWarnings.join(" ") : undefined,
       });
       continue;
     }
@@ -791,21 +929,15 @@ export function validateAndSanitizeProposals(
       }
       const existing = contentByKey.get(key);
       const before = existing?.value ?? "";
-      const section = existing?.section ?? "general";
+      const section = existing?.section ?? getDefaultSiteContentSection(key);
 
       if (key === "home_sections_order") {
-        let candidateRaw = "";
-        if (Array.isArray(item.value)) {
-          candidateRaw = JSON.stringify(item.value);
-        } else if (typeof item.value === "string") {
-          candidateRaw = item.value;
-        }
-        const normalized = parseHomeOrder(candidateRaw);
-        if (normalized.length !== HOME_SECTIONS.length) {
-          reject("Orden de inicio incompleto");
+        const strictOrder = parseStrictHomeOrder(item.value);
+        if (!strictOrder.order || strictOrder.order.length !== HOME_SECTIONS.length) {
+          reject(strictOrder.error ?? "Orden de inicio incompleto");
           continue;
         }
-        const after = JSON.stringify(normalized);
+        const after = JSON.stringify(strictOrder.order);
         if (before.trim() === after) continue;
         proposals.push({
           id: makeProposalId("sc"),
@@ -816,14 +948,14 @@ export function validateAndSanitizeProposals(
           after,
           reason,
           confidence,
-          needsReview: Boolean(item.needs_review) || true,
+          needsReview: true,
           warning: "Cambiar el orden reubica secciones del inicio inmediatamente.",
         });
         continue;
       }
 
       const rawVal = typeof item.value === "string" ? item.value.trim() : "";
-      const hygiene = cleanSupplierTextAndUrls(rawVal, { stripAllPlainUrls: false });
+      const hygiene = cleanSupplierTextAndUrls(rawVal, cleanOpts);
       if (!hygiene.cleaned) {
         reject(`Valor vacío para site_content.${key}`);
         continue;
@@ -860,7 +992,10 @@ export function validateAndSanitizeProposals(
       let before = "";
       let after = "";
       if (field === "label") {
-        const cleanLabel = typeof item.value === "string" ? item.value.trim().slice(0, 60) : "";
+        const cleanLabel =
+          typeof item.value === "string"
+            ? cleanSupplierTextAndUrls(item.value, cleanOpts).cleaned.slice(0, 60)
+            : "";
         if (!cleanLabel) {
           reject("Etiqueta de menú vacía");
           continue;
@@ -900,16 +1035,20 @@ export function validateAndSanitizeProposals(
     }
 
     if (item.kind === "menu_create") {
-      const label = (item.label ?? "").trim().slice(0, 60);
+      const label = cleanSupplierTextAndUrls(item.label ?? "", cleanOpts).cleaned.slice(0, 60);
       const kind = item.target_kind;
       if (!label || !kind) {
         reject("menu_create sin etiqueta o tipo de destino");
         continue;
       }
-      if (item.parent_id && !menuById.has(item.parent_id)) {
-        reject("parent_id de menú inexistente");
-        continue;
+      if (item.parent_id) {
+        const parentItem = menuById.get(item.parent_id);
+        if (!parentItem || !parentItem.is_active) {
+          reject("parent_id de menú inexistente o inactivo");
+          continue;
+        }
       }
+      const orderVal = Math.min(999, Math.max(0, item.display_order ?? nextMenuDisplayOrder));
       if (kind === "category") {
         const cat = item.category_id ? catById.get(item.category_id) : null;
         if (!cat) {
@@ -921,17 +1060,26 @@ export function validateAndSanitizeProposals(
           reject(`No se permite enlazar categoría vacía en menú: ${cat.name}`);
           continue;
         }
+        const slug = slugify(label) || cat.slug;
+        const targetKey = `category:${cat.id}`;
+        if (existingMenuTargets.has(targetKey) || existingMenuSlugs.has(slug.toLowerCase())) {
+          reject(`Ítem de menú duplicado para categoría: ${cat.name}`);
+          continue;
+        }
+        existingMenuTargets.add(targetKey);
+        existingMenuSlugs.add(slug.toLowerCase());
+        nextMenuDisplayOrder = Math.min(999, Math.max(nextMenuDisplayOrder, orderVal + 1));
         proposals.push({
           id: makeProposalId("menuc"),
           kind: "menu_create",
           label,
-          slug: slugify(label) || cat.slug,
+          slug,
           target_kind: "category",
           category_id: cat.id,
           service_anchor: null,
           site_page: null,
           parent_id: item.parent_id ?? null,
-          display_order: item.display_order ?? ctx.menuItems.length + 1,
+          display_order: orderVal,
           reason,
           confidence,
           needsReview: true,
@@ -941,37 +1089,59 @@ export function validateAndSanitizeProposals(
           reject(`Servicio inexistente en menu_create: ${label}`);
           continue;
         }
+        const slug = slugify(label) || item.service_anchor;
+        const targetKey = `service:${item.service_anchor}`;
+        if (existingMenuTargets.has(targetKey) || existingMenuSlugs.has(slug.toLowerCase())) {
+          reject(`Ítem de menú duplicado para servicio: ${item.service_anchor}`);
+          continue;
+        }
+        existingMenuTargets.add(targetKey);
+        existingMenuSlugs.add(slug.toLowerCase());
+        nextMenuDisplayOrder = Math.min(999, Math.max(nextMenuDisplayOrder, orderVal + 1));
         proposals.push({
           id: makeProposalId("menuc"),
           kind: "menu_create",
           label,
-          slug: slugify(label) || item.service_anchor,
+          slug,
           target_kind: "service",
           category_id: null,
           service_anchor: item.service_anchor,
           site_page: null,
           parent_id: item.parent_id ?? null,
-          display_order: item.display_order ?? ctx.menuItems.length + 1,
+          display_order: orderVal,
           reason,
           confidence,
           needsReview: true,
         });
       } else {
-        if (!item.site_page || !validPages.has(item.site_page)) {
+        const normalizedPage =
+          item.site_page?.trim() === "/contacto#cotizador"
+            ? "/cotizador"
+            : item.site_page?.trim() ?? "";
+        if (!normalizedPage || !validPages.has(normalizedPage)) {
           reject(`Página inválida en menu_create: ${label}`);
           continue;
         }
+        const slug = slugify(label) || "pagina";
+        const targetKey = `page:${normalizedPage}`;
+        if (existingMenuTargets.has(targetKey) || existingMenuSlugs.has(slug.toLowerCase())) {
+          reject(`Ítem de menú duplicado para página: ${normalizedPage}`);
+          continue;
+        }
+        existingMenuTargets.add(targetKey);
+        existingMenuSlugs.add(slug.toLowerCase());
+        nextMenuDisplayOrder = Math.min(999, Math.max(nextMenuDisplayOrder, orderVal + 1));
         proposals.push({
           id: makeProposalId("menuc"),
           kind: "menu_create",
           label,
-          slug: slugify(label) || "pagina",
+          slug,
           target_kind: "page",
           category_id: null,
           service_anchor: null,
-          site_page: item.site_page,
+          site_page: normalizedPage,
           parent_id: item.parent_id ?? null,
-          display_order: item.display_order ?? ctx.menuItems.length + 1,
+          display_order: orderVal,
           reason,
           confidence,
           needsReview: true,
@@ -981,6 +1151,106 @@ export function validateAndSanitizeProposals(
   }
 
   return { proposals, rejectedCount, rejectedReasons };
+}
+
+/**
+ * Re-valida y sanea un valor editado manualmente por el admin ("Después")
+ * justo antes de escribirlo en Supabase desde el cliente.
+ */
+export function sanitizeEditedProposalValue(
+  prop: StoreAgentProposal,
+  rawValue: string,
+  ctx: {
+    activeCategoryIds: ReadonlySet<string>;
+    activeBrandIds: ReadonlySet<string>;
+    blockedTerms?: readonly string[];
+  },
+): { ok: true; value: string | ImportedSpec[] | number | boolean | null } | { ok: false; error: string } {
+  const cleanOpts = { blockedTerms: mergeBlockedTerms(ctx.blockedTerms), stripAllPlainUrls: false } as const;
+
+  if (prop.kind === "product_update") {
+    if (prop.field === "specs") {
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawValue);
+      } catch {
+        return { ok: false, error: `${prop.slug}: JSON de specs inválido.` };
+      }
+      const specsArr = z.array(rawSpecSchema).max(30).safeParse(parsedJson);
+      if (!specsArr.success || specsArr.data.length === 0) {
+        return { ok: false, error: `${prop.slug}: specs debe ser un arreglo de 1 a 30 filas {label, value}.` };
+      }
+      const cleaned = cleanSupplierSpecs(specsArr.data, cleanOpts);
+      if (!cleaned.specs.length) {
+        return { ok: false, error: `${prop.slug}: specs quedó vacío tras sanitizar.` };
+      }
+      return { ok: true, value: cleaned.specs };
+    }
+    if (prop.field === "category_id") {
+      const id = rawValue.trim();
+      if (!id) return { ok: true, value: null };
+      if (!ctx.activeCategoryIds.has(id)) {
+        return { ok: false, error: `${prop.slug}: categoría inválida o inactiva.` };
+      }
+      return { ok: true, value: id };
+    }
+    if (prop.field === "brand_id") {
+      const id = rawValue.trim();
+      if (!id) return { ok: true, value: null };
+      if (!ctx.activeBrandIds.has(id)) {
+        return { ok: false, error: `${prop.slug}: marca inválida o inactiva.` };
+      }
+      return { ok: true, value: id };
+    }
+    const sanitized = prop.field === "description" ? sanitizeProductHtml(rawValue) : rawValue.trim();
+    const hygiene = cleanSupplierTextAndUrls(sanitized, cleanOpts);
+    if (!hygiene.cleaned) {
+      return { ok: false, error: `${prop.slug}: el texto de ${prop.field} no puede quedar vacío.` };
+    }
+    return { ok: true, value: hygiene.cleaned };
+  }
+
+  if (prop.kind === "site_content_update") {
+    if (!isAllowedSiteContentKey(prop.key)) {
+      return { ok: false, error: `Clave protegida: ${prop.key}.` };
+    }
+    if (prop.key === "home_sections_order") {
+      const strict = parseStrictHomeOrder(rawValue);
+      if (!strict.order || strict.order.length !== HOME_SECTIONS.length) {
+        return { ok: false, error: strict.error ?? "Orden de inicio incompleto." };
+      }
+      return { ok: true, value: JSON.stringify(strict.order) };
+    }
+    const hygiene = cleanSupplierTextAndUrls(rawValue.trim(), cleanOpts);
+    if (!hygiene.cleaned) {
+      return { ok: false, error: `site_content.${prop.key} no puede quedar vacío.` };
+    }
+    return { ok: true, value: hygiene.cleaned };
+  }
+
+  if (prop.kind === "menu_update") {
+    if (prop.field === "label") {
+      const cleaned = cleanSupplierTextAndUrls(rawValue, cleanOpts).cleaned.slice(0, 60);
+      if (!cleaned) return { ok: false, error: `menu.${prop.label}: etiqueta vacía.` };
+      return { ok: true, value: cleaned };
+    }
+    if (prop.field === "display_order") {
+      const n = Number(rawValue);
+      if (!Number.isFinite(n) || n < 0 || n > 999) {
+        return { ok: false, error: `menu.${prop.label}: display_order debe estar entre 0 y 999.` };
+      }
+      return { ok: true, value: Math.round(n) };
+    }
+    const lowered = rawValue.trim().toLowerCase();
+    if (lowered !== "true" && lowered !== "false" && lowered !== "1" && lowered !== "0") {
+      return { ok: false, error: `menu.${prop.label}: is_active debe ser true o false.` };
+    }
+    return { ok: true, value: lowered === "true" || lowered === "1" };
+  }
+
+  const label = cleanSupplierTextAndUrls(rawValue, cleanOpts).cleaned.slice(0, 60);
+  if (!label) return { ok: false, error: `menu_create: etiqueta vacía.` };
+  return { ok: true, value: label };
 }
 
 // ---------------------------------------------------------------------------
@@ -1023,12 +1293,13 @@ export type UndoSnapshot = {
   entries: UndoSnapshotEntry[];
 };
 
-export function saveUndoSnapshot(snapshot: UndoSnapshot): void {
+export function saveUndoSnapshot(snapshot: UndoSnapshot): boolean {
   try {
-    if (typeof window === "undefined" || !window.localStorage) return;
+    if (typeof window === "undefined" || !window.localStorage) return false;
     window.localStorage.setItem(UNDO_SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
+    return true;
   } catch {
-    // Silencioso en navegación privada o sin cuota.
+    return false;
   }
 }
 

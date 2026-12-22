@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  applySupplierHygieneToDraft,
   auditCatalogProducts,
   buildCatalogAuditSqlQuery,
+  cleanSupplierSpecs,
   cleanSupplierTextAndUrls,
   DEFAULT_LEGACY_STORAGE_HOST,
   extractSourceBrandTokens,
@@ -133,5 +135,46 @@ describe("catalog-audit", () => {
     expect(sql.startsWith("SELECT")).toBe(true);
     expect(sql).toContain("zuluprints");
     expect(sql).not.toContain("DROP TABLE");
+  });
+
+  it("limpia URLs en specs y marca needs_review en borradores con menciones a proveedor", () => {
+    const specsRes = cleanSupplierSpecs(
+      [
+        { label: "Manual", value: "https://zuluprints.co/wp-content/uploads/guia.mp4 120 mm" },
+        { label: "Soporte", value: "Atención en ZuluPrints Colombia" },
+      ],
+      { blockedTerms: ["zuluprints"] },
+    );
+    expect(specsRes.changed).toBe(true);
+    expect(specsRes.specs[0].value).toBe("120 mm");
+    expect(specsRes.removedUrls).toHaveLength(1);
+    expect(specsRes.remainingBrandMentions).toEqual(["zuluprints"]);
+
+    const hygiene = applySupplierHygieneToDraft({
+      tempId: "t-1",
+      name: "Filamento PLA",
+      slug: "filamento-pla",
+      brand_name: "Bambu Lab",
+      category_path: "Filamentos",
+      price_cop: 95000,
+      stock: 5,
+      sku: null,
+      short: "Disponible en TiendaProveedor.co",
+      description: "<p>Alta precisión.</p><p>https://tiendaproveedor.co/video.mp4</p>",
+      kiara_tip: "Imprime a 210 °C",
+      specs: [],
+      variant_label: "Color",
+      variants: [],
+      image_candidates: [],
+      quote_only: false,
+      featured: false,
+      featured_reason: "",
+      needs_review: false,
+      notes_for_review: "",
+      source_url: "https://tiendaproveedor.co/producto/pla",
+    });
+    expect(hygiene.draft.needs_review).toBe(true);
+    expect(hygiene.removedUrls).toEqual(["https://tiendaproveedor.co/video.mp4"]);
+    expect(hygiene.remainingBrandMentions).toContain("tiendaproveedor.co");
   });
 });

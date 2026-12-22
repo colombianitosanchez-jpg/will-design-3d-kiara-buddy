@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   clearUndoSnapshot,
   diagnoseStore,
+  getDefaultSiteContentSection,
   isAllowedSiteContentKey,
   loadUndoSnapshot,
   parseAgentJsonPayload,
+  parseStrictHomeOrder,
+  sanitizeEditedProposalValue,
   saveUndoSnapshot,
   validateAndSanitizeProposals,
   type AgentBrandRef,
@@ -88,8 +91,17 @@ const siteContent: AgentSiteContentRow[] = [
 describe("store-agent", () => {
   it("protege estrictamente claves sensibles y de colecciones explícitas en site_content", () => {
     expect(isAllowedSiteContentKey("about_title")).toBe(true);
+    expect(isAllowedSiteContentKey("about_short")).toBe(true);
+    expect(isAllowedSiteContentKey("about_long")).toBe(true);
+    expect(isAllowedSiteContentKey("about_mission_text")).toBe(true);
+    expect(isAllowedSiteContentKey("about_vision_text")).toBe(true);
     expect(isAllowedSiteContentKey("seo_servicios_title")).toBe(true);
     expect(isAllowedSiteContentKey("home_sections_order")).toBe(true);
+
+    // Claves fantasma que no existen en el sitio deben estar bloqueadas.
+    expect(isAllowedSiteContentKey("about_body")).toBe(false);
+    expect(isAllowedSiteContentKey("about_mission")).toBe(false);
+    expect(isAllowedSiteContentKey("about_vision")).toBe(false);
 
     expect(isAllowedSiteContentKey("about_stats")).toBe(false);
     expect(isAllowedSiteContentKey("hero_stats")).toBe(false);
@@ -99,6 +111,12 @@ describe("store-agent", () => {
     expect(isAllowedSiteContentKey("hero_cta_url")).toBe(false);
     expect(isAllowedSiteContentKey("site_logo_url")).toBe(false);
     expect(isAllowedSiteContentKey("custom_themes")).toBe(false);
+
+    expect(getDefaultSiteContentSection("seo_servicios_title")).toBe("Marca y SEO");
+    expect(getDefaultSiteContentSection("services_section_title")).toBe("Servicios");
+    expect(getDefaultSiteContentSection("store_chip")).toBe("Tienda");
+    expect(getDefaultSiteContentSection("quoter_title")).toBe("Cotizadores");
+    expect(getDefaultSiteContentSection("about_short")).toBe("Inicio");
   });
 
   it("diagnostica huecos reales separando alertas comerciales blindadas de mejoras editables", () => {
@@ -223,8 +241,192 @@ describe("store-agent", () => {
       expect(loadUndoSnapshot()?.entries).toHaveLength(1);
       clearUndoSnapshot();
       expect(loadUndoSnapshot()).toBeNull();
+
+      // Si localStorage falla por cuota/modo privado, devuelve false.
+      (globalThis as { window?: unknown }).window = {
+        localStorage: {
+          getItem: () => null,
+          setItem: () => {
+            throw new Error("QuotaExceededError");
+          },
+          removeItem: () => undefined,
+        },
+      };
+      expect(
+        saveUndoSnapshot({
+          createdAt: "2026-12-22T00:00:00.000Z",
+          entries: [],
+        }),
+      ).toBe(false);
     } finally {
       (globalThis as { window?: unknown }).window = prevWindow;
     }
+  });
+
+  it("valida estrictamente home_sections_order y bloquea productos inactivos/absorbidos", () => {
+    expect(parseStrictHomeOrder("{json roto").order).toBeNull();
+    expect(parseStrictHomeOrder("").order).toBeNull();
+    expect(parseStrictHomeOrder("[]").order).toBeNull();
+    expect(parseStrictHomeOrder('["hero","invalida"]').order).toBeNull();
+    expect(parseStrictHomeOrder('["products","hero"]').order).toEqual([
+      "products",
+      "hero",
+      "services",
+      "portfolio",
+      "quoter",
+      "about",
+    ]);
+
+    const inactiveProd: ExistingCatalogProduct = { ...products[0], id: "prod-inactive", slug: "inactivo", active: false };
+    const absorbedProd: ExistingCatalogProduct = { ...products[0], id: "prod-abs", slug: "absorbido", absorbed_by: "prod-1" };
+    const res = validateAndSanitizeProposals(
+      [
+        { kind: "product_update", product_id: "prod-inactive", field: "short", value: "Nuevo", reason: "no" },
+        { kind: "product_update", product_id: "prod-abs", field: "short", value: "Nuevo", reason: "no" },
+        { kind: "site_content_update", key: "home_sections_order", value: "{mal json", reason: "roto" },
+      ],
+      { products: [...products, inactiveProd, absorbedProd], categories, brands, menuItems, services, siteContent },
+    );
+    expect(res.proposals).toHaveLength(0);
+    expect(res.rejectedCount).toBe(3);
+  });
+
+  it("deduplica menu_create, normaliza /contacto#cotizador y bloquea parent_id inactivo", () => {
+    const inactiveParent: AgentMenuItemRef = { ...menuItems[0], id: "m-inactive", slug: "viejo", is_active: false };
+    const res = validateAndSanitizeProposals(
+      [
+        { kind: "menu_create", label: "Cotizador", target_kind: "page", site_page: "/contacto#cotizador", reason: "legacy" },
+        { kind: "menu_create", label: "Otro cotizador", target_kind: "page", site_page: "/cotizador", reason: "dup" },
+        { kind: "menu_create", label: "Resinas", target_kind: "category", category_id: "cat-full", parent_id: "m-inactive", reason: "padre inactivo" },
+        { kind: "menu_create", label: "Resinas", target_kind: "category", category_id: "cat-full", reason: "ok" },
+        { kind: "menu_create", label: "Resinas 2", target_kind: "category", category_id: "cat-full", reason: "cat dup" },
+      ],
+      { products, categories, brands, menuItems: [...menuItems, inactiveParent], services, siteContent },
+    );
+    expect(res.proposals).toHaveLength(2);
+    expect(res.rejectedCount).toBe(3);
+    const cotizador = res.proposals.find((p) => p.kind === "menu_create" && p.label === "Cotizador");
+    expect(cotizador && cotizador.kind === "menu_create" ? cotizador.site_page : null).toBe("/cotizador");
+  });
+
+  it("propaga blockedTerms, avisa por variantes y contabiliza el excedente sobre 40 propuestas", () => {
+    const prodWithVar: ExistingCatalogProduct = {
+      ...products[0],
+      id: "prod-var",
+      slug: "resina-con-variantes",
+      variants: [
+        {
+          id: "v-1",
+          name: "Gris",
+          is_active: true,
+          inheritance_frozen: false,
+        } as unknown as ExistingCatalogProduct["variants"][number],
+      ],
+    };
+
+    const many = Array.from({ length: 42 }, (_, idx) => ({
+      kind: "product_update",
+      product_id: "prod-var",
+      field: "short",
+      value: `Resumen ${idx} de proveedorcustom.co`,
+      reason: "test",
+      confidence: "alta",
+    }));
+
+    const res = validateAndSanitizeProposals(many, {
+      products: [prodWithVar],
+      categories,
+      brands,
+      menuItems,
+      services,
+      siteContent,
+      blockedTerms: ["proveedorcustom.co"],
+    });
+    expect(res.rejectedCount).toBe(2);
+    expect(res.proposals[0].confidence).toBe("revisar");
+    expect(res.proposals[0].needsReview).toBe(true);
+    expect(res.proposals[0].warning).toContain("variante");
+  });
+
+  it("re-valida y sanea ediciones manuales en sanitizeEditedProposalValue", () => {
+    const ctx = {
+      activeCategoryIds: new Set(["cat-full"]),
+      activeBrandIds: new Set(["br-1"]),
+      blockedTerms: ["otroproveedor.com"],
+    };
+
+    const descRes = sanitizeEditedProposalValue(
+      {
+        id: "p1",
+        kind: "product_update",
+        productId: "prod-1",
+        slug: "resina",
+        name: "Resina",
+        field: "description",
+        before: "",
+        after: "",
+        reason: "",
+        confidence: "alta",
+        needsReview: false,
+      },
+      "<p>Texto seguro</p><script>alert(1)</script><p>https://otroproveedor.com/v.mp4</p>",
+      ctx,
+    );
+    expect(descRes.ok).toBe(true);
+    expect(descRes.ok ? descRes.value : "").toBe("<p>Texto seguro</p>");
+
+    const badCat = sanitizeEditedProposalValue(
+      {
+        id: "p2",
+        kind: "product_update",
+        productId: "prod-1",
+        slug: "resina",
+        name: "Resina",
+        field: "category_id",
+        before: "",
+        after: "cat-full",
+        reason: "",
+        confidence: "alta",
+        needsReview: false,
+      },
+      "cat-inexistente",
+      ctx,
+    );
+    expect(badCat.ok).toBe(false);
+
+    const badOrder = sanitizeEditedProposalValue(
+      {
+        id: "s1",
+        kind: "site_content_update",
+        key: "home_sections_order",
+        section: "Inicio",
+        before: "",
+        after: "",
+        reason: "",
+        confidence: "alta",
+        needsReview: true,
+      },
+      "{mal",
+      ctx,
+    );
+    expect(badOrder.ok).toBe(false);
+
+    const badMenuOrder = sanitizeEditedProposalValue(
+      {
+        id: "m1",
+        kind: "menu_update",
+        menuItemId: "m-1",
+        label: "Tricolor",
+        field: "display_order",
+        before: "1",
+        after: "2",
+        reason: "",
+        confidence: "alta",
+        needsReview: false,
+      },
+      "1500",
+      ctx,
+    );
+    expect(badMenuOrder.ok).toBe(false);
   });
 });
