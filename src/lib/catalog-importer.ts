@@ -8,6 +8,11 @@ import {
   parseProductButtons,
   type QuickBuySelection,
 } from "@/lib/product-buttons";
+import {
+  applySupplierHygieneToDraft,
+  cleanSupplierSpecs,
+  cleanSupplierTextAndUrls,
+} from "@/lib/catalog-audit";
 
 export type ImportedSpec = {
   label: string;
@@ -104,7 +109,8 @@ export type ImportWarningCode =
   | "missing_brand"
   | "missing_images"
   | "quote_only_flagged"
-  | "featured_over_limit";
+  | "featured_over_limit"
+  | "supplier_reference";
 
 export type ImportWarning = {
   code: ImportWarningCode;
@@ -285,6 +291,8 @@ export function buildCatalogImportSystemPrompt(
     "- Si es preventa o bajo pedido, marca `quote_only: true` e indícalo en `short` y `notes_for_review`.",
     "- Activa `featured: true` SOLO si es producto gancho, alto ticket/margen o equipo insignia (máximo 15-20% del lote). Justifica en `featured_reason`.",
     "- Si existen categorías y marcas parecidas en la lista inferior, usa exactamente esos nombres.",
+    "- PROHIBIDO mencionar el nombre, dominio, tienda, redes, soporte o garantías de la página proveedor de origen (ej. ZuluPrints, SuluPrints u otra tienda externa) en `short`, `description`, `kiara_tip` ni `specs`. Reescribe esas frases de forma neutral para WILL DESIGN 3D o elimínalas.",
+    "- PROHIBIDO incluir URLs externas (videos .mp4, enlaces a wp-content, store.bblcdn, tiendas o enlaces http/https) dentro de `short`, `description`, `kiara_tip` ni `specs`. Las URLs de fotos reales van únicamente en `image_candidates`.",
     "",
     catLines.length
       ? `### CATEGORÍAS ACTUALES DEL PANEL:\n${catLines.join("\n")}`
@@ -501,7 +509,7 @@ export function parseAiCatalogJson(rawText: string): {
       ]),
     }));
 
-    products.push({
+    const rawDraft: ImportedProductDraft = {
       tempId: makeTempId(),
       name: p.name.trim(),
       slug: cleanSlug,
@@ -523,7 +531,8 @@ export function parseAiCatalogJson(rawText: string): {
       needs_review: Boolean(p.needs_review) || price === 0,
       notes_for_review: (p.notes_for_review ?? "").trim(),
       source_url: p.source_url && isSafePublicHttpsUrl(p.source_url) ? p.source_url : null,
-    });
+    };
+    products.push(applySupplierHygieneToDraft(rawDraft).draft);
   }
 
   if (!products.length) {
@@ -759,6 +768,14 @@ export function buildImportPreview(
         message: `Hay ${featuredCount} destacados en este lote (>20%). Revisa si conviene reducirlos.`,
       });
     }
+    const hygieneCheck = applySupplierHygieneToDraft(draft);
+    if (hygieneCheck.remainingBrandMentions.length > 0) {
+      warnings.push({
+        code: "supplier_reference",
+        severity: "warning",
+        message: `Posible mención a proveedor detectada (${hygieneCheck.remainingBrandMentions.join(", ")}). Revísala antes de guardar.`,
+      });
+    }
 
     return {
       draft,
@@ -869,22 +886,38 @@ export function buildSafeProductPayload(
   uploadedVariantImages: Record<number, string[]> = {},
 ): Record<string, unknown> {
   const { draft, matchedProduct } = item;
-  const cleanDescription = sanitizeProductHtml(draft.description);
+  const hygieneOpts = { sourceUrl: draft.source_url };
+  const cleanDescription = cleanSupplierTextAndUrls(
+    sanitizeProductHtml(draft.description),
+    hygieneOpts,
+  ).cleaned;
+  const cleanShort = cleanSupplierTextAndUrls(draft.short, hygieneOpts).cleaned;
+  const cleanKiaraTip = cleanSupplierTextAndUrls(draft.kiara_tip, hygieneOpts).cleaned;
+  const cleanSpecs = cleanSupplierSpecs(draft.specs, hygieneOpts).specs;
+  const cleanDraftVariants = draft.variants.map((v) => ({
+    ...v,
+    short: v.short !== undefined ? cleanSupplierTextAndUrls(v.short, hygieneOpts).cleaned : v.short,
+    description:
+      v.description !== undefined
+        ? cleanSupplierTextAndUrls(sanitizeProductHtml(v.description), hygieneOpts).cleaned
+        : v.description,
+    specs: v.specs ? cleanSupplierSpecs(v.specs, hygieneOpts).specs : v.specs,
+  }));
 
   if (item.action === "update" && matchedProduct) {
     const patch: Record<string, unknown> = {
       name: draft.name.trim() || matchedProduct.name,
       sku: draft.sku?.trim() || matchedProduct.sku,
-      kiara_tip: draft.kiara_tip.trim() || matchedProduct.kiara_tip,
+      kiara_tip: cleanKiaraTip || matchedProduct.kiara_tip,
     };
     if (item.updateFields.quoteOnly) {
       patch.quote_only = draft.quote_only;
     }
     if (item.updateFields.price && draft.price_cop > 0) patch.price_cop = Math.round(draft.price_cop);
     if (item.updateFields.stock) patch.stock = Math.max(0, Math.round(draft.stock));
-    if (item.updateFields.short && draft.short.trim()) patch.short = draft.short.trim();
+    if (item.updateFields.short && cleanShort) patch.short = cleanShort;
     if (item.updateFields.description && cleanDescription) patch.description = cleanDescription;
-    if (item.updateFields.specs && draft.specs.length > 0) patch.specs = draft.specs;
+    if (item.updateFields.specs && cleanSpecs.length > 0) patch.specs = cleanSpecs;
     if (item.updateFields.taxonomy) {
       if (item.categoryId) patch.category_id = item.categoryId;
       if (item.brandId) patch.brand_id = item.brandId;
@@ -893,11 +926,11 @@ export function buildSafeProductPayload(
       patch.image_url = uploadedParentImages[0];
       patch.images = uploadedParentImages;
     }
-    if (item.updateFields.variants && draft.variants.length > 0) {
+    if (item.updateFields.variants && cleanDraftVariants.length > 0) {
       patch.variant_label = draft.variant_label || matchedProduct.variant_label || "Color";
       patch.variants = mergeVariantsSafely(
         matchedProduct.variants,
-        draft.variants,
+        cleanDraftVariants,
         uploadedVariantImages,
       );
     }
@@ -924,17 +957,17 @@ export function buildSafeProductPayload(
     sku: draft.sku?.trim() || null,
     category_id: item.categoryId || null,
     brand_id: item.brandId || null,
-    short: draft.short.trim(),
+    short: cleanShort,
     description: cleanDescription,
-    kiara_tip: draft.kiara_tip.trim(),
-    specs: draft.specs,
+    kiara_tip: cleanKiaraTip,
+    specs: cleanSpecs,
     image_url: uploadedParentImages[0] ?? null,
     images: uploadedParentImages,
     featured: draft.featured,
     active: item.active,
     quote_only: draft.quote_only,
     variant_label: draft.variant_label || "Color",
-    variants: mergeVariantsSafely([], draft.variants, uploadedVariantImages),
+    variants: mergeVariantsSafely([], cleanDraftVariants, uploadedVariantImages),
     btn_text: "Ver más",
     show_whatsapp: false,
     hide_default_cta: false,
@@ -1169,29 +1202,31 @@ export function extractStructuredCatalogFromHtml(
               : "";
 
         const desc = typeof n.description === "string" ? sanitizeProductHtml(n.description) : "";
-        products.push({
-          tempId: makeTempId("ld"),
-          name,
-          slug: (slugify(name) || "producto").slice(0, 80),
-          brand_name: brandName.trim(),
-          category_path: typeof n.category === "string" ? n.category.trim() : "",
-          price_cop: price,
-          stock: inStock ? 1 : 0,
-          sku: typeof n.sku === "string" ? n.sku.trim() : null,
-          short: stripHtmlTags(desc).slice(0, 180),
-          description: desc,
-          kiara_tip: "",
-          specs: [],
-          variant_label: "Color",
-          variants: [],
-          image_candidates: Array.from(new Set(imgs)),
-          quote_only: false,
-          featured: false,
-          featured_reason: "",
-          needs_review: price === 0,
-          notes_for_review: "Extraído desde JSON-LD (schema.org/Product).",
-          source_url: baseUrl,
-        });
+        products.push(
+          applySupplierHygieneToDraft({
+            tempId: makeTempId("ld"),
+            name,
+            slug: (slugify(name) || "producto").slice(0, 80),
+            brand_name: brandName.trim(),
+            category_path: typeof n.category === "string" ? n.category.trim() : "",
+            price_cop: price,
+            stock: inStock ? 1 : 0,
+            sku: typeof n.sku === "string" ? n.sku.trim() : null,
+            short: stripHtmlTags(desc).slice(0, 180),
+            description: desc,
+            kiara_tip: "",
+            specs: [],
+            variant_label: "Color",
+            variants: [],
+            image_candidates: Array.from(new Set(imgs)),
+            quote_only: false,
+            featured: false,
+            featured_reason: "",
+            needs_review: price === 0,
+            notes_for_review: "Extraído desde JSON-LD (schema.org/Product).",
+            source_url: baseUrl,
+          }).draft,
+        );
       }
     } catch {
       // Ignora bloques JSON-LD malformados
@@ -1226,29 +1261,31 @@ export function extractStructuredCatalogFromHtml(
 
   if (!products.length && ogTitle) {
     const price = toInt(ogPrice, 0);
-    products.push({
-      tempId: makeTempId("og"),
-      name: ogTitle,
-      slug: (slugify(ogTitle) || "producto").slice(0, 80),
-      brand_name: "",
-      category_path: "",
-      price_cop: price,
-      stock: 0,
-      sku: null,
-      short: ogDesc.slice(0, 180),
-      description: sanitizeProductHtml(ogDesc),
-      kiara_tip: "",
-      specs: [],
-      variant_label: "Color",
-      variants: [],
-      image_candidates: Array.from(allImages).slice(0, 8),
-      quote_only: false,
-      featured: false,
-      featured_reason: "",
-      needs_review: true,
-      notes_for_review: "Extraído desde metadatos Open Graph. Se recomienda analizar con IA.",
-      source_url: baseUrl,
-    });
+    products.push(
+      applySupplierHygieneToDraft({
+        tempId: makeTempId("og"),
+        name: ogTitle,
+        slug: (slugify(ogTitle) || "producto").slice(0, 80),
+        brand_name: "",
+        category_path: "",
+        price_cop: price,
+        stock: 0,
+        sku: null,
+        short: ogDesc.slice(0, 180),
+        description: sanitizeProductHtml(ogDesc),
+        kiara_tip: "",
+        specs: [],
+        variant_label: "Color",
+        variants: [],
+        image_candidates: Array.from(allImages).slice(0, 8),
+        quote_only: false,
+        featured: false,
+        featured_reason: "",
+        needs_review: true,
+        notes_for_review: "Extraído desde metadatos Open Graph. Se recomienda analizar con IA.",
+        source_url: baseUrl,
+      }).draft,
+    );
   }
 
   const rawText = stripHtmlTags(html).slice(0, 18_000);
@@ -1332,32 +1369,34 @@ export function normalizeShopifyProductsJson(
         ? (optionsRaw[0] as { name: string }).name
         : "Color";
 
-    drafts.push({
-      tempId: makeTempId("shop"),
-      name: title,
-      slug: (slugify(typeof p.handle === "string" ? p.handle : title) || "producto").slice(0, 80),
-      brand_name: typeof p.vendor === "string" ? p.vendor.trim() : "",
-      category_path: typeof p.product_type === "string" ? p.product_type.trim() : "",
-      price_cop: firstPrice,
-      stock: variants.some((v) => (v.stock ?? 0) > 0) ? 1 : 0,
-      sku:
-        !multiVariant && rawVariants[0] && typeof (rawVariants[0] as { sku?: unknown }).sku === "string"
-          ? ((rawVariants[0] as { sku: string }).sku.trim() || null)
-          : null,
-      short: stripHtmlTags(bodyHtml).slice(0, 180),
-      description: bodyHtml,
-      kiara_tip: "",
-      specs: [],
-      variant_label: firstOptionName === "Title" ? "Color" : firstOptionName,
-      variants,
-      image_candidates: Array.from(new Set(allImages)).slice(0, 12),
-      quote_only: false,
-      featured: false,
-      featured_reason: "",
-      needs_review: firstPrice === 0,
-      notes_for_review: "Extraído desde catálogo estructurado Shopify.",
-      source_url: baseUrl,
-    });
+    drafts.push(
+      applySupplierHygieneToDraft({
+        tempId: makeTempId("shop"),
+        name: title,
+        slug: (slugify(typeof p.handle === "string" ? p.handle : title) || "producto").slice(0, 80),
+        brand_name: typeof p.vendor === "string" ? p.vendor.trim() : "",
+        category_path: typeof p.product_type === "string" ? p.product_type.trim() : "",
+        price_cop: firstPrice,
+        stock: variants.some((v) => (v.stock ?? 0) > 0) ? 1 : 0,
+        sku:
+          !multiVariant && rawVariants[0] && typeof (rawVariants[0] as { sku?: unknown }).sku === "string"
+            ? ((rawVariants[0] as { sku: string }).sku.trim() || null)
+            : null,
+        short: stripHtmlTags(bodyHtml).slice(0, 180),
+        description: bodyHtml,
+        kiara_tip: "",
+        specs: [],
+        variant_label: firstOptionName === "Title" ? "Color" : firstOptionName,
+        variants,
+        image_candidates: Array.from(new Set(allImages)).slice(0, 12),
+        quote_only: false,
+        featured: false,
+        featured_reason: "",
+        needs_review: firstPrice === 0,
+        notes_for_review: "Extraído desde catálogo estructurado Shopify.",
+        source_url: baseUrl,
+      }).draft,
+    );
   }
 
   return drafts;
@@ -1406,29 +1445,31 @@ export function normalizeWooStoreProductsJson(
     const desc = typeof p.description === "string" ? sanitizeProductHtml(p.description) : "";
     const shortDesc = typeof p.short_description === "string" ? stripHtmlTags(p.short_description) : "";
 
-    drafts.push({
-      tempId: makeTempId("woo"),
-      name,
-      slug: (slugify(typeof p.slug === "string" ? p.slug : name) || "producto").slice(0, 80),
-      brand_name: "",
-      category_path: cats.join(" › "),
-      price_cop: price,
-      stock: p.is_in_stock === true ? 1 : 0,
-      sku: typeof p.sku === "string" && p.sku.trim() ? p.sku.trim() : null,
-      short: (shortDesc || stripHtmlTags(desc)).slice(0, 180),
-      description: desc || sanitizeProductHtml(shortDesc),
-      kiara_tip: "",
-      specs: [],
-      variant_label: "Color",
-      variants: [],
-      image_candidates: Array.from(new Set(images)).slice(0, 12),
-      quote_only: false,
-      featured: false,
-      featured_reason: "",
-      needs_review: price === 0,
-      notes_for_review: "Extraído desde WooCommerce Store API.",
-      source_url: typeof p.permalink === "string" ? p.permalink : baseUrl,
-    });
+    drafts.push(
+      applySupplierHygieneToDraft({
+        tempId: makeTempId("woo"),
+        name,
+        slug: (slugify(typeof p.slug === "string" ? p.slug : name) || "producto").slice(0, 80),
+        brand_name: "",
+        category_path: cats.join(" › "),
+        price_cop: price,
+        stock: p.is_in_stock === true ? 1 : 0,
+        sku: typeof p.sku === "string" && p.sku.trim() ? p.sku.trim() : null,
+        short: (shortDesc || stripHtmlTags(desc)).slice(0, 180),
+        description: desc || sanitizeProductHtml(shortDesc),
+        kiara_tip: "",
+        specs: [],
+        variant_label: "Color",
+        variants: [],
+        image_candidates: Array.from(new Set(images)).slice(0, 12),
+        quote_only: false,
+        featured: false,
+        featured_reason: "",
+        needs_review: price === 0,
+        notes_for_review: "Extraído desde WooCommerce Store API.",
+        source_url: typeof p.permalink === "string" ? p.permalink : baseUrl,
+      }).draft,
+    );
   }
 
   return drafts;

@@ -379,4 +379,56 @@ Aquí tienes el resultado:
     const explicitButtons = explicitPatch.custom_buttons as { action_type: string }[];
     expect(explicitButtons.map((b) => b.action_type)).toEqual(["whatsapp", "add_to_cart"]);
   });
+
+  it("limpia URLs de video sueltas del proveedor y avisa menciones residuales en IA y WooCommerce", () => {
+    const fromWoo = normalizeWooStoreProductsJson(
+      [
+        {
+          name: "Escaner 3D Demo",
+          slug: "escaner-3d-demo",
+          is_in_stock: true,
+          prices: { price: "1200000", currency_minor_unit: 0 },
+          description:
+            "<p>Alta precisión.</p><p>https://zuluprints.co/wp-content/uploads/2025/10/video.mp4</p><p>Soporte con ZuluPrints Colombia.</p>",
+          short_description: "https://store.bblcdn.com/s7/demo.mp4 Escáner portátil",
+          permalink: "https://zuluprints.co/producto/escaner-3d-demo",
+        },
+      ],
+      "https://zuluprints.co",
+    );
+    expect(fromWoo[0].description).not.toContain("video.mp4");
+    expect(fromWoo[0].short).toBe("Escáner portátil");
+    expect(fromWoo[0].needs_review).toBe(true);
+
+    const preview = buildImportPreview(fromWoo, existingProducts, categories, brands);
+    expect(preview[0].warnings.some((w) => w.code === "supplier_reference")).toBe(true);
+
+    const payload = buildSafeProductPayload(preview[0], []);
+    expect(String(payload.description)).not.toContain("zuluprints.co");
+    expect(String(payload.short)).toBe("Escáner portátil");
+
+    const aiParsed = parseAiCatalogJson(
+      JSON.stringify({
+        products: [
+          {
+            name: "Impresora Test",
+            slug: "impresora-test",
+            price_cop: 1500000,
+            stock: 1,
+            short: "https://store.bblcdn.eu/s8/unboxing.mp4 Rápida",
+            description: "<p>Compra en ZuluPrints.</p>",
+            specs: [],
+            variant_label: "Color",
+            variants: [],
+            featured: false,
+            needs_review: false,
+            source_url: "https://zuluprints.co/producto/impresora-test",
+          },
+        ],
+      }),
+    );
+    expect(aiParsed.products[0].short).toBe("Rápida");
+    expect(aiParsed.products[0].needs_review).toBe(true);
+    expect(aiParsed.products[0].notes_for_review).toContain("zuluprints");
+  });
 });

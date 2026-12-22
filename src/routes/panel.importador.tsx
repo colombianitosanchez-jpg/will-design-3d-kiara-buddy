@@ -16,6 +16,7 @@ import {
   Image as ImageIcon,
   Loader2,
   Plus,
+  Search,
   ShieldCheck,
   Sparkles,
   Star,
@@ -40,6 +41,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { CatalogAuditPanel } from "@/components/CatalogAuditPanel";
 import { QuickBuyButtonsControl } from "@/components/QuickBuyButtonsControl";
 import {
   DEFAULT_QUICK_BUY_SELECTION,
@@ -152,6 +154,7 @@ function CatalogImporterPage() {
   } | null>(null);
   const [loadingBase, setLoadingBase] = useState(true);
 
+  const [pageTab, setPageTab] = useState<"import" | "audit">("import");
   const [sourceTab, setSourceTab] = useState("url");
   const [supplierUrl, setSupplierUrl] = useState("");
   const [pastedText, setPastedText] = useState("");
@@ -667,6 +670,31 @@ function CatalogImporterPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        <Button
+          type="button"
+          size="sm"
+          variant={pageTab === "import" ? "default" : "outline"}
+          onClick={() => setPageTab("import")}
+          className="gap-2 rounded-full font-bold"
+        >
+          <Wand2 className="h-4 w-4" /> Importar productos
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={pageTab === "audit" ? "default" : "outline"}
+          onClick={() => setPageTab("audit")}
+          className="gap-2 rounded-full font-bold"
+        >
+          <Search className="h-4 w-4" /> Auditoría y limpieza
+        </Button>
+      </div>
+
+      {pageTab === "audit" && <CatalogAuditPanel />}
+
+      {pageTab === "import" && (
+        <>
       <div className="grid gap-3 md:grid-cols-2">
         <Card className="border-border bg-card">
           <CardContent className="flex items-start gap-3 p-4">
@@ -1650,6 +1678,8 @@ function CatalogImporterPage() {
         busy={applying}
         onConfirm={() => void executeImport()}
       />
+        </>
+      )}
     </div>
   );
 }

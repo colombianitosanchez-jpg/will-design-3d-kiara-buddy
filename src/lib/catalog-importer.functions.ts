@@ -3,6 +3,10 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isSafePublicHttpsUrl } from "@/lib/outbound-url";
 import {
+  applySupplierHygieneToDraft,
+  extractSourceBrandTokens,
+} from "@/lib/catalog-audit";
+import {
   buildCatalogImportSystemPrompt,
   extractStructuredCatalogFromHtml,
   normalizeShopifyProductsJson,
@@ -310,8 +314,12 @@ export const analyzeCatalogWithAi = createServerFn({ method: "POST" })
     );
 
     const safeHints = (data.imageHints ?? []).filter((u) => isSafePublicHttpsUrl(u)).slice(0, 40);
+    const sourceTokens = extractSourceBrandTokens(data.sourceUrl);
     const userPrompt = [
       data.sourceUrl ? `URL de origen: ${data.sourceUrl}` : "",
+      sourceTokens.length
+        ? `REGLA OBLIGATORIA: omite y no menciones nunca "${sourceTokens.join('", "')}" ni enlaces de esa tienda en ningún texto.`
+        : "",
       safeHints.length
         ? `URLs reales de imágenes detectadas en la página (usa SOLO las que correspondan a cada producto):\n${safeHints.join("\n")}`
         : "",
@@ -384,10 +392,12 @@ export const analyzeCatalogWithAi = createServerFn({ method: "POST" })
           continue;
         }
         return {
-          products: parsed.products.map((item) => ({
-            ...item,
-            source_url: item.source_url ?? (data.sourceUrl && isSafePublicHttpsUrl(data.sourceUrl) ? data.sourceUrl : null),
-          })),
+          products: parsed.products.map((item) => {
+            const sourceUrl =
+              item.source_url ??
+              (data.sourceUrl && isSafePublicHttpsUrl(data.sourceUrl) ? data.sourceUrl : null);
+            return applySupplierHygieneToDraft({ ...item, source_url: sourceUrl }).draft;
+          }),
           providerUsed: `${p.name} (${p.model})`,
           warnings: failures,
         };
