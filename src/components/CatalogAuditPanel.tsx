@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -24,6 +25,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { StoreAgentSection } from "@/components/StoreAgentSection";
 import { parseVariants } from "@/lib/product-variants";
 import {
   auditCatalogProducts,
@@ -35,18 +37,19 @@ import {
   type AuditProductFinding,
 } from "@/lib/catalog-audit";
 import type { ExistingCatalogProduct, ImportedSpec } from "@/lib/catalog-importer";
+import type {
+  AgentBrandRef,
+  AgentCategoryRef,
+  AgentMenuItemRef,
+  AgentServiceRef,
+  AgentSiteContentRow,
+} from "@/lib/store-agent";
 
-type LoadedBrand = {
-  id: string;
-  name: string;
-  logo_url?: string | null;
+type LoadedBrand = AgentBrandRef & {
   [key: string]: unknown;
 };
 
-type LoadedSiteContent = {
-  key: string;
-  value: unknown;
-};
+type LoadedSiteContent = AgentSiteContentRow;
 
 type FieldOverrideMap = Record<string, Partial<Record<AuditFieldName, string>>>;
 
@@ -129,10 +132,14 @@ export function CatalogAuditPanel() {
   const [stripAllPlainUrls, setStripAllPlainUrls] = useState(false);
   const [removeBlockedLines, setRemoveBlockedLines] = useState(false);
 
+  const [subView, setSubView] = useState<"agent" | "cleanup">("agent");
   const [loading, setLoading] = useState(false);
   const [hasScanned, setHasScanned] = useState(false);
   const [products, setProducts] = useState<ExistingCatalogProduct[]>([]);
+  const [categories, setCategories] = useState<AgentCategoryRef[]>([]);
   const [brands, setBrands] = useState<LoadedBrand[]>([]);
+  const [menuItems, setMenuItems] = useState<AgentMenuItemRef[]>([]);
+  const [services, setServices] = useState<AgentServiceRef[]>([]);
   const [siteContent, setSiteContent] = useState<LoadedSiteContent[]>([]);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [overrides, setOverrides] = useState<FieldOverrideMap>({});
@@ -148,19 +155,36 @@ export function CatalogAuditPanel() {
   const runScan = useCallback(async () => {
     setLoading(true);
     try {
-      const [prodRes, brandRes, contentRes] = await Promise.all([
+      const [prodRes, catRes, brandRes, menuRes, svcRes, contentRes] = await Promise.all([
         supabase
           .from("products")
           .select(
             "id, slug, name, price_cop, stock, sku, short, description, kiara_tip, specs, image_url, images, category_id, brand_id, featured, active, quote_only, variant_label, variants, absorbed_by",
           )
           .order("slug"),
+        supabase
+          .from("categories")
+          .select("id, slug, name, parent_id, is_active, image_url")
+          .order("sort_order"),
         supabase.from("brands").select("*").order("sort_order"),
-        supabase.from("site_content").select("key, value"),
+        supabase
+          .from("menu_items")
+          .select(
+            "id, parent_id, label, slug, display_order, target_kind, category_id, brand_id, attribute_value_id, service_anchor, custom_url, site_page, link_type, link_value, is_active",
+          )
+          .order("display_order"),
+        supabase
+          .from("site_services")
+          .select("id, slug, title, lead, is_active")
+          .order("sort_order"),
+        supabase.from("site_content").select("key, value, section"),
       ]);
 
       if (prodRes.error) throw prodRes.error;
+      if (catRes.error) throw catRes.error;
       if (brandRes.error) throw brandRes.error;
+      if (menuRes.error) throw menuRes.error;
+      if (svcRes.error) throw svcRes.error;
       if (contentRes.error) throw contentRes.error;
 
       const normalizedProducts: ExistingCatalogProduct[] = (prodRes.data ?? []).map((row) => ({
@@ -187,13 +211,18 @@ export function CatalogAuditPanel() {
       }));
 
       setProducts(normalizedProducts);
+      setCategories((catRes.data ?? []) as AgentCategoryRef[]);
       setBrands((brandRes.data ?? []) as LoadedBrand[]);
+      setMenuItems((menuRes.data ?? []) as AgentMenuItemRef[]);
+      setServices((svcRes.data ?? []) as AgentServiceRef[]);
       setSiteContent((contentRes.data ?? []) as LoadedSiteContent[]);
       setOverrides({});
       setHasScanned(true);
-      toast.success(`Auditoría solo-lectura completada: ${normalizedProducts.length} productos revisados.`);
+      toast.success(
+        `Escaneo completado: ${normalizedProducts.length} productos, ${(menuRes.data ?? []).length} menús y ${(contentRes.data ?? []).length} claves de página.`,
+      );
     } catch (err) {
-      toast.error(`No se pudo auditar el catálogo: ${(err as Error).message}`);
+      toast.error(`No se pudo auditar la tienda: ${(err as Error).message}`);
     } finally {
       setLoading(false);
     }
@@ -362,10 +391,10 @@ export function CatalogAuditPanel() {
             <div>
               <CardTitle className="flex items-center gap-2 text-lg font-black">
                 <ShieldCheck className="h-5 w-5 text-[var(--brand-teal-deep)]" />
-                Auditoría solo-lectura de proveedores y enlaces externos
+                Auditoría integral, limpieza y Agente de Configuración
               </CardTitle>
               <CardDescription className="mt-1">
-                Escanea todo el catálogo visible por tu sesión sin modificar nada. Nunca toca precios, stock, estado activo, variantes ni URLs de imagen.
+                Escanea productos, menús, categorías, marcas, servicios y textos de página en solo lectura. Nunca toca precios, stock, quote_only, botones, pagos, variantes ni URLs de imagen.
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -389,7 +418,7 @@ export function CatalogAuditPanel() {
                 ) : (
                   <Search className="h-4 w-4" />
                 )}
-                {hasScanned ? "Volver a escanear" : "Escanear catálogo"}
+                {hasScanned ? "Volver a escanear tienda" : "Escanear tienda y catálogo"}
               </Button>
             </div>
           </div>
@@ -447,6 +476,42 @@ export function CatalogAuditPanel() {
 
       {hasScanned && (
         <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={subView === "agent" ? "default" : "outline"}
+              onClick={() => setSubView("agent")}
+              className="gap-2 rounded-full font-bold"
+            >
+              <Bot className="h-4 w-4" /> Diagnóstico y Agente
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={subView === "cleanup" ? "default" : "outline"}
+              onClick={() => setSubView("cleanup")}
+              className="gap-2 rounded-full font-bold"
+            >
+              <Sparkles className="h-4 w-4" /> Limpieza de proveedores ({report.textAffectedProducts.length})
+            </Button>
+          </div>
+
+          {subView === "agent" && (
+            <StoreAgentSection
+              products={products}
+              categories={categories}
+              brands={brands}
+              menuItems={menuItems}
+              services={services}
+              siteContent={siteContent}
+              legacyStorageHost={legacyHostInput.trim()}
+              onRefreshStore={runScan}
+            />
+          )}
+
+          {subView === "cleanup" && (
+            <>
           <div className="grid gap-3 md:grid-cols-3">
             <Card className="border-border bg-card">
               <CardContent className="p-4">
@@ -755,6 +820,8 @@ export function CatalogAuditPanel() {
               )}
             </CardContent>
           </Card>
+            </>
+          )}
         </>
       )}
 
