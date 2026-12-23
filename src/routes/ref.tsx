@@ -5,6 +5,7 @@ import { useSiteContent } from "@/hooks/use-site-content";
 import { REVERSE_REF_ALIASES } from "@/lib/whatsapp-buttons";
 import { resolveStatShareImage } from "@/lib/stat-share-image";
 import { firstStaticShareImage } from "@/lib/share-image";
+import { supabase } from "@/integrations/supabase/client";
 
 // Sin valores por defecto: un default obliga al router a "canonizar" la URL
 // con una redirección 307 que añade &img=&title=...&desc=, y el robot de
@@ -45,7 +46,6 @@ export const Route = createFileRoute("/ref")({
 
     try {
       if (/^(?:(?:s|stat|a|v|t)\d+|stat_[a-z0-9_]+)$/i.test(rawKey)) {
-        const { supabase } = await import("@/integrations/supabase/client");
         const { data } = await supabase
           .from("site_content")
           .select("key,value")
@@ -58,7 +58,6 @@ export const Route = createFileRoute("/ref")({
             ),
           ) || "";
       } else if (key && (key === "site_logo_url" || /^[a-z0-9_]+_image_url$/i.test(key))) {
-        const { supabase } = await import("@/integrations/supabase/client");
         // Posibles claves equivalentes en site_content para garantizar retrocompatibilidad
         const candidateKeys = [key];
         if (key === "nosotros_whatsapp_image_url") candidateKeys.push("about_cta_whatsapp_image_url");

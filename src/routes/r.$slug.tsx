@@ -4,6 +4,7 @@ import { useSiteContent } from "@/hooks/use-site-content";
 import { REVERSE_REF_ALIASES } from "@/lib/whatsapp-buttons";
 import { resolveStatShareImage } from "@/lib/stat-share-image";
 import { firstStaticShareImage } from "@/lib/share-image";
+import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/r/$slug")({
   loader: async ({ params }) => {
@@ -12,8 +13,6 @@ export const Route = createFileRoute("/r/$slug")({
     const lowerSlug = rawSlug.toLowerCase();
 
     try {
-      const { supabase } = await import("@/integrations/supabase/client");
-
       if (/^(?:(?:s|stat|a|v|t)\d+|stat_[a-z0-9_]+)$/i.test(rawSlug)) {
         const { data } = await supabase
           .from("site_content")

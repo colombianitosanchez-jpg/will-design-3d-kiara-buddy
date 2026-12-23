@@ -1,4 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { safeSecretEqual } from "@/lib/secret-compare.server";
+import { isSafePublicHttpsUrl } from "@/lib/outbound-url";
 
 /**
  * Procesador de la cola de notificaciones de WhatsApp.
@@ -16,11 +18,7 @@ export const Route = createFileRoute("/api/public/hooks/process-notifications")(
         const cronSecret = (request.headers.get("x-cron-secret") ?? "").trim();
         const envSecret = (process.env["NOTIFICATIONS_CRON_SECRET"] ?? "").trim();
 
-        const [{ supabaseAdmin }, { safeSecretEqual }, { isSafePublicHttpsUrl }] = await Promise.all([
-          import("@/integrations/supabase/client.server"),
-          import("@/lib/secret-compare.server"),
-          import("@/lib/outbound-url"),
-        ]);
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
         let authorized = safeSecretEqual(envSecret, cronSecret);
         if (!authorized && cronSecret) {

@@ -23,7 +23,7 @@ function getCreateUserError(message: string): string {
 
 export const createTeamMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => createMemberSchema.parse(input))
+  .validator((input: unknown) => createMemberSchema.parse(input))
   .handler(async ({ data, context }) => {
     const { data: actor, error: actorError } = await context.supabase
       .from("user_roles")
@@ -86,7 +86,7 @@ const deleteMemberSchema = z.object({
 
 export const deleteTeamMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => deleteMemberSchema.parse(input))
+  .validator((input: unknown) => deleteMemberSchema.parse(input))
   .handler(async ({ data, context }) => {
     if (data.userId === context.userId) {
       throw new Error("No puedes eliminar tu propia cuenta de Super Admin.");

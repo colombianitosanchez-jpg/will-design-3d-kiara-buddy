@@ -72,7 +72,7 @@ export const listKnowledgeBase = createServerFn({ method: "GET" })
 
 export const saveKnowledgeBaseItem = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => saveKnowledgeBaseSchema.parse(input))
+  .validator((input: unknown) => saveKnowledgeBaseSchema.parse(input))
   .handler(async ({ data, context }) => {
     await assertKnowledgeTeamRole(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -110,7 +110,7 @@ export const saveKnowledgeBaseItem = createServerFn({ method: "POST" })
 
 export const toggleKnowledgeBaseItem = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => toggleKnowledgeBaseSchema.parse(input))
+  .validator((input: unknown) => toggleKnowledgeBaseSchema.parse(input))
   .handler(async ({ data, context }) => {
     await assertKnowledgeTeamRole(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -130,7 +130,7 @@ export const toggleKnowledgeBaseItem = createServerFn({ method: "POST" })
 
 export const deleteKnowledgeBaseItem = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => deleteKnowledgeBaseSchema.parse(input))
+  .validator((input: unknown) => deleteKnowledgeBaseSchema.parse(input))
   .handler(async ({ data, context }) => {
     await assertKnowledgeTeamRole(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

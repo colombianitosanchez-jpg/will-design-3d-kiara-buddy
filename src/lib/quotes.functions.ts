@@ -127,7 +127,7 @@ export const createQuoteRequest = createServerFn({ method: "POST" })
 
 /** Emite una URL de subida firmada de un solo uso para archivos de cotización (sin política INSERT pública). */
 export const createQuoteUploadUrl = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z.object({ file_name: z.string().trim().min(1).max(200) }).parse(input),
   )
   .handler(async ({ data }) => {
