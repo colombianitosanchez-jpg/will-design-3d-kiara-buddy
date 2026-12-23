@@ -5,7 +5,7 @@ const state = vi.hoisted(() => ({ active: true, exists: true, shared: false }));
 const backend = "https://storage.example.com";
 const raw = `${backend}/storage/v1/object/sign/site-media/qr/code.png?token=old`;
 const mocks = vi.hoisted(() => ({
-  download: vi.fn(), copy: vi.fn(), remove: vi.fn(), createSignedUrl: vi.fn(), update: vi.fn(),
+  download: vi.fn(), copy: vi.fn(), remove: vi.fn(), getPublicUrl: vi.fn(), update: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
@@ -32,7 +32,7 @@ describe("revocable payment QR", () => {
     mocks.download.mockResolvedValue({ data: new Blob(["qr"], { type: "image/png" }), error: null });
     mocks.copy.mockResolvedValue({ error: null });
     mocks.remove.mockResolvedValue({ error: null });
-    mocks.createSignedUrl.mockResolvedValue({ data: { signedUrl: `${backend}/storage/v1/object/sign/site-media/qr/new.png?token=short` }, error: null });
+    mocks.getPublicUrl.mockReturnValue({ data: { publicUrl: `${backend}/storage/v1/object/public/site-media/qr/new.png` } });
   });
   it("extracts only own QR objects and rejects traversal or foreign hosts", () => {
     expect(paymentQrPath(raw, backend)).toBe("qr/code.png");
@@ -63,7 +63,7 @@ describe("revocable payment QR", () => {
     const { rotatePaymentQr, removePaymentQr } = await import("./payment-qr.server");
     expect(await rotatePaymentQr(raw)).not.toBe(raw);
     expect(mocks.copy).toHaveBeenCalledWith("qr/code.png", expect.stringMatching(/^qr\//));
-    expect(mocks.createSignedUrl).toHaveBeenCalledWith(expect.any(String), 300);
+    expect(mocks.getPublicUrl).toHaveBeenCalledWith(expect.any(String));
     await removePaymentQr(raw);
     expect(mocks.remove).toHaveBeenCalledWith(["qr/code.png"]);
   });

@@ -15,7 +15,7 @@ export function resolveCartLine(
     throw new Error("Un producto de tu carrito ya no existe. Quítalo para continuar.");
   }
   if (!product.active) {
-    throw new Error(`"${product.name}" ya no está disponible. Quítalo del carrito para continuar.`);
+    throw new Error("Un producto de tu carrito ya no está disponible. Quítalo para continuar.");
   }
   if (!variantId) {
     return { product_name: product.name, unit_price_cop: product.price_cop, variant: null };

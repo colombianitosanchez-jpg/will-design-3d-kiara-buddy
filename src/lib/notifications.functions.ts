@@ -58,6 +58,9 @@ export const getNotificationAdminData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const role = await assertTeamRole(context as never);
+    if (role !== "super_admin") {
+      throw new Error("Solo un Super Admin puede acceder a notificaciones");
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const [{ data: initialSettings, error: settingsErr }, { data: q, error: queueErr }] = await Promise.all([

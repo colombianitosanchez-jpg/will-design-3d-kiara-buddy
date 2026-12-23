@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -58,6 +58,7 @@ import {
 } from "@/components/ui/select";
 import {
   listAdminPaymentMethods,
+  getAdminPaymentQr,
   savePaymentMethod,
   togglePaymentMethod,
   reorderPaymentMethods,
@@ -80,6 +81,7 @@ import {
   paymentCategoryLabel,
   type CryptoNetwork,
 } from "@/lib/payment-config";
+import { paymentQrPath } from "@/lib/payment-qr";
 
 export const Route = createFileRoute("/panel/pagos")({
   ssr: false,
@@ -156,11 +158,23 @@ async function uploadQrImage(file: File): Promise<string> {
     contentType: file.type || undefined,
   });
   if (up.error) throw up.error;
-  const signed = await supabase.storage
-    .from(QR_BUCKET)
-    .createSignedUrl(path, 300);
-  if (signed.error) throw signed.error;
-  return signed.data.signedUrl;
+  return supabase.storage.from(QR_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+function PaymentQrPreview({ url }: { url: string }) {
+  const preview = useServerFn(getAdminPaymentQr);
+  const owned = Boolean(paymentQrPath(url, import.meta.env.VITE_SUPABASE_URL));
+  const { data, isPending, error } = useQuery({
+    queryKey: ["admin-payment-qr-preview", url],
+    queryFn: () => preview({ data: { url } }),
+    enabled: owned,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+  if (owned && isPending) return <p className="mt-2 text-sm text-muted-foreground">Cargando QR…</p>;
+  if (owned && error) return <p role="alert" className="mt-2 text-sm text-destructive">No pudimos cargar el QR. Comprueba tu acceso.</p>;
+  return <img src={owned ? data?.preview : url} alt="Vista previa del código QR" className="mt-2 h-32 w-32 rounded-xl border border-border object-contain shadow-sm" />;
 }
 
 function categoryIcon(type: PaymentMethodType) {
@@ -913,11 +927,7 @@ function PagosPage() {
                     )}
                   </div>
                   {form.qr_image_url && (
-                    <img
-                      src={form.qr_image_url}
-                      alt="Vista previa del código QR"
-                      className="mt-2 h-32 w-32 rounded-xl border border-border object-contain shadow-sm"
-                    />
+                    <PaymentQrPreview url={form.qr_image_url} />
                   )}
                   <input
                     ref={qrInputRef}

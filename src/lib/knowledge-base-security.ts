@@ -41,7 +41,7 @@ export function canManageKnowledgeBase(
   role: string | null | undefined,
   isActive: boolean,
 ): boolean {
-  return Boolean(isActive) && (role === "empleado" || role === "super_admin" || role === "admin");
+  return Boolean(isActive) && (role === "super_admin" || role === "admin");
 }
 
 export function normalizeKbCategory(raw: string | null | undefined): KbCategory {

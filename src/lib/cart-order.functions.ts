@@ -21,6 +21,7 @@ export const createCartOrder = createServerFn({ method: "POST" })
       ? await supabaseAdmin
           .from("products")
           .select("id,name,price_cop,active,quote_only,variants,allowed_payment_method_ids")
+          .eq("active", true)
           .in("id", ids)
       : { data: [], error: null };
     if (pErr) throw new Error(pErr.message);

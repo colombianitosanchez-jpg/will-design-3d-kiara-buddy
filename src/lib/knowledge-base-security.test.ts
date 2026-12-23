@@ -8,8 +8,8 @@ import {
 } from "./knowledge-base-security";
 
 describe("knowledge-base security helpers", () => {
-  it("allows active empleados and super_admins to manage the knowledge base", () => {
-    expect(canManageKnowledgeBase("empleado", true)).toBe(true);
+  it("allows only active administrators to manage the knowledge base", () => {
+    expect(canManageKnowledgeBase("empleado", true)).toBe(false);
     expect(canManageKnowledgeBase("super_admin", true)).toBe(true);
     expect(canManageKnowledgeBase("admin", true)).toBe(true);
   });

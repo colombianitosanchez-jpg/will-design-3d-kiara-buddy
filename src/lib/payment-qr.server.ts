@@ -10,9 +10,8 @@ export async function rotatePaymentQr(raw: string | null): Promise<string | null
   const newPath = `qr/${crypto.randomUUID()}-${oldPath.split("/").pop()}`;
   const { error: copyError } = await storage.copy(oldPath, newPath);
   if (copyError) throw new Error("No pudimos renovar el QR. Intenta de nuevo.");
-  const { data, error } = await storage.createSignedUrl(newPath, 300);
-  if (error || !data) throw new Error("No pudimos preparar el QR. Intenta de nuevo.");
-  return data.signedUrl;
+  // Persist only the path-bearing reference. Private previews require a fresh role check.
+  return storage.getPublicUrl(newPath).data.publicUrl;
 }
 
 export async function removePaymentQr(raw: string | null, excludedMethodId?: string): Promise<void> {

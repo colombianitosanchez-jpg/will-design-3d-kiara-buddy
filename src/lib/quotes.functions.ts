@@ -55,7 +55,8 @@ export const createQuoteRequest = createServerFn({ method: "POST" })
     const { assertRateLimitFromRequest } = await import("@/lib/rate-limit.server");
     assertRateLimitFromRequest("quotes:create");
 
-    let trusted = { service_name: data.service_name, quantity: data.quantity, answers: data.answers, estimated_total_cop: data.estimated_total_cop };
+    // A manual request has no verified price. Only the server quote engine may set it.
+    let trusted = { service_name: data.service_name, quantity: data.quantity, answers: data.answers, estimated_total_cop: 0 };
     if (data.service_id && data.values) {
       const { getQuoterServices, getQuotingVars } = await import("@/lib/quoter.server");
       const { computeQuote, quoteAnswerErrors } = await import("@/lib/quoter-core");

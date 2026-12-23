@@ -110,14 +110,39 @@ export const listAdminPaymentMethods = createServerFn({ method: "GET" })
       const { credentials: _drop, ...rest } = m as typeof m & { credentials?: unknown };
       const { paymentQrPath } = await import("@/lib/payment-qr");
       const path = paymentQrPath(m.qr_image_url, process.env["SUPABASE_URL"] || import.meta.env.VITE_SUPABASE_URL);
-      const signed = path ? await supabaseAdmin.storage.from("site-media").createSignedUrl(path, 300) : null;
+      const reference = path ? supabaseAdmin.storage.from("site-media").getPublicUrl(path).data.publicUrl : m.qr_image_url;
       return {
         ...rest,
-        qr_image_url: path ? signed?.data?.signedUrl ?? null : m.qr_image_url,
+        // This is an object reference, not a bearer capability. The bucket stays private.
+        qr_image_url: reference,
         config: sanitizePublicPaymentConfig((m.config ?? {}) as Record<string, unknown>),
         has_credentials: Object.keys(creds).length > 0,
       } as AdminPaymentMethod;
     }));
+  });
+
+/** Private preview: every fetch revalidates the caller's current administrator role. */
+export const getAdminPaymentQr = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => z.object({ url: z.string().url().max(2000) }).parse(input))
+  .handler(async ({ data, context }) => {
+    await assertSuperAdmin(context as never);
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "private, no-store");
+    const { paymentQrPath } = await import("@/lib/payment-qr");
+    const path = paymentQrPath(data.url, process.env["SUPABASE_URL"] || import.meta.env.VITE_SUPABASE_URL);
+    if (!path) throw new Error("No pudimos cargar el QR.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: image, error } = await supabaseAdmin.storage.from("site-media").download(path);
+    if (error || !image || !image.type.startsWith("image/") || image.size > 5 * 1024 * 1024) {
+      throw new Error("No pudimos cargar el QR.");
+    }
+    const bytes = new Uint8Array(await image.arrayBuffer());
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 8192) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+    }
+    return { preview: `data:${image.type};base64,${btoa(binary)}` };
   });
 
 /** Crea o actualiza un método de pago (solo Super Admin). */

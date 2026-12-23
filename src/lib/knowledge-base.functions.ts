@@ -41,7 +41,7 @@ async function assertKnowledgeTeamRole(context: {
   }
   if (!canManageKnowledgeBase(data?.role, Boolean(data?.is_active))) {
     throw new Error(
-      "Acceso denegado: se requiere una cuenta activa del equipo para gestionar la Base de Conocimiento.",
+      "Acceso denegado: se requiere una cuenta administradora activa para gestionar la Base de Conocimiento.",
     );
   }
 }

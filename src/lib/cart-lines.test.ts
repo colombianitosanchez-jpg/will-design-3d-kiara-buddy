@@ -24,7 +24,7 @@ describe("resolveCartLine", () => {
   });
   it("rejects a missing or deactivated product instead of dropping the line", () => {
     expect(() => resolveCartLine(undefined, null)).toThrow();
-    expect(() => resolveCartLine({ ...product, active: false }, null)).toThrow(/Filamento PLA/);
+    expect(() => resolveCartLine({ ...product, active: false }, null)).toThrow("Un producto de tu carrito ya no está disponible. Quítalo para continuar.");
   });
   it("uses the parent price when no variant is chosen", () => {
     expect(resolveCartLine(product, null).unit_price_cop).toBe(90000);

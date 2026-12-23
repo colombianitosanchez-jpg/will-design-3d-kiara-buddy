@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Revisar los 9 problemas de seguridad seleccionados: 5 corregidos, 3 funciones legítimas descartadas y 1 pendiente de autorización; 444 pruebas verdes y bloqueo de cuenta pendiente comprobado en navegador.
+- [ ] Revocar imágenes antiguas de productos ocultos: requiere aprobación para renovar enlaces existentes sin romper galerías externas.
 - [x] Revisar los dos avisos seleccionados: descarga autenticada sin enlaces firmados; tarifas autorizadas del Super Admin verificadas. Pasaron 27 pruebas y descarga/rechazo simulados en navegador.
 - [x] Corregir permisos directos de pago, QR revocables y validación compartida de guías; pruebas y estructura de hosting propio actualizadas.
 - [ ] Proteger el reporte de comprobantes: espera decisión del propietario entre verificación por código de correo o cuenta obligatoria, para no cambiar unilateralmente las compras sin cuenta.
