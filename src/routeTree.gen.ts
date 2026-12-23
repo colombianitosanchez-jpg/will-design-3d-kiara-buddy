@@ -44,6 +44,7 @@ import { Route as PanelContenidoRouteImport } from './routes/panel.contenido'
 import { Route as PanelCotizacionesRouteImport } from './routes/panel.cotizaciones'
 import { Route as PanelCotizadorRouteImport } from './routes/panel.cotizador'
 import { Route as PanelEquipoRouteImport } from './routes/panel.equipo'
+import { Route as PanelImportadorRouteImport } from './routes/panel.importador'
 import { Route as PanelKiaraRouteImport } from './routes/panel.kiara'
 import { Route as PanelLlmRouteImport } from './routes/panel.llm'
 import { Route as PanelMarcaRouteImport } from './routes/panel.marca'
@@ -240,6 +241,11 @@ const PanelEquipoRoute = PanelEquipoRouteImport.update({
   path: '/equipo',
   getParentRoute: () => PanelRoute,
 } as any)
+const PanelImportadorRoute = PanelImportadorRouteImport.update({
+  id: '/importador',
+  path: '/importador',
+  getParentRoute: () => PanelRoute,
+} as any)
 const PanelKiaraRoute = PanelKiaraRouteImport.update({
   id: '/kiara',
   path: '/kiara',
@@ -377,6 +383,7 @@ export interface FileRoutesByFullPath {
   '/panel/cotizaciones': typeof PanelCotizacionesRoute
   '/panel/cotizador': typeof PanelCotizadorRoute
   '/panel/equipo': typeof PanelEquipoRoute
+  '/panel/importador': typeof PanelImportadorRoute
   '/panel/kiara': typeof PanelKiaraRoute
   '/panel/llm': typeof PanelLlmRoute
   '/panel/marca': typeof PanelMarcaRoute
@@ -431,6 +438,7 @@ export interface FileRoutesByTo {
   '/panel/cotizaciones': typeof PanelCotizacionesRoute
   '/panel/cotizador': typeof PanelCotizadorRoute
   '/panel/equipo': typeof PanelEquipoRoute
+  '/panel/importador': typeof PanelImportadorRoute
   '/panel/kiara': typeof PanelKiaraRoute
   '/panel/llm': typeof PanelLlmRoute
   '/panel/marca': typeof PanelMarcaRoute
@@ -489,6 +497,7 @@ export interface FileRoutesById {
   '/panel/cotizaciones': typeof PanelCotizacionesRoute
   '/panel/cotizador': typeof PanelCotizadorRoute
   '/panel/equipo': typeof PanelEquipoRoute
+  '/panel/importador': typeof PanelImportadorRoute
   '/panel/kiara': typeof PanelKiaraRoute
   '/panel/llm': typeof PanelLlmRoute
   '/panel/marca': typeof PanelMarcaRoute
@@ -548,6 +557,7 @@ export interface FileRouteTypes {
     | '/panel/cotizaciones'
     | '/panel/cotizador'
     | '/panel/equipo'
+    | '/panel/importador'
     | '/panel/kiara'
     | '/panel/llm'
     | '/panel/marca'
@@ -602,6 +612,7 @@ export interface FileRouteTypes {
     | '/panel/cotizaciones'
     | '/panel/cotizador'
     | '/panel/equipo'
+    | '/panel/importador'
     | '/panel/kiara'
     | '/panel/llm'
     | '/panel/marca'
@@ -659,6 +670,7 @@ export interface FileRouteTypes {
     | '/panel/cotizaciones'
     | '/panel/cotizador'
     | '/panel/equipo'
+    | '/panel/importador'
     | '/panel/kiara'
     | '/panel/llm'
     | '/panel/marca'
@@ -963,6 +975,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PanelEquipoRouteImport
       parentRoute: typeof PanelRoute
     }
+    '/panel/importador': {
+      id: '/panel/importador'
+      path: '/importador'
+      fullPath: '/panel/importador'
+      preLoaderRoute: typeof PanelImportadorRouteImport
+      parentRoute: typeof PanelRoute
+    }
     '/panel/kiara': {
       id: '/panel/kiara'
       path: '/kiara'
@@ -1133,6 +1152,7 @@ interface PanelRouteChildren {
   PanelCotizacionesRoute: typeof PanelCotizacionesRoute
   PanelCotizadorRoute: typeof PanelCotizadorRoute
   PanelEquipoRoute: typeof PanelEquipoRoute
+  PanelImportadorRoute: typeof PanelImportadorRoute
   PanelKiaraRoute: typeof PanelKiaraRoute
   PanelLlmRoute: typeof PanelLlmRoute
   PanelMarcaRoute: typeof PanelMarcaRoute
@@ -1153,6 +1173,7 @@ const PanelRouteChildren: PanelRouteChildren = {
   PanelCotizacionesRoute: PanelCotizacionesRoute,
   PanelCotizadorRoute: PanelCotizadorRoute,
   PanelEquipoRoute: PanelEquipoRoute,
+  PanelImportadorRoute: PanelImportadorRoute,
   PanelKiaraRoute: PanelKiaraRoute,
   PanelLlmRoute: PanelLlmRoute,
   PanelMarcaRoute: PanelMarcaRoute,
