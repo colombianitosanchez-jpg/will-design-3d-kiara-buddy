@@ -214,25 +214,32 @@ export const saveCatalogBotLlmPrefs = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     // Validar que los IDs enviados correspondan a proveedores reales para mantener limpio el registro.
-    const validIds: string[] = [];
-    if (data.providerOrder.length > 0) {
+    const combinedIds = Array.from(new Set([...data.providerOrder, ...data.excludedProviderIds]));
+    let allowedSet = new Set<string>();
+    if (combinedIds.length > 0) {
       const { data: existing } = await supabaseAdmin
         .from("llm_providers")
         .select("id")
-        .in("id", data.providerOrder);
-      const allowedSet = new Set((existing ?? []).map((r) => r.id));
+        .in("id", combinedIds);
+      allowedSet = new Set((existing ?? []).map((r) => r.id));
+    }
+
+    const filterUniqueAllowed = (ids: string[]): string[] => {
       const seen = new Set<string>();
-      for (const id of data.providerOrder) {
+      const out: string[] = [];
+      for (const id of ids) {
         if (allowedSet.has(id) && !seen.has(id)) {
           seen.add(id);
-          validIds.push(id);
+          out.push(id);
         }
       }
-    }
+      return out;
+    };
 
     const clean: CatalogBotLlmPrefs = {
       useKiaraOrder: data.useKiaraOrder,
-      providerOrder: validIds,
+      providerOrder: filterUniqueAllowed(data.providerOrder),
+      excludedProviderIds: filterUniqueAllowed(data.excludedProviderIds),
     };
 
     const { error } = await supabaseAdmin.from("integration_secrets").upsert(

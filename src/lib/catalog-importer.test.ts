@@ -8,6 +8,7 @@ import {
   normalizeShopifyProductsJson,
   normalizeWooStoreProductsJson,
   parseAiCatalogJson,
+  reattachLocalFolderMedia,
   sanitizeProductHtml,
   type ExistingCatalogProduct,
   type TaxonomyBrandRef,
@@ -430,5 +431,200 @@ Aquí tienes el resultado:
     expect(aiParsed.products[0].short).toBe("Rápida");
     expect(aiParsed.products[0].needs_review).toBe(true);
     expect(aiParsed.products[0].notes_for_review).toContain("zuluprints");
+  });
+
+  it("reattachLocalFolderMedia conserva fotos y variantes aunque la IA renombre el producto si mantiene local_group_key", () => {
+    const localSummary = groupLocalFolderFiles([
+      {
+        file: new File(["1"], "Space Gray.jpg", { type: "image/jpeg" }),
+        relativePath: "Catalogo/pla-negro/Space Gray.jpg",
+      },
+      {
+        file: new File(["2"], "Vanila.jpg", { type: "image/jpeg" }),
+        relativePath: "Catalogo/pla-negro/Vanila.jpg",
+      },
+    ]);
+    const localDraft = localSummary.drafts[0];
+    expect(localDraft.local_group_key).toBe("pla-negro");
+
+    const aiRes = parseAiCatalogJson(
+      JSON.stringify({
+        products: [
+          {
+            name: "Filamento PLA Negro Premium",
+            slug: "filamento-pla-negro-premium",
+            local_group_key: localDraft.local_group_key,
+            price_cop: 85000,
+            stock: 10,
+            short: "Filamento de alta calidad",
+            description: "<p>Ideal para prototipos</p>",
+            specs: [],
+            variant_label: "Color",
+            variants: [
+              {
+                name: "Gris Espacial",
+                price_cop: 85000,
+                stock: 5,
+                is_active: true,
+                local_file_keys: localDraft.variants[0].local_file_keys,
+              },
+              {
+                name: "Vainilla",
+                price_cop: 85000,
+                stock: 5,
+                is_active: true,
+                local_file_keys: localDraft.variants[1].local_file_keys,
+              },
+            ],
+            featured: false,
+            needs_review: false,
+          },
+        ],
+      }),
+      {
+        allowedLocalGroupKeys: [localDraft.local_group_key!],
+        allowedLocalFileKeys: localDraft.local_file_keys!,
+      },
+    );
+
+    const linked = reattachLocalFolderMedia(aiRes.products, localSummary.drafts);
+    expect(linked).toHaveLength(1);
+    expect(linked[0].name).toBe("Filamento PLA Negro Premium");
+    expect(linked[0].local_group_key).toBe("pla-negro");
+    expect(linked[0].local_file_keys).toEqual(localDraft.local_file_keys);
+    expect(linked[0].variants[0].local_file_keys).toEqual(localDraft.variants[0].local_file_keys);
+    expect(linked[0].variants[1].local_file_keys).toEqual(localDraft.variants[1].local_file_keys);
+  });
+
+  it("reattachLocalFolderMedia empareja por slug/tokens cuando la IA omite local_group_key y conserva subcarpetas omitidas", () => {
+    const localSummary = groupLocalFolderFiles([
+      {
+        file: new File(["a"], "Negro.jpg", { type: "image/jpeg" }),
+        relativePath: "Lote/Resina Elegoo Standard/Negro.jpg",
+      },
+      {
+        file: new File(["b"], "Blanco.jpg", { type: "image/jpeg" }),
+        relativePath: "Lote/Resina Elegoo Standard/Blanco.jpg",
+      },
+      {
+        file: new File(["c"], "boquilla.png", { type: "image/png" }),
+        relativePath: "Lote/Boquilla Endurecida 04/boquilla.png",
+      },
+    ]);
+    const [resinaLocal, boquillaLocal] = localSummary.drafts;
+
+    const aiRes = parseAiCatalogJson(
+      JSON.stringify({
+        products: [
+          {
+            name: "Resina Elegoo Standard 1000g",
+            slug: "resina-elegoo-standard-1000g",
+            price_cop: 95000,
+            stock: 6,
+            short: "Alta precisión",
+            description: "<p>Curado rápido</p>",
+            specs: [],
+            variant_label: "Color",
+            variants: [
+              { name: "Negro", is_active: true },
+              { name: "Blanco", is_active: true },
+            ],
+            featured: false,
+            needs_review: false,
+          },
+        ],
+      }),
+    );
+
+    const linked = reattachLocalFolderMedia(aiRes.products, localSummary.drafts);
+    expect(linked).toHaveLength(2);
+    expect(linked[0].local_group_key).toBe(resinaLocal.local_group_key);
+    expect(linked[0].local_file_keys).toEqual(resinaLocal.local_file_keys);
+    expect(linked[0].variants[0].local_file_keys).toEqual(resinaLocal.variants[0].local_file_keys);
+    expect(linked[0].variants[1].local_file_keys).toEqual(resinaLocal.variants[1].local_file_keys);
+
+    // La subcarpeta omitida por la IA se conserva con sus fotos y nota de revisión.
+    expect(linked[1].name).toBe(boquillaLocal.name);
+    expect(linked[1].local_file_keys).toEqual(boquillaLocal.local_file_keys);
+    expect(linked[1].needs_review).toBe(true);
+    expect(linked[1].notes_for_review).toContain("No se pudo enlazar automáticamente");
+  });
+
+  it("descarta claves local_file_keys inventadas por la IA tanto en parseAiCatalogJson como en reattachLocalFolderMedia", () => {
+    const localSummary = groupLocalFolderFiles([
+      {
+        file: new File(["a"], "foto.jpg", { type: "image/jpeg" }),
+        relativePath: "Lote/Impresora A1/foto.jpg",
+      },
+    ]);
+    const localDraft = localSummary.drafts[0];
+    const realKey = localDraft.local_file_keys![0];
+
+    const aiRes = parseAiCatalogJson(
+      JSON.stringify({
+        products: [
+          {
+            name: "Bambu Lab A1",
+            slug: "bambu-lab-a1",
+            local_group_key: localDraft.local_group_key,
+            local_file_keys: [realKey, "local-999-inventada.jpg"],
+            price_cop: 1900000,
+            stock: 2,
+            short: "Rápida",
+            description: "<p>FDM</p>",
+            specs: [],
+            variant_label: "Color",
+            variants: [
+              {
+                name: "Estándar",
+                is_active: true,
+                local_file_keys: ["local-888-falsa.jpg"],
+              },
+            ],
+            featured: false,
+            needs_review: false,
+          },
+        ],
+      }),
+      {
+        allowedLocalGroupKeys: [localDraft.local_group_key!],
+        allowedLocalFileKeys: [realKey],
+      },
+    );
+
+    expect(aiRes.products[0].local_file_keys).toEqual([realKey]);
+    expect(aiRes.products[0].variants[0].local_file_keys).toBeUndefined();
+
+    // También filtra si llegan claves falsas directamente a reattachLocalFolderMedia.
+    const linked = reattachLocalFolderMedia(
+      [
+        {
+          ...aiRes.products[0],
+          local_group_key: localDraft.local_group_key,
+          local_file_keys: ["local-777-falsa.jpg"],
+          variants: [
+            {
+              ...aiRes.products[0].variants[0],
+              local_file_keys: ["local-666-falsa.jpg"],
+            },
+          ],
+        },
+        {
+          ...aiRes.products[0],
+          tempId: "unmatched-ai",
+          name: "Producto Sin Carpeta",
+          slug: "producto-sin-carpeta",
+          local_group_key: "grupo-inventado",
+          local_file_keys: ["local-555-falsa.jpg"],
+          variants: [],
+        },
+      ],
+      localSummary.drafts,
+    );
+
+    expect(linked[0].local_file_keys).toEqual([realKey]);
+    expect(linked[0].variants[0].local_file_keys).toBeUndefined();
+    expect(linked[1].local_file_keys).toBeUndefined();
+    expect(linked[1].local_group_key).toBeUndefined();
   });
 });

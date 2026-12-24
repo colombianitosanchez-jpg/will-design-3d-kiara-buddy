@@ -39,6 +39,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   DEFAULT_CATALOG_BOT_LLM_PREFS,
   orderProvidersForCatalogBot,
+  sortProvidersForCatalogBotDisplay,
   type CatalogBotLlmPrefs,
 } from "@/lib/catalog-bot-llm";
 import {
@@ -85,29 +86,40 @@ function isClientSafeHttpsUrl(raw: string): boolean {
   }
 }
 
-function buildSummary(providers: LlmProviderRow[], prefs: CatalogBotLlmPrefs): string {
-  const active = providers.filter((p) => p.is_active);
-  if (active.length === 0) return "Sin proveedores activos";
-  const prefix = prefs.useKiaraOrder ? "Igual que Kiara" : "Orden propio";
-  return `${prefix}: ${active[0].name} · ${active.length} activo${active.length === 1 ? "" : "s"}`;
+function buildSummary(allProviders: LlmProviderRow[], prefs: CatalogBotLlmPrefs): string {
+  const globalActive = allProviders.filter((p) => p.is_active);
+  const sortedGlobalActive = sortProvidersForCatalogBotDisplay(globalActive, prefs);
+  const effective = orderProvidersForCatalogBot(sortedGlobalActive, prefs);
+  if (globalActive.length === 0) return "Sin proveedores activos";
+  if (effective.length === 0) {
+    return `0 habilitados para Importador (${globalActive.length} activo${globalActive.length === 1 ? "" : "s"} en Kiara)`;
+  }
+  const prefix = prefs.useKiaraOrder ? "Igual que Kiara" : "Propio";
+  return `${prefix}: ${effective[0].name} · ${effective.length} habilitado${effective.length === 1 ? "" : "s"}`;
 }
 
 function SortableProviderRow({
   provider,
-  index,
+  importerRank,
+  showImporterToggle,
+  importerEnabled,
   draggable,
   busy,
   testState,
+  onToggleImporterEnabled,
   onToggleActive,
   onTest,
   onEdit,
   onDelete,
 }: {
   provider: LlmProviderRow;
-  index: number;
+  importerRank: number | null;
+  showImporterToggle: boolean;
+  importerEnabled: boolean;
   draggable: boolean;
   busy: boolean;
   testState?: ProviderTestState;
+  onToggleImporterEnabled: (next: boolean) => void;
   onToggleActive: (next: boolean) => void;
   onTest: () => void;
   onEdit: () => void;
@@ -118,6 +130,8 @@ function SortableProviderRow({
     disabled: !draggable,
   });
 
+  const isEffectivelyEnabled = provider.is_active && importerEnabled;
+
   return (
     <li
       ref={setNodeRef}
@@ -125,7 +139,7 @@ function SortableProviderRow({
       className={`rounded-2xl border bg-background/70 p-3 transition ${
         isDragging
           ? "z-20 border-primary bg-primary/10 shadow-xl ring-2 ring-primary"
-          : provider.is_active
+          : isEffectivelyEnabled
             ? "border-border hover:border-border/80"
             : "border-border/60 opacity-70"
       }`}
@@ -139,7 +153,11 @@ function SortableProviderRow({
           {...listeners}
           disabled={!draggable || busy}
           aria-label={`Arrastrar ${provider.name}`}
-          title={draggable ? "Arrastrar para cambiar prioridad exclusiva del bot" : "Desactiva 'Usar orden de Kiara' para reordenar"}
+          title={
+            draggable
+              ? "Arrastrar para cambiar prioridad exclusiva del Importador y Bot"
+              : "Desactiva 'Usar la misma configuración que Kiara' para reordenar"
+          }
           className={`h-8 w-8 shrink-0 touch-none rounded-xl text-muted-foreground ${
             draggable ? "cursor-grab hover:bg-muted hover:text-foreground active:cursor-grabbing" : "cursor-default opacity-40"
           }`}
@@ -147,8 +165,14 @@ function SortableProviderRow({
           <GripVertical className="h-4 w-4 text-primary" />
         </Button>
 
-        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-black text-primary">
-          #{index + 1}
+        <span
+          className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-lg px-1 text-xs font-black ${
+            importerRank !== null
+              ? "bg-primary/10 text-primary"
+              : "bg-muted text-muted-foreground"
+          }`}
+        >
+          {importerRank !== null ? `#${importerRank}` : "—"}
         </span>
 
         <div className="min-w-0 flex-1 space-y-0.5">
@@ -159,6 +183,16 @@ function SortableProviderRow({
                 Sin API key
               </span>
             )}
+            {!provider.is_active && (
+              <span className="text-[11px] font-medium text-muted-foreground">
+                Inactivo globalmente
+              </span>
+            )}
+            {showImporterToggle && provider.is_active && !importerEnabled && (
+              <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                Solo Kiara
+              </span>
+            )}
           </div>
           <p className="truncate font-mono text-[11px] text-muted-foreground">
             {provider.model}
@@ -166,12 +200,15 @@ function SortableProviderRow({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <div className="flex items-center gap-1.5 pr-1">
+          <div className="flex items-center gap-1.5 rounded-lg border border-border/70 bg-muted/20 px-2 py-1">
+            <span className="text-[10px] font-semibold text-muted-foreground">
+              Estado global (Kiara + Importador)
+            </span>
             <Switch
               checked={provider.is_active}
               disabled={busy}
               onCheckedChange={onToggleActive}
-              aria-label={`Activar ${provider.name}`}
+              aria-label={`Estado global de ${provider.name} (Kiara + Importador)`}
             />
           </div>
 
@@ -216,6 +253,27 @@ function SortableProviderRow({
           </Button>
         </div>
       </div>
+
+      {showImporterToggle && (
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 pl-11">
+          <Label
+            htmlFor={`importer-use-${provider.id}`}
+            className="cursor-pointer text-[11px] font-semibold text-foreground"
+          >
+            Usar en Importador y Bot
+            <span className="ml-1.5 font-normal text-muted-foreground">
+              (no cambia el estado de Kiara)
+            </span>
+          </Label>
+          <Switch
+            id={`importer-use-${provider.id}`}
+            checked={importerEnabled}
+            disabled={busy}
+            onCheckedChange={onToggleImporterEnabled}
+            aria-label={`Usar ${provider.name} en Importador y Bot`}
+          />
+        </div>
+      )}
 
       {testState && !testState.testing && testState.message && (
         <p
@@ -281,10 +339,11 @@ export function CatalogBotLlmPanel({
     setLoadError(null);
     try {
       const res = await fnGetConfig();
+      const displayList = sortProvidersForCatalogBotDisplay(res.kiaraProviders, res.prefs);
       setPrefs(res.prefs);
       setKiaraProviders(res.kiaraProviders);
-      setOrderedProviders(res.providers);
-      summaryCbRef.current?.(buildSummary(res.providers, res.prefs));
+      setOrderedProviders(displayList);
+      summaryCbRef.current?.(buildSummary(res.kiaraProviders, res.prefs));
     } catch (err) {
       setLoadError((err as Error).message || "No se pudo cargar la configuración de IA.");
     } finally {
@@ -327,23 +386,29 @@ export function CatalogBotLlmPanel({
     setFormOpen(true);
   }
 
-  async function persistPrefs(nextPrefs: CatalogBotLlmPrefs, rollbackPrefs: CatalogBotLlmPrefs, rollbackList: LlmProviderRow[]) {
+  async function persistPrefs(
+    nextPrefs: CatalogBotLlmPrefs,
+    rollbackPrefs: CatalogBotLlmPrefs,
+    rollbackList: LlmProviderRow[],
+    successMsg?: string,
+  ) {
     setSaving(true);
     try {
       const res = await fnSavePrefs({ data: nextPrefs });
-      const nextList = orderProvidersForCatalogBot(kiaraProviders, res.prefs);
+      const nextList = sortProvidersForCatalogBotDisplay(kiaraProviders, res.prefs);
       setPrefs(res.prefs);
       setOrderedProviders(nextList);
-      summaryCbRef.current?.(buildSummary(nextList, res.prefs));
+      summaryCbRef.current?.(buildSummary(kiaraProviders, res.prefs));
       toast.success(
-        res.prefs.useKiaraOrder
-          ? "El bot ahora usa el mismo orden de proveedores que Kiara."
-          : "Orden exclusivo del bot guardado (Kiara no se modificó).",
+        successMsg ??
+          (res.prefs.useKiaraOrder
+            ? "El Importador y Bot ahora usan la misma configuración que Kiara."
+            : "Configuración exclusiva del Importador guardada (Kiara no se modificó)."),
       );
     } catch (err) {
       setPrefs(rollbackPrefs);
       setOrderedProviders(rollbackList);
-      toast.error(`No se pudo guardar el orden del bot: ${(err as Error).message}`);
+      toast.error(`No se pudo guardar la configuración del bot: ${(err as Error).message}`);
     } finally {
       setSaving(false);
     }
@@ -353,15 +418,45 @@ export function CatalogBotLlmPanel({
     const prevPrefs = prefs;
     const prevList = orderedProviders;
     const nextPrefs: CatalogBotLlmPrefs = checked
-      ? { useKiaraOrder: true, providerOrder: prefs.providerOrder }
+      ? {
+          useKiaraOrder: true,
+          providerOrder: prefs.providerOrder,
+          excludedProviderIds: prefs.excludedProviderIds,
+        }
       : {
           useKiaraOrder: false,
           providerOrder: orderedProviders.map((p) => p.id),
+          excludedProviderIds: prefs.excludedProviderIds,
         };
-    const nextList = orderProvidersForCatalogBot(kiaraProviders, nextPrefs);
+    const nextList = sortProvidersForCatalogBotDisplay(kiaraProviders, nextPrefs);
     setPrefs(nextPrefs);
     setOrderedProviders(nextList);
     void persistPrefs(nextPrefs, prevPrefs, prevList);
+  }
+
+  function handleToggleImporterEnabled(provider: LlmProviderRow, enabled: boolean) {
+    const prevPrefs = prefs;
+    const prevList = orderedProviders;
+    const excludedSet = new Set(prefs.excludedProviderIds);
+    if (enabled) excludedSet.delete(provider.id);
+    else excludedSet.add(provider.id);
+
+    const nextPrefs: CatalogBotLlmPrefs = {
+      useKiaraOrder: false,
+      providerOrder: prefs.providerOrder.length > 0 ? prefs.providerOrder : orderedProviders.map((p) => p.id),
+      excludedProviderIds: Array.from(excludedSet),
+    };
+    const nextList = sortProvidersForCatalogBotDisplay(kiaraProviders, nextPrefs);
+    setPrefs(nextPrefs);
+    setOrderedProviders(nextList);
+    void persistPrefs(
+      nextPrefs,
+      prevPrefs,
+      prevList,
+      enabled
+        ? `${provider.name} habilitado para Importador y Bot.`
+        : `${provider.name} desactivado solo para Importador y Bot (Kiara no se modificó).`,
+    );
   }
 
   function handleDragEnd({ active, over }: DragEndEvent) {
@@ -376,6 +471,7 @@ export function CatalogBotLlmPanel({
     const nextPrefs: CatalogBotLlmPrefs = {
       useKiaraOrder: false,
       providerOrder: moved.map((p) => p.id),
+      excludedProviderIds: prefs.excludedProviderIds,
     };
     setOrderedProviders(moved);
     setPrefs(nextPrefs);
@@ -388,11 +484,15 @@ export function CatalogBotLlmPanel({
     try {
       await fnSetActive({ data: { id: provider.id, is_active: nextActive } });
       const nextKiara = kiaraProviders.map((p) => (p.id === provider.id ? { ...p, is_active: nextActive } : p));
-      const nextOrdered = orderProvidersForCatalogBot(nextKiara, prefs);
+      const nextOrdered = sortProvidersForCatalogBotDisplay(nextKiara, prefs);
       setKiaraProviders(nextKiara);
       setOrderedProviders(nextOrdered);
-      summaryCbRef.current?.(buildSummary(nextOrdered, prefs));
-      toast.success(nextActive ? `${provider.name} activado.` : `${provider.name} desactivado.`);
+      summaryCbRef.current?.(buildSummary(nextKiara, prefs));
+      toast.success(
+        nextActive
+          ? `${provider.name} activado globalmente (Kiara + Importador).`
+          : `${provider.name} desactivado globalmente (Kiara + Importador).`,
+      );
     } catch (err) {
       toast.error(`No se pudo actualizar estado: ${(err as Error).message}`);
     } finally {
@@ -476,11 +576,16 @@ export function CatalogBotLlmPanel({
     setSaving(true);
     try {
       await fnDeleteProvider({ data: { id: targetId } });
-      if (prefs.providerOrder.includes(targetId)) {
+      if (prefs.providerOrder.includes(targetId) || prefs.excludedProviderIds.includes(targetId)) {
         const cleanedOrder = prefs.providerOrder.filter((id) => id !== targetId);
-        await fnSavePrefs({ data: { useKiaraOrder: prefs.useKiaraOrder, providerOrder: cleanedOrder } }).catch(
-          () => undefined,
-        );
+        const cleanedExcluded = prefs.excludedProviderIds.filter((id) => id !== targetId);
+        await fnSavePrefs({
+          data: {
+            useKiaraOrder: prefs.useKiaraOrder,
+            providerOrder: cleanedOrder,
+            excludedProviderIds: cleanedExcluded,
+          },
+        }).catch(() => undefined);
       }
       setDeleteTarget(null);
       await loadConfig();
@@ -521,15 +626,21 @@ export function CatalogBotLlmPanel({
     );
   }
 
+  const globalActiveProviders = orderedProviders.filter((p) => p.is_active);
+  const effectiveImporterProviders = orderProvidersForCatalogBot(globalActiveProviders, prefs);
+  const importerRankMap = new Map<string, number>();
+  effectiveImporterProviders.forEach((p, idx) => importerRankMap.set(p.id, idx + 1));
+  const primaryImporter = effectiveImporterProviders[0] ?? null;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 p-3.5">
         <div className="min-w-0 space-y-0.5">
           <Label htmlFor="bot-use-kiara-order" className="cursor-pointer text-xs font-bold text-foreground">
-            Usar el mismo orden que Kiara
+            Usar la misma configuración que Kiara
           </Label>
           <p className="text-[11px] text-muted-foreground">
-            Al desactivarlo, puedes arrastrar las tarjetas para elegir qué IA usa el bot e importador primero sin afectar el chat público de Kiara.
+            Desactívalo para elegir qué proveedores usa el Importador y en qué orden, sin afectar el chat público de Kiara.
           </p>
         </div>
         <Switch
@@ -540,17 +651,35 @@ export function CatalogBotLlmPanel({
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">
-          {prefs.useKiaraOrder
-            ? "Mostrando el orden actual de Kiara. Arrastra solo cuando desactives el interruptor superior."
-            : "Arrastra para reordenar la prioridad exclusiva del Bot de Productos e Importador IA."}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-background/60 px-3.5 py-2.5 text-xs">
+        <div className="space-y-0.5">
+          <p className="font-bold text-foreground">
+            {primaryImporter
+              ? `Primario del Importador: ${primaryImporter.name} (${primaryImporter.model})`
+              : "Ningún proveedor habilitado para el Importador y Bot"}
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            {prefs.useKiaraOrder
+              ? `${effectiveImporterProviders.length} habilitado(s) siguiendo a Kiara.`
+              : `${effectiveImporterProviders.length} de ${globalActiveProviders.length} proveedor(es) globalmente activos habilitados exclusivamente para el Importador.`}
+          </p>
+        </div>
         <Button type="button" size="sm" variant="outline" onClick={openNewForm} className="gap-1.5 text-xs">
           <Plus className="h-3.5 w-3.5" />
           Agregar proveedor
         </Button>
       </div>
+
+      {!prefs.useKiaraOrder && globalActiveProviders.length > 0 && effectiveImporterProviders.length === 0 && (
+        <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            Todos los proveedores activos están desactivados para el Importador y Bot. Activa al menos uno con{" "}
+            <strong>&quot;Usar en Importador y Bot&quot;</strong> o vuelve a activar{" "}
+            <strong>&quot;Usar la misma configuración que Kiara&quot;</strong>.
+          </p>
+        </div>
+      )}
 
       {orderedProviders.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
@@ -560,27 +689,35 @@ export function CatalogBotLlmPanel({
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={orderedProviders.map((p) => p.id)} strategy={verticalListSortingStrategy}>
             <ul className="space-y-2.5">
-              {orderedProviders.map((prov, idx) => (
-                <SortableProviderRow
-                  key={prov.id}
-                  provider={prov}
-                  index={idx}
-                  draggable={!prefs.useKiaraOrder}
-                  busy={saving}
-                  testState={testResults[prov.id]}
-                  onToggleActive={(next) => void handleToggleActive(prov, next)}
-                  onTest={() => void handleTest(prov)}
-                  onEdit={() => openEditForm(prov)}
-                  onDelete={() => setDeleteTarget(prov)}
-                />
-              ))}
+              {orderedProviders.map((prov) => {
+                const importerEnabled = prefs.useKiaraOrder
+                  ? true
+                  : !prefs.excludedProviderIds.includes(prov.id);
+                return (
+                  <SortableProviderRow
+                    key={prov.id}
+                    provider={prov}
+                    importerRank={importerRankMap.get(prov.id) ?? null}
+                    showImporterToggle={!prefs.useKiaraOrder}
+                    importerEnabled={importerEnabled}
+                    draggable={!prefs.useKiaraOrder}
+                    busy={saving}
+                    testState={testResults[prov.id]}
+                    onToggleImporterEnabled={(next) => handleToggleImporterEnabled(prov, next)}
+                    onToggleActive={(next) => void handleToggleActive(prov, next)}
+                    onTest={() => void handleTest(prov)}
+                    onEdit={() => openEditForm(prov)}
+                    onDelete={() => setDeleteTarget(prov)}
+                  />
+                );
+              })}
             </ul>
           </SortableContext>
         </DndContext>
       )}
 
       <p className="text-[11px] text-muted-foreground">
-        Las claves API se guardan cifradas/ocultas en servidor y nunca se devuelven al navegador. Editar, activar o eliminar un proveedor afecta la disponibilidad compartida; el orden arrastrado aquí es exclusivo del bot.
+        Las claves API se guardan en un almacén compartido para no duplicarlas y nunca se devuelven al navegador. Solo el interruptor &quot;Usar en Importador y Bot&quot; y el orden de arrastre son exclusivos del Importador.
       </p>
 
       {formOpen && form && (

@@ -180,11 +180,14 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
               .limit(AGENT_PRODUCT_BATCH_SIZE),
       ]);
 
-    const activeProviders = orderProvidersForCatalogBot(
-      (providers ?? []).filter((p) => isSafePublicHttpsUrl(p.base_url)),
-      botLlmPrefs,
-    );
+    const safeProviders = (providers ?? []).filter((p) => isSafePublicHttpsUrl(p.base_url));
+    const activeProviders = orderProvidersForCatalogBot(safeProviders, botLlmPrefs);
     if (!activeProviders.length) {
+      if (safeProviders.length > 0 && !botLlmPrefs.useKiaraOrder) {
+        throw new Error(
+          "Todos los proveedores activos están desactivados para el Importador y Bot. Habilita al menos uno en 'Usar en Importador y Bot' o activa 'Usar la misma configuración que Kiara'.",
+        );
+      }
       throw new Error(
         "No hay proveedores de IA activos. Configura uno en Configuración adicional → Proveedor de IA del bot.",
       );

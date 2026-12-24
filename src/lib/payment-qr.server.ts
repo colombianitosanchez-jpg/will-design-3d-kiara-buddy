@@ -1,5 +1,27 @@
 import { paymentQrPath } from "./payment-qr";
 
+const LEADING_UUID_PREFIX_RE =
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-)+/i;
+const MAX_QR_FILENAME_LENGTH = 80;
+
+/** Generate a fresh `qr/<uuid>-<filename>` path without accumulating prior UUID prefixes. */
+export function buildRotatedQrPath(oldPath: string): string {
+  const rawName = oldPath.split("/").pop()?.trim() || "qr.png";
+  const withoutUuids = rawName.replace(LEADING_UUID_PREFIX_RE, "");
+  const cleanName = !withoutUuids || withoutUuids.startsWith(".")
+    ? `qr${withoutUuids || ".png"}`
+    : withoutUuids;
+  let boundedName = cleanName;
+  if (cleanName.length > MAX_QR_FILENAME_LENGTH) {
+    const dotIdx = cleanName.lastIndexOf(".");
+    const hasExt = dotIdx > 0 && cleanName.length - dotIdx <= 10;
+    const ext = hasExt ? cleanName.slice(dotIdx) : "";
+    const stem = hasExt ? cleanName.slice(0, dotIdx) : cleanName;
+    boundedName = `${stem.slice(0, MAX_QR_FILENAME_LENGTH - ext.length)}${ext}`;
+  }
+  return `qr/${crypto.randomUUID()}-${boundedName}`;
+}
+
 /** Copy before retiring the old object, preserving the QR for reactivation. */
 export async function rotatePaymentQr(raw: string | null): Promise<string | null> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -7,7 +29,7 @@ export async function rotatePaymentQr(raw: string | null): Promise<string | null
   const oldPath = paymentQrPath(raw, backendUrl);
   if (!oldPath) return raw;
   const storage = supabaseAdmin.storage.from("site-media");
-  const newPath = `qr/${crypto.randomUUID()}-${oldPath.split("/").pop()}`;
+  const newPath = buildRotatedQrPath(oldPath);
   const { error: copyError } = await storage.copy(oldPath, newPath);
   if (copyError) throw new Error("No pudimos renovar el QR. Intenta de nuevo.");
   // Persist only the path-bearing reference. Private previews require a fresh role check.

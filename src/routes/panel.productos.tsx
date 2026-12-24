@@ -1534,6 +1534,7 @@ function ProductModal({
   const [hasDraft, setHasDraft] = useState<boolean>(() =>
     Boolean(readProductDraft<Product>(sessionStorage, initialProductId)),
   );
+  const [pendingDraft, setPendingDraft] = useState<Partial<Product> | null>(null);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [createAsSubcategory, setCreateAsSubcategory] = useState(true);
@@ -1548,7 +1549,12 @@ function ProductModal({
   useEffect(() => {
     const saved = readProductDraft<Product>(sessionStorage, initialProductId);
     if (!saved) return;
-    if (!initialProductId && product.name) return;
+    if (initialProductId) {
+      setPendingDraft(saved);
+      setHasDraft(true);
+      return;
+    }
+    if (product.name) return;
     setForm((prev) => sanitizeProductDraft({ ...prev, ...saved }, initialProductId));
     if (Array.isArray(saved.custom_buttons)) {
       setButtons(saved.custom_buttons);
@@ -1558,6 +1564,7 @@ function ProductModal({
   }, [initialProductId]);
 
   useEffect(() => {
+    if (pendingDraft) return;
     const timer = setInterval(() => {
       if (
         (form.name && form.name.trim().length > 0) ||
@@ -1569,13 +1576,32 @@ function ProductModal({
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [form, buttons, activeDraftId]);
+  }, [form, buttons, activeDraftId, pendingDraft]);
+
+  function handleRestoreDraft() {
+    if (!pendingDraft) return;
+    setForm((prev) => sanitizeProductDraft({ ...prev, ...pendingDraft }, initialProductId));
+    if (Array.isArray(pendingDraft.custom_buttons)) {
+      setButtons(pendingDraft.custom_buttons);
+    }
+    setPendingDraft(null);
+    setHasDraft(true);
+    toast.success("Borrador restaurado");
+  }
 
   function handleDiscardDraft() {
     clearProductDraft(sessionStorage, initialProductId, form.id);
+    const cleanForm = sanitizeProductDraft(product, initialProductId);
+    const cleanButtons = product.custom_buttons ?? [];
+    setPendingDraft(null);
     setHasDraft(false);
-    setForm(sanitizeProductDraft(product, initialProductId));
-    setButtons(product.custom_buttons ?? []);
+    setForm(cleanForm);
+    setButtons(cleanButtons);
+    lastSaved.current = JSON.stringify({
+      form: { ...cleanForm, id: undefined },
+      buttons: cleanButtons,
+      attrSel,
+    });
     toast.info("Borrador descartado");
   }
 
@@ -1812,6 +1838,7 @@ function ProductModal({
         if (error) throw error;
       }
       clearProductDraft(sessionStorage, initialProductId, id);
+      setPendingDraft(null);
       setHasDraft(false);
       lastSaved.current = snapshot;
       dirty.current = true;
@@ -1856,15 +1883,30 @@ function ProductModal({
         </div>
 
         {hasDraft && (
-          <div className="mt-2 flex items-center justify-between rounded-xl bg-amber-50 px-3.5 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-            <span>Borrador guardado automático - vuelve y sigue donde estabas</span>
-            <button
-              type="button"
-              onClick={handleDiscardDraft}
-              className="ml-2 font-bold underline hover:no-underline text-amber-900 dark:text-amber-200 shrink-0"
-            >
-              Descartar borrador
-            </button>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3.5 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+            <span>
+              {pendingDraft
+                ? "Hay un borrador previo sin guardar para este producto"
+                : "Borrador guardado automático - vuelve y sigue donde estabas"}
+            </span>
+            <div className="flex items-center gap-3 shrink-0">
+              {pendingDraft && (
+                <button
+                  type="button"
+                  onClick={handleRestoreDraft}
+                  className="font-bold underline hover:no-underline text-amber-900 dark:text-amber-200"
+                >
+                  Restaurar borrador
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleDiscardDraft}
+                className="font-bold underline hover:no-underline text-amber-900 dark:text-amber-200"
+              >
+                Descartar borrador
+              </button>
+            </div>
           </div>
         )}
 

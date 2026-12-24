@@ -50,6 +50,8 @@ export type ImportedProductDraft = {
   variant_label: string;
   variants: ImportedVariantDraft[];
   image_candidates: string[];
+  /** Identificador estable de la subcarpeta/grupo local para re-enlazar fotos tras IA. */
+  local_group_key?: string;
   local_file_keys?: string[];
   quote_only: boolean;
   featured: boolean;
@@ -208,11 +210,20 @@ export const CATALOG_IMPORT_JSON_SCHEMA = {
                   type: "array",
                   items: { type: "string" },
                 },
+                local_file_keys: {
+                  type: "array",
+                  items: { type: "string" },
+                },
               },
               required: ["name", "is_active"],
             },
           },
           image_candidates: {
+            type: "array",
+            items: { type: "string" },
+          },
+          local_group_key: { type: "string" },
+          local_file_keys: {
             type: "array",
             items: { type: "string" },
           },
@@ -298,6 +309,7 @@ export function buildCatalogImportSystemPrompt(
     "- Si existen categorías y marcas parecidas en la lista inferior, usa exactamente esos nombres.",
     "- PROHIBIDO mencionar el nombre, dominio, tienda, redes, soporte o garantías de la página proveedor de origen (ej. ZuluPrints, SuluPrints u otra tienda externa) en `short`, `description`, `kiara_tip` ni `specs`. Reescribe esas frases de forma neutral para WILL DESIGN 3D o elimínalas.",
     "- PROHIBIDO incluir URLs externas (videos .mp4, enlaces a wp-content, store.bblcdn, tiendas o enlaces http/https) dentro de `short`, `description`, `kiara_tip` ni `specs`. Las URLs de fotos reales van únicamente en `image_candidates`.",
+    "- Si el contenido de entrada incluye `local_group_key` (o `ID_CARPETA`) y/o `local_file_keys` (o `ID_ARCHIVO`), devuélvelos INTACTOS en el producto y la variante correspondiente. NUNCA inventes, renombres ni alteres esos identificadores.",
     "",
     catLines.length
       ? `### CATEGORÍAS ACTUALES DEL PANEL:\n${catLines.join("\n")}`
@@ -417,6 +429,7 @@ const rawVariantSchema = z.object({
   specs: z.array(specSchema).optional(),
   image_candidates: z.array(z.string()).optional(),
   image_url: z.string().nullable().optional(),
+  local_file_keys: z.array(z.string().trim().max(240)).max(60).optional(),
 });
 
 const rawProductSchema = z.object({
@@ -436,6 +449,8 @@ const rawProductSchema = z.object({
   image_candidates: z.array(z.string()).optional(),
   image_url: z.string().nullable().optional(),
   images: z.array(z.string()).optional(),
+  local_group_key: z.string().trim().max(160).optional(),
+  local_file_keys: z.array(z.string().trim().max(240)).max(60).optional(),
   quote_only: z.boolean().optional(),
   featured: z.boolean().optional(),
   featured_reason: z.string().max(400).optional(),
@@ -461,7 +476,29 @@ function extractJsonText(raw: string): string {
   return trimmed;
 }
 
-export function parseAiCatalogJson(rawText: string): {
+export type ParseAiCatalogOptions = {
+  allowedLocalGroupKeys?: Iterable<string>;
+  allowedLocalFileKeys?: Iterable<string>;
+};
+
+function filterAllowedKeys(raw: unknown, allowed: Set<string>): string[] {
+  if (!Array.isArray(raw) || allowed.size === 0) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const key = item.trim();
+    if (!key || !allowed.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out;
+}
+
+export function parseAiCatalogJson(
+  rawText: string,
+  options?: ParseAiCatalogOptions,
+): {
   products: ImportedProductDraft[];
   error: string | null;
 } {
@@ -485,6 +522,9 @@ export function parseAiCatalogJson(rawText: string): {
     };
   }
 
+  const allowedGroupKeys = new Set(options?.allowedLocalGroupKeys ?? []);
+  const allowedFileKeys = new Set(options?.allowedLocalFileKeys ?? []);
+
   const products: ImportedProductDraft[] = [];
   for (const item of rawList) {
     const checked = rawProductSchema.safeParse(item);
@@ -498,21 +538,31 @@ export function parseAiCatalogJson(rawText: string): {
       ...(p.image_url ? [p.image_url] : []),
       ...(p.images ?? []),
     ]);
-    const variants: ImportedVariantDraft[] = (p.variants ?? []).map((v) => ({
-      name: v.name.trim(),
-      sku: v.sku?.trim() || null,
-      price_cop: toNullableInt(v.price_cop),
-      stock: toNullableInt(v.stock),
-      is_active: v.is_active !== false,
-      featured: Boolean(v.featured),
-      short: (v.short ?? "").trim(),
-      description: sanitizeProductHtml(v.description),
-      specs: (v.specs ?? []).slice(0, 40),
-      image_candidates: safeImageCandidates([
-        ...(v.image_candidates ?? []),
-        ...(v.image_url ? [v.image_url] : []),
-      ]),
-    }));
+    const validGroupKey =
+      p.local_group_key && allowedGroupKeys.has(p.local_group_key.trim())
+        ? p.local_group_key.trim()
+        : undefined;
+    const validParentFileKeys = filterAllowedKeys(p.local_file_keys, allowedFileKeys);
+
+    const variants: ImportedVariantDraft[] = (p.variants ?? []).map((v) => {
+      const validVarFileKeys = filterAllowedKeys(v.local_file_keys, allowedFileKeys);
+      return {
+        name: v.name.trim(),
+        sku: v.sku?.trim() || null,
+        price_cop: toNullableInt(v.price_cop),
+        stock: toNullableInt(v.stock),
+        is_active: v.is_active !== false,
+        featured: Boolean(v.featured),
+        short: (v.short ?? "").trim(),
+        description: sanitizeProductHtml(v.description),
+        specs: (v.specs ?? []).slice(0, 40),
+        image_candidates: safeImageCandidates([
+          ...(v.image_candidates ?? []),
+          ...(v.image_url ? [v.image_url] : []),
+        ]),
+        ...(validVarFileKeys.length > 0 ? { local_file_keys: validVarFileKeys } : {}),
+      };
+    });
 
     const rawDraft: ImportedProductDraft = {
       tempId: makeTempId(),
@@ -530,6 +580,8 @@ export function parseAiCatalogJson(rawText: string): {
       variant_label: p.variant_label?.trim() || "Color",
       variants,
       image_candidates: imageCandidates,
+      ...(validGroupKey ? { local_group_key: validGroupKey } : {}),
+      ...(validParentFileKeys.length > 0 ? { local_file_keys: validParentFileKeys } : {}),
       quote_only: Boolean(p.quote_only),
       featured: Boolean(p.featured),
       featured_reason: (p.featured_reason ?? "").trim(),
@@ -1047,8 +1099,17 @@ export function groupLocalFolderFiles(
   }
 
   const drafts: ImportedProductDraft[] = [];
+  const usedGroupKeys = new Set<string>();
   for (const [groupName, bucket] of byGroup.entries()) {
     const cleanName = prettifyFileTitle(groupName) || groupName;
+    const baseKey = (slugify(groupName) || slugify(cleanName) || "producto").slice(0, 80);
+    let groupKey = baseKey;
+    let suffix = 2;
+    while (usedGroupKeys.has(groupKey)) {
+      groupKey = `${baseKey.slice(0, 74)}-${suffix++}`;
+    }
+    usedGroupKeys.add(groupKey);
+
     const isVariantFolder = bucket.keys.length >= 2;
     const variants: ImportedVariantDraft[] = isVariantFolder
       ? bucket.fileNames.map((fn, i) => ({
@@ -1080,6 +1141,7 @@ export function groupLocalFolderFiles(
       variant_label: "Opción",
       variants,
       image_candidates: [],
+      local_group_key: groupKey,
       local_file_keys: [...bucket.keys],
       quote_only: false,
       featured: false,
@@ -1096,6 +1158,217 @@ export function groupLocalFolderFiles(
     imageCount,
     textFileNames,
   };
+}
+
+const UNMATCHED_LOCAL_FOLDER_NOTE =
+  "No se pudo enlazar automáticamente con el texto de la IA; revisa y completa los datos.";
+
+function draftHasLocalMedia(draft: ImportedProductDraft): boolean {
+  if ((draft.local_file_keys?.length ?? 0) > 0) return true;
+  return draft.variants.some((v) => (v.local_file_keys?.length ?? 0) > 0);
+}
+
+/**
+ * Re-vincula de forma determinista las fotos locales de una carpeta con los borradores
+ * devueltos por la IA, descartando claves inventadas y conservando siempre cualquier
+ * subcarpeta con fotos que la IA haya omitido.
+ */
+export function reattachLocalFolderMedia(
+  aiDrafts: ImportedProductDraft[],
+  localDrafts: ImportedProductDraft[],
+): ImportedProductDraft[] {
+  if (localDrafts.length === 0) return aiDrafts;
+
+  const validGroupKeys = new Set<string>();
+  const validFileKeys = new Set<string>();
+  for (const ld of localDrafts) {
+    if (ld.local_group_key) validGroupKeys.add(ld.local_group_key);
+    for (const k of ld.local_file_keys ?? []) validFileKeys.add(k);
+    for (const v of ld.variants) {
+      for (const k of v.local_file_keys ?? []) validFileKeys.add(k);
+    }
+  }
+
+  const matchedLocalIndices = new Set<number>();
+
+  const findBestLocalMatchIndex = (aiDraft: ImportedProductDraft): number => {
+    const aiGroupKey = aiDraft.local_group_key?.trim();
+    if (aiGroupKey) {
+      const exactUnmatched = localDrafts.findIndex(
+        (ld, i) => !matchedLocalIndices.has(i) && ld.local_group_key === aiGroupKey,
+      );
+      if (exactUnmatched >= 0) return exactUnmatched;
+    }
+
+    const aiNormName = normalizeText(aiDraft.name);
+    const aiSlug = slugify(aiDraft.slug || aiDraft.name);
+    const aiNameSlug = slugify(aiDraft.name);
+
+    const exactNameOrSlug = localDrafts.findIndex((ld, i) => {
+      if (matchedLocalIndices.has(i)) return false;
+      const ldNorm = normalizeText(ld.name);
+      const ldSlug = slugify(ld.slug || ld.name);
+      return (
+        (aiNormName && ldNorm === aiNormName) ||
+        (aiSlug && (ldSlug === aiSlug || ld.local_group_key === aiSlug)) ||
+        (aiNameSlug && (ldSlug === aiNameSlug || ld.local_group_key === aiNameSlug))
+      );
+    });
+    if (exactNameOrSlug >= 0) return exactNameOrSlug;
+
+    let bestIdx = -1;
+    let bestScore = 0;
+    for (let i = 0; i < localDrafts.length; i++) {
+      if (matchedLocalIndices.has(i)) continue;
+      const ld = localDrafts[i];
+      const ldNorm = normalizeText(ld.name);
+      let score = tokenSimilarity(aiDraft.name, ld.name);
+      if (aiSlug && ld.slug) {
+        score = Math.max(score, tokenSimilarity(aiSlug.replace(/-/g, " "), ld.slug.replace(/-/g, " ")));
+      }
+      if (
+        aiNormName.length >= 4 &&
+        ldNorm.length >= 4 &&
+        (aiNormName.includes(ldNorm) || ldNorm.includes(aiNormName))
+      ) {
+        score = Math.max(score, 0.55);
+      }
+      if (score >= 0.45 && score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  };
+
+  const mergeUniqueKeys = (...lists: (string[] | undefined)[]): string[] => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const list of lists) {
+      if (!list) continue;
+      for (const k of list) {
+        if (!validFileKeys.has(k) || seen.has(k)) continue;
+        seen.add(k);
+        out.push(k);
+      }
+    }
+    return out;
+  };
+
+  const linked: ImportedProductDraft[] = aiDrafts.map((aiDraft) => {
+    const matchIdx = findBestLocalMatchIndex(aiDraft);
+
+    if (matchIdx < 0) {
+      const safeParentKeys = filterAllowedKeys(aiDraft.local_file_keys, validFileKeys);
+      const safeGroupKey =
+        aiDraft.local_group_key && validGroupKeys.has(aiDraft.local_group_key)
+          ? aiDraft.local_group_key
+          : undefined;
+      return {
+        ...aiDraft,
+        local_group_key: safeGroupKey,
+        local_file_keys: safeParentKeys.length > 0 ? safeParentKeys : undefined,
+        variants: aiDraft.variants.map((v) => {
+          const safeVarKeys = filterAllowedKeys(v.local_file_keys, validFileKeys);
+          return safeVarKeys.length > 0
+            ? { ...v, local_file_keys: safeVarKeys }
+            : { ...v, local_file_keys: undefined };
+        }),
+      };
+    }
+
+    matchedLocalIndices.add(matchIdx);
+    const localDraft = localDrafts[matchIdx];
+    const localDraftKeySet = new Set<string>([
+      ...(localDraft.local_file_keys ?? []),
+      ...localDraft.variants.flatMap((v) => v.local_file_keys ?? []),
+    ]);
+
+    const parentKeys = mergeUniqueKeys(
+      (aiDraft.local_file_keys ?? []).filter((k) => localDraftKeySet.has(k)),
+      localDraft.local_file_keys,
+    );
+
+    const usedLocalVariantIndices = new Set<number>();
+    const nextVariants: ImportedVariantDraft[] = aiDraft.variants.map((av) => {
+      const aiValidVarKeys = filterAllowedKeys(av.local_file_keys, localDraftKeySet);
+      if (aiValidVarKeys.length > 0) {
+        localDraft.variants.forEach((lv, lvi) => {
+          if ((lv.local_file_keys ?? []).some((k) => aiValidVarKeys.includes(k))) {
+            usedLocalVariantIndices.add(lvi);
+          }
+        });
+        return { ...av, local_file_keys: aiValidVarKeys };
+      }
+
+      const avNorm = normalizeText(av.name);
+      const avSlug = slugify(av.name);
+      let hitIdx = localDraft.variants.findIndex((lv, lvi) => {
+        if (usedLocalVariantIndices.has(lvi)) return false;
+        const lvNorm = normalizeText(lv.name);
+        return (avNorm && lvNorm === avNorm) || (avSlug && slugify(lv.name) === avSlug);
+      });
+
+      if (hitIdx < 0) {
+        let bestVarScore = 0;
+        for (let lvi = 0; lvi < localDraft.variants.length; lvi++) {
+          if (usedLocalVariantIndices.has(lvi)) continue;
+          const lv = localDraft.variants[lvi];
+          const lvNorm = normalizeText(lv.name);
+          let score = tokenSimilarity(av.name, lv.name);
+          if (
+            avNorm.length >= 3 &&
+            lvNorm.length >= 3 &&
+            (avNorm.includes(lvNorm) || lvNorm.includes(avNorm))
+          ) {
+            score = Math.max(score, 0.55);
+          }
+          if (score >= 0.5 && score > bestVarScore) {
+            bestVarScore = score;
+            hitIdx = lvi;
+          }
+        }
+      }
+
+      if (hitIdx >= 0) {
+        usedLocalVariantIndices.add(hitIdx);
+        const lvKeys = filterAllowedKeys(localDraft.variants[hitIdx].local_file_keys, validFileKeys);
+        return {
+          ...av,
+          ...(lvKeys.length > 0 ? { local_file_keys: lvKeys } : { local_file_keys: undefined }),
+        };
+      }
+
+      return { ...av, local_file_keys: undefined };
+    });
+
+    return {
+      ...aiDraft,
+      local_group_key: localDraft.local_group_key,
+      local_file_keys: parentKeys,
+      variants: nextVariants,
+    };
+  });
+
+  // Conserva siempre cualquier subcarpeta local con fotos que la IA omitió.
+  for (let i = 0; i < localDrafts.length; i++) {
+    if (matchedLocalIndices.has(i)) continue;
+    const ld = localDrafts[i];
+    if (!draftHasLocalMedia(ld)) continue;
+    const existingNote = (ld.notes_for_review ?? "").trim();
+    const nextNote = existingNote.includes(UNMATCHED_LOCAL_FOLDER_NOTE)
+      ? existingNote
+      : existingNote
+        ? `${existingNote} ${UNMATCHED_LOCAL_FOLDER_NOTE}`
+        : UNMATCHED_LOCAL_FOLDER_NOTE;
+    linked.push({
+      ...ld,
+      needs_review: true,
+      notes_for_review: nextNote,
+    });
+  }
+
+  return linked;
 }
 
 // ---------------------------------------------------------------------------

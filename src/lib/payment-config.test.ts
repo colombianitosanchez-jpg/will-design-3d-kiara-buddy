@@ -111,4 +111,25 @@ describe("payment-config", () => {
     );
     expect(raw).toBe("1234-1610APPROVED84000001700000000test_events_secret");
   });
+
+  it("acepta URLs firmadas de qr_image_url mayores a 500 caracteres y rechaza mayores a 2048", () => {
+    const signedUrl600 = `https://example.supabase.co/storage/v1/object/sign/site-media/qr/nequi.png?token=${"x".repeat(520)}`;
+    expect(signedUrl600.length).toBeGreaterThan(500);
+    expect(
+      paymentMethodUpsertSchema.safeParse({
+        name: "Nequi",
+        type: "manual_transfer",
+        qr_image_url: signedUrl600,
+      }).success,
+    ).toBe(true);
+
+    const tooLong = `https://example.supabase.co/storage/v1/object/sign/site-media/qr/${"x".repeat(2050)}.png`;
+    expect(
+      paymentMethodUpsertSchema.safeParse({
+        name: "Nequi",
+        type: "manual_transfer",
+        qr_image_url: tooLong,
+      }).success,
+    ).toBe(false);
+  });
 });

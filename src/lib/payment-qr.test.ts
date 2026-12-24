@@ -83,4 +83,28 @@ describe("revocable payment QR", () => {
     expect(mocks.remove).toHaveBeenCalledWith(["qr/code.png"]);
     expect(mocks.update.mock.invocationCallOrder[0]).toBeLessThan(mocks.remove.mock.invocationCallOrder[0]!);
   });
+  it("strips accumulated UUID prefixes and bounds long filenames on rotation", async () => {
+    const { buildRotatedQrPath } = await import("./payment-qr.server");
+    const u1 = "11111111-1111-4111-8111-111111111111";
+    const u2 = "22222222-2222-4222-8222-222222222222";
+    const u3 = "33333333-3333-4333-8333-333333333333";
+
+    const rotatedOnce = buildRotatedQrPath(`qr/${u1}-${u2}-${u3}-nequi.webp`);
+    expect(rotatedOnce).toMatch(/^qr\/[0-9a-f-]{36}-nequi\.webp$/i);
+    expect(rotatedOnce).not.toContain(u1);
+    expect(rotatedOnce).not.toContain(u2);
+    expect(rotatedOnce).not.toContain(u3);
+
+    const rotatedTwice = buildRotatedQrPath(rotatedOnce);
+    expect(rotatedTwice).toMatch(/^qr\/[0-9a-f-]{36}-nequi\.webp$/i);
+    expect(rotatedTwice).not.toBe(rotatedOnce);
+
+    const bareExt = buildRotatedQrPath(`qr/${u1}-.png`);
+    expect(bareExt).toMatch(/^qr\/[0-9a-f-]{36}-qr\.png$/i);
+
+    const longName = buildRotatedQrPath(`qr/${u1}-${"a".repeat(200)}.png`);
+    const filename = longName.replace(/^qr\/[0-9a-f-]{36}-/i, "");
+    expect(filename.endsWith(".png")).toBe(true);
+    expect(filename.length).toBe(80);
+  });
 });

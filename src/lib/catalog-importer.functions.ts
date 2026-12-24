@@ -214,11 +214,17 @@ export const getImporterProviderStatus = createServerFn({ method: "GET" })
     ]);
 
     if (error || !data) {
-      return { activeCount: 0, primaryName: null as string | null, primaryModel: null as string | null };
+      return {
+        activeCount: 0,
+        globalActiveCount: 0,
+        primaryName: null as string | null,
+        primaryModel: null as string | null,
+      };
     }
     const ordered = orderProvidersForCatalogBot(data, botPrefs);
     return {
       activeCount: ordered.length,
+      globalActiveCount: data.length,
       primaryName: ordered[0]?.name ?? null,
       primaryModel: ordered[0]?.model ?? null,
     };
@@ -298,6 +304,8 @@ export const analyzeCatalogWithAi = createServerFn({ method: "POST" })
         rawText: z.string().trim().min(10, "Pega o extrae contenido suficiente para analizar.").max(45_000),
         imageHints: z.array(z.string()).max(60).optional(),
         sourceUrl: z.string().trim().max(500).nullable().optional(),
+        localGroupKeys: z.array(z.string().trim().min(1).max(160)).max(200).optional(),
+        localFileKeys: z.array(z.string().trim().min(1).max(240)).max(500).optional(),
       })
       .parse(input),
   )
@@ -317,11 +325,14 @@ export const analyzeCatalogWithAi = createServerFn({ method: "POST" })
       supabaseAdmin.from("brands").select("id, name, slug, is_active").order("sort_order"),
     ]);
 
-    const activeProviders = orderProvidersForCatalogBot(
-      (providers ?? []).filter((p) => isSafePublicHttpsUrl(p.base_url)),
-      botPrefs,
-    );
+    const safeProviders = (providers ?? []).filter((p) => isSafePublicHttpsUrl(p.base_url));
+    const activeProviders = orderProvidersForCatalogBot(safeProviders, botPrefs);
     if (!activeProviders.length) {
+      if (safeProviders.length > 0 && !botPrefs.useKiaraOrder) {
+        throw new Error(
+          "Todos los proveedores activos están desactivados para el Importador y Bot. Habilita al menos uno en 'Usar en Importador y Bot' o activa 'Usar la misma configuración que Kiara'.",
+        );
+      }
       throw new Error(
         "No hay proveedores de IA activos. Configura uno en Importador → Auditoría y limpieza → Proveedor de IA del bot.",
       );
@@ -334,10 +345,14 @@ export const analyzeCatalogWithAi = createServerFn({ method: "POST" })
 
     const safeHints = (data.imageHints ?? []).filter((u) => isSafePublicHttpsUrl(u)).slice(0, 40);
     const sourceTokens = extractSourceBrandTokens(data.sourceUrl);
+    const hasLocalKeys = Boolean(data.localGroupKeys?.length || data.localFileKeys?.length);
     const userPrompt = [
       data.sourceUrl ? `URL de origen: ${data.sourceUrl}` : "",
       sourceTokens.length
         ? `REGLA OBLIGATORIA: omite y no menciones nunca "${sourceTokens.join('", "')}" ni enlaces de esa tienda en ningún texto.`
+        : "",
+      hasLocalKeys
+        ? "REGLA DE FOTOS LOCALES: devuelve intactos `local_group_key` (ID_CARPETA) en cada producto y `local_file_keys` (ID_ARCHIVO) en cada producto/variante sin inventar ni modificar claves."
         : "",
       safeHints.length
         ? `URLs reales de imágenes detectadas en la página (usa SOLO las que correspondan a cada producto):\n${safeHints.join("\n")}`
@@ -411,7 +426,10 @@ export const analyzeCatalogWithAi = createServerFn({ method: "POST" })
           failures.push(`${p.name}: respuesta vacía`);
           continue;
         }
-        const parsed = parseAiCatalogJson(text);
+        const parsed = parseAiCatalogJson(text, {
+          allowedLocalGroupKeys: data.localGroupKeys,
+          allowedLocalFileKeys: data.localFileKeys,
+        });
         if (parsed.error || !parsed.products.length) {
           failures.push(`${p.name}: ${parsed.error ?? "sin productos"}`);
           continue;

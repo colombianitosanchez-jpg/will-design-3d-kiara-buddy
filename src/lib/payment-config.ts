@@ -47,7 +47,7 @@ export const paymentMethodUpsertSchema = z
       "crypto",
     ]),
     instructions: z.string().trim().max(4000).optional().default(""),
-    qr_image_url: z.string().trim().max(500).optional().default(""),
+    qr_image_url: z.string().trim().max(2048).optional().default(""),
     display_order: z.number().int().min(0).max(999).optional().default(0),
     is_active: z.boolean().optional().default(false),
     config: z

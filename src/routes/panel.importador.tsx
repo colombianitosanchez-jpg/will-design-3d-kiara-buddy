@@ -57,6 +57,7 @@ import {
   CATALOG_IMPORT_JSON_SCHEMA,
   groupLocalFolderFiles,
   parseAiCatalogJson,
+  reattachLocalFolderMedia,
   type ExistingCatalogProduct,
   type ImportAction,
   type ImportedProductDraft,
@@ -149,6 +150,7 @@ function CatalogImporterPage() {
   const [brands, setBrands] = useState<TaxonomyBrandRef[]>([]);
   const [providerStatus, setProviderStatus] = useState<{
     activeCount: number;
+    globalActiveCount?: number;
     primaryName: string | null;
     primaryModel: string | null;
   } | null>(null);
@@ -182,6 +184,7 @@ function CatalogImporterPage() {
   const [lastResult, setLastResult] = useState<ImportExecutionResult | null>(null);
 
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const folderDraftsRef = useRef<ImportedProductDraft[]>([]);
   const previewUrlsRef = useRef<string[]>([]);
 
   useEffect(() => {
@@ -202,7 +205,9 @@ function CatalogImporterPage() {
           .order("sort_order", { ascending: true }),
         supabase.from("categories").select("id,slug,name,parent_id,is_active").order("sort_order"),
         supabase.from("brands").select("id,name,slug,is_active").order("sort_order"),
-        isSuperAdmin ? fnStatus() : Promise.resolve({ activeCount: 0, primaryName: null, primaryModel: null }),
+        isSuperAdmin
+          ? fnStatus()
+          : Promise.resolve({ activeCount: 0, globalActiveCount: 0, primaryName: null, primaryModel: null }),
       ]);
       if (prodRes.error) throw prodRes.error;
       const mappedProducts: ExistingCatalogProduct[] = (prodRes.data ?? []).map((row) => ({
@@ -286,6 +291,7 @@ function CatalogImporterPage() {
       if (res.warning) toast.warning(res.warning);
 
       if (res.products.length > 0) {
+        folderDraftsRef.current = [];
         loadDraftsIntoQueue(res.products);
         toast.success(
           `Se detectaron ${res.products.length} producto${res.products.length === 1 ? "" : "s"} desde ${res.mode.toUpperCase()}.`,
@@ -304,12 +310,30 @@ function CatalogImporterPage() {
     }
   }
 
-  async function handleAnalyzeRawWithAi(rawOverride?: string, hintsOverride?: string[], sourceUrl?: string | null) {
+  async function handleAnalyzeRawWithAi(
+    rawOverride?: string,
+    hintsOverride?: string[],
+    sourceUrl?: string | null,
+    options?: { useLocalFolder?: boolean },
+  ) {
     const text = (rawOverride ?? extractedContext?.rawText ?? pastedText).trim();
     if (text.length < 10) {
       toast.error("Primero lee una página o pega texto/HTML para analizar.");
       return;
     }
+    const localDrafts = options?.useLocalFolder ? folderDraftsRef.current : [];
+    const localGroupKeys = Array.from(
+      new Set(localDrafts.map((d) => d.local_group_key).filter((k): k is string => Boolean(k))),
+    ).slice(0, 200);
+    const localFileKeys = Array.from(
+      new Set(
+        localDrafts.flatMap((d) => [
+          ...(d.local_file_keys ?? []),
+          ...d.variants.flatMap((v) => v.local_file_keys ?? []),
+        ]),
+      ),
+    ).slice(0, 500);
+
     setBusyStep("Analizando con tu proveedor de IA gratuito…");
     try {
       const res = await fnAnalyze({
@@ -317,24 +341,24 @@ function CatalogImporterPage() {
           rawText: text.slice(0, 44_000),
           imageHints: hintsOverride ?? extractedContext?.imageCandidates ?? [],
           sourceUrl: sourceUrl ?? extractedContext?.sourceUrl ?? null,
+          ...(localGroupKeys.length > 0 ? { localGroupKeys } : {}),
+          ...(localFileKeys.length > 0 ? { localFileKeys } : {}),
         },
       });
-      // Si veníamos de carpeta local, preserva los archivos locales detectados al enriquecer descripciones.
-      const drafts = res.products.map((d) => {
-        const matchLocal = items.find(
-          (existing) =>
-            existing.draft.local_file_keys?.length &&
-            existing.draft.name.toLowerCase() === d.name.toLowerCase(),
-        );
-        return matchLocal
-          ? {
-              ...d,
-              local_file_keys: matchLocal.draft.local_file_keys,
-            }
-          : d;
-      });
+      const drafts =
+        localDrafts.length > 0
+          ? reattachLocalFolderMedia(res.products, localDrafts)
+          : res.products;
+      const preservedUnmatched =
+        localDrafts.length > 0 ? Math.max(0, drafts.length - res.products.length) : 0;
       loadDraftsIntoQueue(drafts);
-      toast.success(`Análisis listo con ${res.providerUsed}: ${drafts.length} producto(s).`);
+      if (preservedUnmatched > 0) {
+        toast.warning(
+          `Análisis listo con ${res.providerUsed}: ${drafts.length} producto(s). Se conservaron ${preservedUnmatched} carpeta(s) con fotos sin enlazar automáticamente para revisión.`,
+        );
+      } else {
+        toast.success(`Análisis listo con ${res.providerUsed}: ${drafts.length} producto(s).`);
+      }
     } catch (err) {
       toast.error("No se pudo completar el análisis con IA", {
         description: (err as Error).message,
@@ -350,6 +374,7 @@ function CatalogImporterPage() {
       toast.error(res.error);
       return;
     }
+    folderDraftsRef.current = [];
     loadDraftsIntoQueue(res.products);
     toast.success(`JSON válido cargado: ${res.products.length} producto(s) listos para revisar.`);
   }
@@ -364,7 +389,7 @@ function CatalogImporterPage() {
       }));
       const summary = groupLocalFolderFiles(entries);
 
-      // Lee archivos de apoyo (.txt, .md, .csv, .json) directo en el navegador
+      // Lee archivos de apoyo (.txt, .md, .csv, .json, .tsv) directo en el navegador
       const textSnippets: string[] = [];
       for (const entry of entries) {
         if (/\.(txt|md|csv|json|tsv)$/i.test(entry.file.name) && entry.file.size <= 500_000) {
@@ -374,16 +399,22 @@ function CatalogImporterPage() {
       }
 
       registerLocalFiles(summary.filesByKey);
+      folderDraftsRef.current = summary.drafts;
       setLocalMetaFiles(summary.textFileNames);
       setLocalCompanionText(
         [
-          "CARPETAS Y ARCHIVOS DETECTADOS:",
-          ...summary.drafts.map(
-            (d) =>
-              `- Producto: ${d.name} (${d.local_file_keys?.length ?? 0} foto(s); opciones: ${
-                d.variants.map((v) => v.name).join(", ") || "única"
-              })`,
-          ),
+          "CARPETAS Y ARCHIVOS DETECTADOS (CONSERVA EXACTAMENTE ID_CARPETA Y ID_ARCHIVO):",
+          ...summary.drafts.map((d) => {
+            const parentKeys = (d.local_file_keys ?? []).join(", ");
+            const variantLines = d.variants.map(
+              (v) =>
+                `  * Variante: ${v.name} | ID_ARCHIVO (local_file_keys): [${(v.local_file_keys ?? []).join(", ")}]`,
+            );
+            return [
+              `- Producto: ${d.name} | ID_CARPETA (local_group_key): ${d.local_group_key ?? ""} | ID_ARCHIVO (local_file_keys): [${parentKeys}] (${d.local_file_keys?.length ?? 0} foto(s))`,
+              ...variantLines,
+            ].join("\n");
+          }),
           ...textSnippets,
         ].join("\n\n"),
       );
@@ -726,13 +757,21 @@ function CatalogImporterPage() {
                 </p>
                 <p className="mt-0.5 text-muted-foreground">
                   {providerStatus && providerStatus.activeCount > 0
-                    ? `${providerStatus.primaryModel} (${providerStatus.activeCount} activo${providerStatus.activeCount === 1 ? "" : "s"})`
-                    : "Configura Gemini, Groq u OpenRouter gratis para análisis automático."}
+                    ? `${providerStatus.primaryModel} (${providerStatus.activeCount} habilitado${providerStatus.activeCount === 1 ? "" : "s"} para Importador)`
+                    : providerStatus && (providerStatus.globalActiveCount ?? 0) > 0
+                      ? "Todos desactivados para Importador. Habilita uno en Auditoría y limpieza."
+                      : "Configura Gemini, Groq u OpenRouter gratis para análisis automático."}
                 </p>
               </div>
             </div>
-            <Button asChild size="sm" variant="outline" className="shrink-0 rounded-full text-xs">
-              <Link to="/panel/kiara">Configurar</Link>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setPageTab("audit")}
+              className="shrink-0 rounded-full text-xs"
+            >
+              Configurar
             </Button>
           </CardContent>
         </Card>
@@ -818,7 +857,10 @@ function CatalogImporterPage() {
                 <FolderOpen className="h-9 w-9 text-[var(--brand-orange)]" />
                 <p className="text-sm font-bold">Selecciona una carpeta de tu computador</p>
                 <p className="max-w-lg text-xs text-muted-foreground">
-                  Organiza subcarpetas por producto (ej. <code>Resina Elegoo Standard/Space Gray.jpg</code>, <code>Vanila.jpg</code>). También lee archivos <code>.txt</code>, <code>.csv</code> o <code>.json</code> con precios y descripciones.
+                  Organiza subcarpetas por producto (ej. <code>Resina Elegoo Standard/Space Gray.jpg</code>, <code>Vanila.jpg</code>).
+                </p>
+                <p className="max-w-lg text-[11px] text-muted-foreground">
+                  Archivos de texto soportados: <code>.txt</code>, <code>.md</code>, <code>.csv</code>, <code>.json</code> y <code>.tsv</code> (hasta 500 KB c/u). Al enriquecer con IA se conservan todas las fotos y variantes detectadas.
                 </p>
                 <input
                   ref={folderInputRef}
@@ -842,13 +884,17 @@ function CatalogImporterPage() {
               {localCompanionText && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-muted/30 px-4 py-3 text-xs">
                   <span>
-                    ¿Quieres que la IA redacte descripciones, corrija nombres y cruce tus archivos de texto con tus categorías?
+                    ¿Quieres que la IA redacte descripciones, corrija nombres y cruce tus archivos de texto con tus categorías? Las fotos y variantes de tu carpeta se conservan automáticamente.
                   </span>
                   <Button
                     type="button"
                     size="sm"
                     disabled={Boolean(busyStep)}
-                    onClick={() => void handleAnalyzeRawWithAi(localCompanionText, [], null)}
+                    onClick={() =>
+                      void handleAnalyzeRawWithAi(localCompanionText, [], null, {
+                        useLocalFolder: true,
+                      })
+                    }
                     className="gap-1.5 rounded-full bg-[var(--brand-orange)] font-bold text-white hover:opacity-90"
                   >
                     <Sparkles className="h-3.5 w-3.5" /> Enriquecer con IA
@@ -937,6 +983,7 @@ function CatalogImporterPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => {
+                  folderDraftsRef.current = [];
                   setItems([]);
                   setLastResult(null);
                 }}

@@ -5,6 +5,7 @@ export const CATALOG_BOT_LLM_PREFS_KEY = "catalog_bot_llm_prefs";
 export const catalogBotLlmPrefsSchema = z.object({
   useKiaraOrder: z.boolean().default(true),
   providerOrder: z.array(z.string().uuid()).max(50).default([]),
+  excludedProviderIds: z.array(z.string().uuid()).max(50).default([]),
 });
 
 export type CatalogBotLlmPrefs = z.infer<typeof catalogBotLlmPrefsSchema>;
@@ -12,49 +13,54 @@ export type CatalogBotLlmPrefs = z.infer<typeof catalogBotLlmPrefsSchema>;
 export const DEFAULT_CATALOG_BOT_LLM_PREFS: CatalogBotLlmPrefs = {
   useKiaraOrder: true,
   providerOrder: [],
+  excludedProviderIds: [],
 };
 
+function sanitizeUuidList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    if (!z.string().uuid().safeParse(trimmed).success) continue;
+    seen.add(trimmed);
+    clean.push(trimmed);
+    if (clean.length >= 50) break;
+  }
+  return clean;
+}
+
 /**
- * Parsea de forma segura las preferencias de orden de proveedores IA del Bot de Productos
+ * Parsea de forma segura las preferencias de proveedores IA del Bot de Productos / Importador
  * guardadas en `integration_secrets` (solo servidor, Super Admin).
  */
 export function parseCatalogBotLlmPrefs(raw: string | null | undefined): CatalogBotLlmPrefs {
   if (!raw || typeof raw !== "string") {
-    return { ...DEFAULT_CATALOG_BOT_LLM_PREFS };
+    return { ...DEFAULT_CATALOG_BOT_LLM_PREFS, providerOrder: [], excludedProviderIds: [] };
   }
   try {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") {
-      return { ...DEFAULT_CATALOG_BOT_LLM_PREFS };
+      return { ...DEFAULT_CATALOG_BOT_LLM_PREFS, providerOrder: [], excludedProviderIds: [] };
     }
     const obj = parsed as Record<string, unknown>;
-    const rawOrder = Array.isArray(obj.providerOrder) ? obj.providerOrder : [];
-    const seen = new Set<string>();
-    const cleanOrder: string[] = [];
-    for (const item of rawOrder) {
-      if (typeof item !== "string") continue;
-      const trimmed = item.trim();
-      if (!trimmed || seen.has(trimmed)) continue;
-      if (!z.string().uuid().safeParse(trimmed).success) continue;
-      seen.add(trimmed);
-      cleanOrder.push(trimmed);
-      if (cleanOrder.length >= 50) break;
-    }
     return {
       useKiaraOrder: obj.useKiaraOrder !== false,
-      providerOrder: cleanOrder,
+      providerOrder: sanitizeUuidList(obj.providerOrder),
+      excludedProviderIds: sanitizeUuidList(obj.excludedProviderIds),
     };
   } catch {
-    return { ...DEFAULT_CATALOG_BOT_LLM_PREFS };
+    return { ...DEFAULT_CATALOG_BOT_LLM_PREFS, providerOrder: [], excludedProviderIds: [] };
   }
 }
 
 /**
- * Ordena los proveedores activos para el Bot de Productos / Importador IA
- * sin modificar el orden `priority` que usa Kiara en el chat público.
- * Cualquier proveedor activo no incluido en `providerOrder` queda al final como respaldo.
+ * Ordena todos los proveedores para mostrarlos en el panel de configuración del Importador
+ * sin ocultar los que estén excluidos, de modo que el administrador pueda volver a habilitarlos.
  */
-export function orderProvidersForCatalogBot<T extends { id: string }>(
+export function sortProvidersForCatalogBotDisplay<T extends { id: string }>(
   providers: T[],
   prefs: CatalogBotLlmPrefs,
 ): T[] {
@@ -71,3 +77,24 @@ export function orderProvidersForCatalogBot<T extends { id: string }>(
     return ra - rb;
   });
 }
+
+/**
+ * Selecciona y ordena los proveedores para el Bot de Productos / Importador IA
+ * sin modificar `is_active` ni `priority` en `llm_providers` (Kiara sigue intacta).
+ * - Si `useKiaraOrder` es `true`, sigue exactamente el orden y lista de Kiara.
+ * - Si `useKiaraOrder` es `false`, aplica `providerOrder` y excluye `excludedProviderIds`.
+ */
+export function orderProvidersForCatalogBot<T extends { id: string }>(
+  providers: T[],
+  prefs: CatalogBotLlmPrefs,
+): T[] {
+  if (prefs.useKiaraOrder) {
+    return providers;
+  }
+  const excluded = new Set(prefs.excludedProviderIds ?? []);
+  const eligible =
+    excluded.size > 0 ? providers.filter((p) => !excluded.has(p.id)) : providers;
+  return sortProvidersForCatalogBotDisplay(eligible, prefs);
+}
+
+export const selectProvidersForCatalogBot = orderProvidersForCatalogBot;
