@@ -7,17 +7,24 @@ import { parseVariants } from "@/lib/product-variants";
 import { orderProvidersForCatalogBot } from "@/lib/catalog-bot-llm";
 import { readCatalogBotLlmPrefs } from "@/lib/llm-providers.functions";
 import {
+  AGENT_COMMAND_BATCH_SIZE,
   AGENT_PRODUCT_BATCH_SIZE,
+  buildEnrichedCategoryRefs,
   parseAgentJsonPayload,
+  scoreProductsForCommand,
+  validateAndSanitizeMoveActions,
   validateAndSanitizeProductProposals,
   type AgentBrandRef,
   type AgentCategoryRef,
 } from "@/lib/store-agent";
+import { buildCategoryPathLabel } from "@/lib/catalog-importer";
 
 const MAX_LLM_RESPONSE_BYTES = 256_000;
 const TOTAL_LLM_BUDGET_MS = 28_000;
 const PER_ATTEMPT_TIMEOUT_MS = 20_000;
 const MAX_FOLDER_BATCH_ITEMS = 4;
+const MAX_CATALOG_SCAN_ROWS = 250;
+const MAX_CATALOG_OVERVIEW_ITEMS = 60;
 
 async function readBoundedResponseText(res: Response, maxBytes: number): Promise<string> {
   const contentLength = Number(res.headers.get("content-length") ?? 0);
@@ -94,13 +101,13 @@ async function assertSuperAdmin(context: { supabase: unknown; userId: string }) 
 
 const SYSTEM_PROMPT_BASE = [
   "Eres el Bot Meticuloso de Catálogo de WILL DESIGN 3D (Bogotá, Colombia).",
-  'Tu única salida debe ser un JSON válido con la estructura `{ "proposals": [ ... ] }`.',
+  'Tu única salida debe ser un JSON válido con la estructura `{ "summary": "<resumen breve>", "warnings": [], "proposals": [ ... ], "move_actions": [ ... ] }`.',
   "",
   "### REGLAS INQUEBRANTABLES:",
   "- NUNCA propongas cambios a `active`, `absorbed_by`, `slug`, `featured`, `custom_buttons`, `allowed_payment_method_ids`, `image_url`, `images`, ni IDs de variantes.",
   "- NUNCA menciones ni copies nombres/dominios de proveedores externos (ej. ZuluPrints, SuluPrints) ni pegues URLs http/https o videos .mp4 dentro de textos.",
   "- Escribe en español natural, claro y sin errores ortográficos. Para `short`, `kiara_tip` y `sku`, usa SOLO texto plano (sin HTML). Para `description`, usa HTML sencillo (`<p>`, `<ul>`, `<li>`, `<strong>`).",
-  "- Para `category_id` y `brand_id`, usa EXCLUSIVAMENTE UUIDs exactos de las listas entregadas.",
+  "- Para `category_id` y `brand_id`, usa EXCLUSIVAMENTE UUIDs exactos de las listas entregadas (revisa `full_path` en `categorias_activas` para ubicar subcategorías con precisión).",
   "- Si no hace falta cambiar un campo, NO generes una propuesta redundante.",
 ].join("\n");
 
@@ -122,9 +129,10 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z
       .object({
-        mode: z.enum(["products_batch", "folder_update"]),
+        mode: z.enum(["products_batch", "folder_update", "command"]),
+        scope: z.enum(["selected", "catalog"]).optional(),
         instruction: z.string().trim().min(3).max(1200).optional(),
-        productIds: z.array(z.string().uuid()).max(AGENT_PRODUCT_BATCH_SIZE).optional(),
+        productIds: z.array(z.string().uuid()).max(AGENT_COMMAND_BATCH_SIZE).optional(),
         folderItems: z.array(folderItemSchema).min(1).max(MAX_FOLDER_BATCH_ITEMS).optional(),
         blockedTerms: z.array(z.string().trim().min(3).max(80)).max(30).optional(),
       })
@@ -134,16 +142,28 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
     await assertSuperAdmin(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const targetIds =
-      data.mode === "folder_update"
-        ? (data.folderItems ?? []).map((f) => f.productId)
-        : (data.productIds ?? []).slice(0, AGENT_PRODUCT_BATCH_SIZE);
-
-    if (data.mode === "folder_update" && targetIds.length === 0) {
-      throw new Error("No se enviaron productos vinculados desde la carpeta.");
+    const commandScope = data.scope ?? "selected";
+    if (data.mode === "command" && (!data.instruction || data.instruction.trim().length < 3)) {
+      throw new Error("Escribe una instrucción clara para el comando del bot.");
     }
 
-    const [{ data: providers }, botLlmPrefs, { data: catsRaw }, { data: brandsRaw }, prodsRes] =
+    const explicitIds =
+      data.mode === "folder_update"
+        ? (data.folderItems ?? []).map((f) => f.productId)
+        : data.mode === "command"
+          ? commandScope === "selected"
+            ? (data.productIds ?? []).slice(0, AGENT_COMMAND_BATCH_SIZE)
+            : []
+          : (data.productIds ?? []).slice(0, AGENT_PRODUCT_BATCH_SIZE);
+
+    if (data.mode === "folder_update" && explicitIds.length === 0) {
+      throw new Error("No se enviaron productos vinculados desde la carpeta.");
+    }
+    if (data.mode === "command" && commandScope === "selected" && explicitIds.length === 0) {
+      throw new Error("Selecciona al menos un producto o cambia el alcance a 'Todo el catálogo'.");
+    }
+
+    const [{ data: providers }, botLlmPrefs, { data: catsRaw }, { data: brandsRaw }, prodsRes, catalogScanRes] =
       await Promise.all([
         supabaseAdmin
           .from("llm_providers")
@@ -160,7 +180,7 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
           .from("brands")
           .select("id, slug, name, is_active, logo_url")
           .order("sort_order"),
-        targetIds.length > 0
+        explicitIds.length > 0
           ? supabaseAdmin
               .from("products")
               .select(
@@ -168,16 +188,27 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
               )
               .eq("active", true)
               .is("absorbed_by", null)
-              .in("id", targetIds)
-          : supabaseAdmin
-              .from("products")
-              .select(
-                "id, slug, name, price_cop, stock, sku, short, description, kiara_tip, specs, image_url, images, category_id, brand_id, featured, active, quote_only, variant_label, variants, absorbed_by, updated_at",
-              )
-              .eq("active", true)
-              .is("absorbed_by", null)
-              .order("updated_at", { ascending: true })
-              .limit(AGENT_PRODUCT_BATCH_SIZE),
+              .in("id", explicitIds)
+          : data.mode === "command"
+            ? Promise.resolve({ data: [] as Record<string, unknown>[] })
+            : supabaseAdmin
+                .from("products")
+                .select(
+                  "id, slug, name, price_cop, stock, sku, short, description, kiara_tip, specs, image_url, images, category_id, brand_id, featured, active, quote_only, variant_label, variants, absorbed_by, updated_at",
+                )
+                .eq("active", true)
+                .is("absorbed_by", null)
+                .order("updated_at", { ascending: true })
+                .limit(AGENT_PRODUCT_BATCH_SIZE),
+        supabaseAdmin
+          .from("products")
+          .select(
+            "id, slug, name, price_cop, stock, sku, short, description, kiara_tip, specs, category_id, brand_id, featured, active, quote_only, variant_label, variants, absorbed_by, updated_at",
+          )
+          .eq("active", true)
+          .is("absorbed_by", null)
+          .order("updated_at", { ascending: true })
+          .limit(MAX_CATALOG_SCAN_ROWS),
       ]);
 
     const safeProviders = (providers ?? []).filter((p) => isSafePublicHttpsUrl(p.base_url));
@@ -193,41 +224,81 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
       );
     }
 
-    const categories = (catsRaw ?? []) as AgentCategoryRef[];
-    const brands = (brandsRaw ?? []) as AgentBrandRef[];
-    const products: ExistingCatalogProduct[] = (prodsRes.data ?? []).map((row) => ({
-      id: row.id,
-      slug: row.slug,
-      name: row.name,
+    const mapCatalogRow = (row: Record<string, unknown>): ExistingCatalogProduct => ({
+      id: String(row.id ?? ""),
+      slug: String(row.slug ?? ""),
+      name: String(row.name ?? ""),
       price_cop: Number(row.price_cop ?? 0),
       stock: Number(row.stock ?? 0),
-      sku: row.sku ?? null,
-      short: row.short ?? "",
-      description: row.description ?? "",
-      kiara_tip: row.kiara_tip ?? "",
+      sku: (row.sku as string | null) ?? null,
+      short: String(row.short ?? ""),
+      description: String(row.description ?? ""),
+      kiara_tip: String(row.kiara_tip ?? ""),
       specs: Array.isArray(row.specs) ? (row.specs as ImportedSpec[]) : [],
-      image_url: row.image_url ?? null,
+      image_url: (row.image_url as string | null) ?? null,
       images: Array.isArray(row.images) ? (row.images as string[]) : [],
-      category_id: row.category_id ?? null,
-      brand_id: row.brand_id ?? null,
+      category_id: (row.category_id as string | null) ?? null,
+      brand_id: (row.brand_id as string | null) ?? null,
       featured: Boolean(row.featured),
       active: Boolean(row.active),
       quote_only: Boolean(row.quote_only),
-      variant_label: row.variant_label ?? "Color",
+      variant_label: String(row.variant_label ?? "Color"),
       variants: parseVariants(row.variants),
-      absorbed_by: row.absorbed_by ?? null,
-      updated_at: row.updated_at ?? null,
-    }));
+      absorbed_by: (row.absorbed_by as string | null) ?? null,
+      updated_at: (row.updated_at as string | null) ?? null,
+    });
+
+    const categories = (catsRaw ?? []) as AgentCategoryRef[];
+    const brands = (brandsRaw ?? []) as AgentBrandRef[];
+    const allCatalogProducts: ExistingCatalogProduct[] = (
+      (catalogScanRes.data ?? []) as Record<string, unknown>[]
+    ).map(mapCatalogRow);
+
+    let products: ExistingCatalogProduct[] = (
+      (prodsRes.data ?? []) as Record<string, unknown>[]
+    ).map(mapCatalogRow);
+
+    if (data.mode === "command" && commandScope === "catalog") {
+      products = scoreProductsForCommand(
+        allCatalogProducts,
+        data.instruction ?? "",
+        categories,
+        brands,
+        AGENT_COMMAND_BATCH_SIZE,
+      );
+    }
 
     if (products.length === 0) {
       return {
         proposals: [],
+        moveActions: [],
+        summary: null,
         rejectedCount: 0,
         rejectedReasons: [],
         providerUsed: "N/A",
         warnings: [],
       };
     }
+
+    const enrichedCategories = buildEnrichedCategoryRefs(
+      categories,
+      allCatalogProducts.length > 0 ? allCatalogProducts : products,
+    );
+    const brandNameMap = new Map(brands.map((b) => [b.id, b.name]));
+    const catalogOverview =
+      data.mode === "command"
+        ? allCatalogProducts.slice(0, MAX_CATALOG_OVERVIEW_ITEMS).map((p) => ({
+            id: p.id,
+            name: p.name,
+            sku: p.sku,
+            category_path: p.category_id ? buildCategoryPathLabel(p.category_id, categories) || null : null,
+            brand: p.brand_id ? brandNameMap.get(p.brand_id) ?? null : null,
+            price_cop: p.price_cop,
+            stock: p.stock,
+            quote_only: p.quote_only,
+            variants_count: p.variants.length,
+          }))
+        : undefined;
 
     const systemPrompt =
       data.mode === "products_batch"
@@ -239,16 +310,33 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
             "- NO inventes datos técnicos numéricos ni garantías que no puedan deducirse con certeza del nombre o texto existente.",
             'Formato de cada propuesta: `{ "kind": "product_update", "product_id": "<uuid>", "field": "short"|"description"|"kiara_tip"|"specs"|"category_id"|"brand_id", "value": <string o [{label,value}] para specs>, "reason": "<motivo breve>", "confidence": "alta"|"media"|"revisar", "needs_review": boolean }`',
           ].join("\n")
-        : [
-            SYSTEM_PROMPT_BASE,
-            "",
-            "### MODO: ACTUALIZAR CATÁLOGO E INVENTARIO DESDE CARPETA EN DESORDEN",
-            "- Analiza los fragmentos reales de archivos subidos por el administrador para cada producto.",
-            "- Puedes proponer: `short`, `description`, `kiara_tip`, `specs`, `category_id`, `brand_id`, `sku`, `price_cop` (entero COP sin símbolos), `stock` (entero >= 0), `quote_only` (boolean).",
-            "- Para variantes existentes, incluye `variant_id` exacto (solo de la lista entregada) cuando el archivo especifique un precio, stock, SKU o texto de una variante concreta.",
-            "- OBLIGATORIO: para `price_cop`, `stock` y `quote_only`, incluye `source_file` con el nombre exacto del archivo/fila de respaldo. Si el archivo NO menciona explícitamente un precio o stock para ese producto/variante, PROHIBIDO inventarlo u omitir `source_file`.",
-            'Formato de cada propuesta: `{ "kind": "product_update", "product_id": "<uuid>", "variant_id": "<id variante|null>", "field": "<campo>", "value": <valor>, "source_file": "<archivo exacto>", "reason": "<motivo breve>", "confidence": "alta"|"media"|"revisar", "needs_review": boolean }`',
-          ].join("\n");
+        : data.mode === "command"
+          ? [
+              SYSTEM_PROMPT_BASE,
+              "",
+              "### MODO: COMANDO DEL SUPER ADMIN EN LENGUAJE NATURAL",
+              "- Cumple con precisión la instrucción del administrador usando únicamente los productos, variantes, categorías (`full_path`) y marcas entregados.",
+              "- Campos permitidos en `proposals`: `short`, `description`, `kiara_tip`, `specs`, `category_id`, `brand_id`, `sku`, `price_cop` (entero COP sin símbolos), `stock` (entero >= 0), `quote_only` (boolean).",
+              "- Para variantes existentes, incluye `variant_id` exacto (solo de la lista entregada) cuando el comando aplique a una variante específica.",
+              "- Si el comando pide cambios porcentuales de precio (ej. subir 10% o bajar 15%), redondea al múltiplo de 100 COP más cercano y muestra el cálculo exacto en `reason`.",
+              "- NO inventes precios, stock ni especificaciones que el administrador no haya pedido o que no estén respaldados por los datos actuales.",
+              "- Reorganizaciones de jerarquía (`move_actions`): solo úsalas cuando el comando lo pida explícitamente:",
+              '  1. `variant_to_standalone`: `{ "action": "variant_to_standalone", "product_id": "<uuid padre>", "variant_id": "<id variante>", "reason": "...", "confidence": "revisar" }`',
+              '  2. `variant_to_other_product`: `{ "action": "variant_to_other_product", "product_id": "<uuid origen>", "variant_id": "<id variante>", "target_product_id": "<uuid destino>", "reason": "...", "confidence": "revisar" }`',
+              '  3. `product_to_variant`: `{ "action": "product_to_variant", "product_id": "<uuid origen>", "target_product_id": "<uuid destino>", "reason": "...", "confidence": "revisar" }`',
+              "- Si el comando es ambiguo o no aplica a ningún producto enviado, deja `proposals` y `move_actions` vacíos y explica por qué en `warnings`.",
+              'Formato de cada propuesta: `{ "kind": "product_update", "product_id": "<uuid>", "variant_id": "<id variante|null>", "field": "<campo>", "value": <valor>, "reason": "<motivo breve>", "confidence": "alta"|"media"|"revisar", "needs_review": boolean }`',
+            ].join("\n")
+          : [
+              SYSTEM_PROMPT_BASE,
+              "",
+              "### MODO: ACTUALIZAR CATÁLOGO E INVENTARIO DESDE CARPETA EN DESORDEN",
+              "- Analiza los fragmentos reales de archivos subidos por el administrador para cada producto.",
+              "- Puedes proponer: `short`, `description`, `kiara_tip`, `specs`, `category_id`, `brand_id`, `sku`, `price_cop` (entero COP sin símbolos), `stock` (entero >= 0), `quote_only` (boolean).",
+              "- Para variantes existentes, incluye `variant_id` exacto (solo de la lista entregada) cuando el archivo especifique un precio, stock, SKU o texto de una variante concreta.",
+              "- OBLIGATORIO: para `price_cop`, `stock` y `quote_only`, incluye `source_file` con el nombre exacto del archivo/fila de respaldo. Si el archivo NO menciona explícitamente un precio o stock para ese producto/variante, PROHIBIDO inventarlo u omitir `source_file`.",
+              'Formato de cada propuesta: `{ "kind": "product_update", "product_id": "<uuid>", "variant_id": "<id variante|null>", "field": "<campo>", "value": <valor>, "source_file": "<archivo exacto>", "reason": "<motivo breve>", "confidence": "alta"|"media"|"revisar", "needs_review": boolean }`',
+            ].join("\n");
 
     const customTermsLine =
       data.blockedTerms && data.blockedTerms.length > 0
@@ -267,12 +355,11 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
           (data.mode === "folder_update"
             ? "Extrae y propone actualizaciones reales (inventario, precios, SKU, textos, specs) exclusivamente cuando estén respaldadas por los archivos adjuntos."
             : "Completa los textos faltantes, especificaciones verificables y categoría/marca si faltan."),
-        categorias_activas: categories
-          .filter((c) => c.is_active)
-          .map((c) => ({ id: c.id, name: c.name, slug: c.slug })),
+        categorias_activas: enrichedCategories,
         marcas_activas: brands
           .filter((b) => b.is_active)
           .map((b) => ({ id: b.id, name: b.name })),
+        ...(catalogOverview ? { resumen_catalogo: catalogOverview } : {}),
         productos: products.map((p) => ({
           id: p.id,
           name: p.name,
@@ -282,6 +369,7 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
           stock: p.stock,
           quote_only: p.quote_only,
           category_id: p.category_id,
+          category_path: p.category_id ? buildCategoryPathLabel(p.category_id, categories) || null : null,
           brand_id: p.brand_id,
           short: p.short,
           description: p.description.slice(0, 1800),
@@ -383,12 +471,21 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
           brands,
           blockedTerms: data.blockedTerms,
         });
+        const validatedMoves =
+          data.mode === "command" && parsed.moveActions.length > 0
+            ? validateAndSanitizeMoveActions(parsed.moveActions, {
+                products: allCatalogProducts.length > 0 ? allCatalogProducts : products,
+              })
+            : { moves: [], rejectedCount: 0, rejectedReasons: [] as string[] };
+        const combinedWarnings = [...failures, ...parsed.warnings].slice(0, 12);
         return {
           proposals: validated.proposals,
-          rejectedCount: validated.rejectedCount,
-          rejectedReasons: validated.rejectedReasons,
+          moveActions: validatedMoves.moves,
+          summary: parsed.summary,
+          rejectedCount: validated.rejectedCount + validatedMoves.rejectedCount,
+          rejectedReasons: [...validated.rejectedReasons, ...validatedMoves.rejectedReasons].slice(0, 10),
           providerUsed: `${p.name} (${p.model})`,
-          warnings: failures,
+          warnings: combinedWarnings,
         };
       } catch (err) {
         const name = err instanceof Error ? err.name : "";

@@ -6,6 +6,7 @@ import {
   DEFAULT_SUPPLIER_BLOCKLIST,
 } from "@/lib/catalog-audit";
 import {
+  buildCategoryPathLabel,
   sanitizeProductHtml,
   type ExistingCatalogProduct,
   type ImportedSpec,
@@ -21,6 +22,7 @@ import {
 import type { ProductVariant } from "@/lib/product-variants";
 
 export const AGENT_PRODUCT_BATCH_SIZE = 5;
+export const AGENT_COMMAND_BATCH_SIZE = 12;
 export const UNDO_SNAPSHOT_STORAGE_KEY = "wd3d_product_bot_undo_v2";
 const LEGACY_UNDO_STORAGE_KEY = "wd3d_store_agent_undo_v1";
 
@@ -108,6 +110,146 @@ export type AgentBrandRef = {
   is_active: boolean;
   logo_url?: string | null;
 };
+
+export type EnrichedCategoryRef = {
+  id: string;
+  slug: string;
+  name: string;
+  parent_id: string | null;
+  full_path: string;
+  product_count: number;
+};
+
+export function buildEnrichedCategoryRefs(
+  categories: AgentCategoryRef[],
+  products: ExistingCatalogProduct[],
+): EnrichedCategoryRef[] {
+  const counts = new Map<string, number>();
+  for (const p of products) {
+    if (!p.active || p.absorbed_by || !p.category_id) continue;
+    counts.set(p.category_id, (counts.get(p.category_id) ?? 0) + 1);
+  }
+  return categories
+    .filter((c) => c.is_active)
+    .map((c) => ({
+      id: c.id,
+      slug: c.slug,
+      name: c.name,
+      parent_id: c.parent_id ?? null,
+      full_path: buildCategoryPathLabel(c.id, categories) || c.name,
+      product_count: counts.get(c.id) ?? 0,
+    }));
+}
+
+function normalizeSearchToken(raw: string): string {
+  return raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+const COMMAND_STOPWORDS = new Set([
+  "para", "como", "esta", "este", "estos", "estas", "todos", "todas", "todo", "toda",
+  "sobre", "desde", "hasta", "entre", "tiene", "tienen", "hacer", "cambia", "cambiar",
+  "pone", "poner", "pon", "agrega", "agregar", "agregue", "actualiza", "actualizar",
+  "mueve", "mover", "pasa", "pasar", "convierte", "convertir", "mejor", "mejora",
+  "mejorar", "corrige", "corregir", "revisa", "revisar", "sube", "subir", "baja", "bajar",
+  "ajusta", "ajustar", "productos", "producto", "tienda", "catalogo", "solo", "pero",
+  "con", "sin", "por", "que", "los", "las", "del", "una", "uno", "unos", "unas", "mas",
+  "menos", "cada", "donde", "cual", "cuales",
+]);
+
+/**
+ * Puntúa y pre-selecciona productos activos según la instrucción del Super Admin
+ * para respetar el límite de contexto y tiempo de Cloudflare Workers.
+ */
+export function scoreProductsForCommand(
+  products: ExistingCatalogProduct[],
+  instruction: string,
+  categories: AgentCategoryRef[],
+  brands: AgentBrandRef[],
+  maxCount: number = AGENT_COMMAND_BATCH_SIZE,
+): ExistingCatalogProduct[] {
+  const active = products.filter((p) => p.active && !p.absorbed_by);
+  if (active.length <= maxCount) return active;
+
+  const normInst = normalizeSearchToken(instruction);
+  const tokens = Array.from(
+    new Set(
+      normInst
+        .split(/[^a-z0-9]+/)
+        .filter((t) => t.length >= 3 && !COMMAND_STOPWORDS.has(t)),
+    ),
+  );
+
+  const wantMissingDesc = /sin\s+descrip|sin\s+texto|incomplet|falta\s+descrip|vacio|vacia/.test(normInst);
+  const wantMissingShort = /sin\s+corta|descrip\w*\s+corta/.test(normInst);
+  const wantMissingSpecs = /sin\s+spec|sin\s+especific/.test(normInst);
+  const wantMissingTip = /sin\s+consejo|kiara/.test(normInst);
+  const wantMissingCat = /sin\s+categor/.test(normInst);
+  const wantMissingBrand = /sin\s+marca/.test(normInst);
+  const wantStockZero = /stock\s*(?:en\s*)?0|sin\s+stock|agotad/.test(normInst);
+  const wantInStock = /en\s+stock|con\s+stock|disponibl/.test(normInst);
+  const wantPriceZero = /precio\s*(?:en\s*)?0|sin\s+precio/.test(normInst);
+  const wantQuoteOnly = /solo\s+cotiz|cotizar|cotizacion/.test(normInst);
+  const wantDirectBuy = /compra\s+directa|no\s+cotiz/.test(normInst);
+  const wantWithVariants = /variante/.test(normInst);
+
+  const catPathById = new Map<string, string>();
+  for (const c of categories) {
+    catPathById.set(c.id, normalizeSearchToken(buildCategoryPathLabel(c.id, categories) || c.name));
+  }
+  const brandById = new Map<string, string>();
+  for (const b of brands) {
+    brandById.set(b.id, normalizeSearchToken(b.name));
+  }
+
+  const scored = active.map((p) => {
+    let score = 0;
+    const nameNorm = normalizeSearchToken(p.name);
+    const slugNorm = normalizeSearchToken(p.slug);
+    const skuNorm = normalizeSearchToken(p.sku ?? "");
+    const catNorm = p.category_id ? (catPathById.get(p.category_id) ?? "") : "";
+    const brandNorm = p.brand_id ? (brandById.get(p.brand_id) ?? "") : "";
+    const shortNorm = normalizeSearchToken(p.short ?? "");
+    const variantNorm = (p.variants ?? [])
+      .map((v) => `${normalizeSearchToken(v.name)} ${normalizeSearchToken(v.sku ?? "")}`)
+      .join(" ");
+
+    if (wantMissingDesc && plainTextLength(p.description) < 80) score += 8;
+    if (wantMissingShort && !sanitizePlainText(p.short)) score += 8;
+    if (wantMissingSpecs && (!Array.isArray(p.specs) || p.specs.length === 0)) score += 8;
+    if (wantMissingTip && !sanitizePlainText(p.kiara_tip)) score += 8;
+    if (wantMissingCat && !p.category_id) score += 8;
+    if (wantMissingBrand && !p.brand_id) score += 8;
+    if (wantStockZero && Number(p.stock) === 0 && !p.quote_only) score += 10;
+    if (wantInStock && Number(p.stock) > 0) score += 6;
+    if (wantPriceZero && Number(p.price_cop) <= 0 && !p.quote_only) score += 10;
+    if (wantQuoteOnly && Boolean(p.quote_only)) score += 8;
+    if (wantDirectBuy && !p.quote_only) score += 5;
+    if (wantWithVariants && (p.variants ?? []).length > 0) score += 7;
+
+    for (const tok of tokens) {
+      if (skuNorm && skuNorm.includes(tok)) score += 10;
+      if (nameNorm.includes(tok)) score += 8;
+      if (slugNorm.includes(tok)) score += 4;
+      if (catNorm.includes(tok)) score += 6;
+      if (brandNorm.includes(tok)) score += 6;
+      if (variantNorm.includes(tok)) score += 5;
+      if (shortNorm.includes(tok)) score += 2;
+    }
+
+    return { product: p, score, updatedAt: p.updated_at ?? "" };
+  });
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.updatedAt.localeCompare(b.updatedAt);
+  });
+
+  return scored.slice(0, maxCount).map((entry) => entry.product);
+}
 
 // ---------------------------------------------------------------------------
 // Saneamiento de texto plano y HTML
@@ -815,7 +957,12 @@ export function diagnoseCatalog(input: {
 // ---------------------------------------------------------------------------
 
 export type ProposalConfidence = "alta" | "media" | "revisar";
-export type ProposalOrigin = "bot" | "folder" | "cleanup";
+export type ProposalOrigin = "bot" | "folder" | "cleanup" | "command";
+
+export type HierarchyMoveType =
+  | "variant_to_standalone"
+  | "variant_to_other_product"
+  | "product_to_variant";
 
 export type ProductUpdateProposal = {
   id: string;
@@ -856,7 +1003,29 @@ export type FolderImageProposal = {
   warning?: string;
 };
 
-export type ProductAgentProposal = ProductUpdateProposal | FolderImageProposal;
+export type HierarchyMoveProposal = {
+  id: string;
+  kind: "move_action";
+  origin: "command";
+  action: HierarchyMoveType;
+  productId: string;
+  slug: string;
+  name: string;
+  variantId?: string;
+  variantName?: string;
+  targetProductId?: string;
+  targetProductName?: string;
+  reason: string;
+  confidence: ProposalConfidence;
+  needsReview: true;
+  defaultSelected: false;
+  warning?: string;
+};
+
+export type ProductAgentProposal =
+  | ProductUpdateProposal
+  | FolderImageProposal
+  | HierarchyMoveProposal;
 
 const rawSpecSchema = z.object({
   label: z.string().trim().min(1).max(120),
@@ -876,7 +1045,7 @@ const rawProposalSchema = z.object({
 });
 
 export type ProductValidationContext = {
-  mode: "products_batch" | "folder_update";
+  mode: "products_batch" | "folder_update" | "command";
   products: ExistingCatalogProduct[];
   categories: AgentCategoryRef[];
   brands: AgentBrandRef[];
@@ -884,6 +1053,7 @@ export type ProductValidationContext = {
 };
 
 const MAX_RAW_PROPOSALS = 60;
+const MAX_RAW_MOVE_ACTIONS = 20;
 
 export function validateAndSanitizeProductProposals(
   rawList: unknown[],
@@ -894,7 +1064,8 @@ export function validateAndSanitizeProductProposals(
   const brandById = new Map(ctx.brands.filter((b) => b.is_active).map((b) => [b.id, b]));
   const blockedTerms = mergeBlockedTerms(ctx.blockedTerms);
   const cleanOpts = { blockedTerms, stripAllPlainUrls: false } as const;
-  const origin: ProposalOrigin = ctx.mode === "folder_update" ? "folder" : "bot";
+  const origin: ProposalOrigin =
+    ctx.mode === "folder_update" ? "folder" : ctx.mode === "command" ? "command" : "bot";
 
   const proposals: ProductUpdateProposal[] = [];
   const rejectedReasons: string[] = [];
@@ -955,7 +1126,13 @@ export function validateAndSanitizeProductProposals(
     }
 
     const confidence: ProposalConfidence = item.confidence ?? "media";
-    const reason = item.reason ?? (origin === "folder" ? "Extraído de la carpeta local." : "Mejora sugerida por el bot.");
+    const reason =
+      item.reason ??
+      (origin === "folder"
+        ? "Extraído de la carpeta local."
+        : origin === "command"
+          ? "Propuesto según tu comando."
+          : "Mejora sugerida por el bot.");
     const sourceFile = item.source_file?.trim() || undefined;
 
     if (ctx.mode === "folder_update" && isCommercialProductField(field) && !sourceFile) {
@@ -980,6 +1157,15 @@ export function validateAndSanitizeProductProposals(
       }
       const rounded = Math.round(n);
       if (currentNumericPrice === rounded) continue;
+      let priceWarning = "Campo comercial sensible: verifica el precio antes de marcarlo.";
+      let finalConfidence: ProposalConfidence = confidence;
+      if (currentNumericPrice !== null && currentNumericPrice !== undefined && currentNumericPrice > 0) {
+        const pctDiff = Math.round(((rounded - currentNumericPrice) / currentNumericPrice) * 100);
+        if (Math.abs(pctDiff) >= 50) {
+          finalConfidence = "revisar";
+          priceWarning = `Alerta: cambio brusco de precio (${pctDiff > 0 ? "+" : ""}${pctDiff}%). Revisa con cuidado antes de aprobar.`;
+        }
+      }
       proposals.push({
         id: makeId("prod"),
         kind: "product_update",
@@ -994,10 +1180,10 @@ export function validateAndSanitizeProductProposals(
         after: String(rounded),
         reason,
         sourceFile,
-        confidence,
+        confidence: finalConfidence,
         needsReview: true,
         defaultSelected: false,
-        warning: "Campo comercial sensible: verifica el precio antes de marcarlo.",
+        warning: priceWarning,
       });
       continue;
     }
@@ -1118,6 +1304,7 @@ export function validateAndSanitizeProductProposals(
       const warnings: string[] = [];
       if (product.category_id) warnings.push("El producto ya tenía categoría asignada.");
       if (variantNote) warnings.push(variantNote);
+      const fullCatPath = buildCategoryPathLabel(catId, ctx.categories) || catById.get(catId)!.name;
       proposals.push({
         id: makeId("prod"),
         kind: "product_update",
@@ -1128,7 +1315,7 @@ export function validateAndSanitizeProductProposals(
         field,
         before: product.category_id ?? "",
         after: catId,
-        reason: `${reason} (→ ${catById.get(catId)!.name})`,
+        reason: `${reason} (→ ${fullCatPath})`,
         sourceFile,
         confidence,
         needsReview: Boolean(item.needs_review) || Boolean(product.category_id) || hasVariants,
@@ -1221,6 +1408,165 @@ export function validateAndSanitizeProductProposals(
   return { proposals, rejectedCount, rejectedReasons };
 }
 
+const rawMoveActionSchema = z.object({
+  action: z.enum(["variant_to_standalone", "variant_to_other_product", "product_to_variant"]),
+  product_id: z.string().min(1),
+  variant_id: z.string().nullable().optional(),
+  target_product_id: z.string().nullable().optional(),
+  reason: z.string().trim().min(1).max(400).optional(),
+  confidence: z.enum(["alta", "media", "revisar"]).optional(),
+});
+
+/**
+ * Valida propuestas de reorganización de jerarquía (apply_product_move).
+ * Todas quedan siempre `needsReview: true` y `defaultSelected: false` porque alteran la estructura del catálogo.
+ */
+export function validateAndSanitizeMoveActions(
+  rawMoves: unknown[],
+  ctx: { products: ExistingCatalogProduct[] },
+): { moves: HierarchyMoveProposal[]; rejectedCount: number; rejectedReasons: string[] } {
+  const prodById = new Map(ctx.products.map((p) => [p.id, p]));
+  const moves: HierarchyMoveProposal[] = [];
+  const rejectedReasons: string[] = [];
+  let rejectedCount = 0;
+
+  const reject = (why: string) => {
+    rejectedCount++;
+    if (rejectedReasons.length < 10) rejectedReasons.push(why);
+  };
+
+  if (rawMoves.length > MAX_RAW_MOVE_ACTIONS) {
+    const excess = rawMoves.length - MAX_RAW_MOVE_ACTIONS;
+    rejectedCount += excess;
+    rejectedReasons.push(
+      `Se descartaron ${excess} movimiento(s) por exceder el máximo de ${MAX_RAW_MOVE_ACTIONS}.`,
+    );
+  }
+
+  for (const rawItem of rawMoves.slice(0, MAX_RAW_MOVE_ACTIONS)) {
+    const parsed = rawMoveActionSchema.safeParse(rawItem);
+    if (!parsed.success) {
+      reject("Movimiento de jerarquía con formato inválido");
+      continue;
+    }
+    const item = parsed.data;
+    const source = prodById.get(item.product_id);
+    if (!source || !source.active || source.absorbed_by) {
+      reject("Producto origen inexistente, inactivo o absorbido en movimiento de jerarquía");
+      continue;
+    }
+
+    const reason = item.reason ?? "Reorganización sugerida según tu comando.";
+    const confidence: ProposalConfidence = item.confidence ?? "revisar";
+
+    if (item.action === "variant_to_standalone") {
+      const variantId = item.variant_id?.trim() || "";
+      const variant = (source.variants ?? []).find((v) => v.id === variantId);
+      if (!variant) {
+        reject(`Variante inexistente en ${source.slug}: ${variantId || "(vacía)"}`);
+        continue;
+      }
+      moves.push({
+        id: makeId("move"),
+        kind: "move_action",
+        origin: "command",
+        action: "variant_to_standalone",
+        productId: source.id,
+        slug: source.slug,
+        name: source.name,
+        variantId: variant.id,
+        variantName: variant.name,
+        reason,
+        confidence,
+        needsReview: true,
+        defaultSelected: false,
+        warning:
+          "Creará un nuevo producto independiente y quitará esta variante del padre (con respaldo de jerarquía para Deshacer).",
+      });
+      continue;
+    }
+
+    const targetId = item.target_product_id?.trim() || "";
+    const target = prodById.get(targetId);
+    if (!target || !target.active || target.absorbed_by) {
+      reject(`Producto destino inexistente, inactivo o absorbido para ${source.slug}`);
+      continue;
+    }
+    if (target.id === source.id) {
+      reject(`Movimiento autorreferenciado bloqueado en ${source.slug}`);
+      continue;
+    }
+
+    const targetVarIds = new Set((target.variants ?? []).map((v) => v.id));
+
+    if (item.action === "variant_to_other_product") {
+      const variantId = item.variant_id?.trim() || "";
+      const variant = (source.variants ?? []).find((v) => v.id === variantId);
+      if (!variant) {
+        reject(`Variante inexistente en ${source.slug}: ${variantId || "(vacía)"}`);
+        continue;
+      }
+      if (targetVarIds.has(variant.id)) {
+        reject(`Colisión de ID de variante en destino ${target.slug}: ${variant.id}`);
+        continue;
+      }
+      moves.push({
+        id: makeId("move"),
+        kind: "move_action",
+        origin: "command",
+        action: "variant_to_other_product",
+        productId: source.id,
+        slug: source.slug,
+        name: source.name,
+        variantId: variant.id,
+        variantName: variant.name,
+        targetProductId: target.id,
+        targetProductName: target.name,
+        reason,
+        confidence,
+        needsReview: true,
+        defaultSelected: false,
+        warning:
+          "Congela la herencia de la variante antes de moverla al destino conservando su ID (desmarcado por defecto).",
+      });
+      continue;
+    }
+
+    // product_to_variant: fusión plana (ficha base + variantes hijas)
+    if (targetVarIds.has(source.id)) {
+      reject(`Colisión de ID al convertir ${source.slug} en variante de ${target.slug}`);
+      continue;
+    }
+    const childCollision = (source.variants ?? []).find((v) => targetVarIds.has(v.id));
+    if (childCollision) {
+      reject(`Colisión de ID de variante hija (${childCollision.id}) en destino ${target.slug}`);
+      continue;
+    }
+    const childCount = (source.variants ?? []).length;
+    moves.push({
+      id: makeId("move"),
+      kind: "move_action",
+      origin: "command",
+      action: "product_to_variant",
+      productId: source.id,
+      slug: source.slug,
+      name: source.name,
+      targetProductId: target.id,
+      targetProductName: target.name,
+      reason,
+      confidence,
+      needsReview: true,
+      defaultSelected: false,
+      warning:
+        childCount > 0
+          ? `Fusión plana: "${source.name}" quedará absorbido (inactivo) y junto a sus ${childCount} variante(s) pasarán como variantes de "${target.name}".`
+          : `"${source.name}" quedará absorbido (inactivo) y pasará como variante congelada de "${target.name}".`,
+    });
+  }
+
+  return { moves, rejectedCount, rejectedReasons };
+}
+
 /**
  * Re-valida y sanea un valor editado manualmente por el admin ("Después"),
  * devolviendo también menciones restantes a proveedores para que la alerta nunca se oculte.
@@ -1246,9 +1592,24 @@ export function sanitizeEditedProposalValue(
   } as const;
 
   if (prop.field === "price_cop") {
-    const clean = rawValue.replace(/[$,\s]/g, "");
-    const n = Number(clean);
-    if (!clean || !Number.isFinite(n) || n < 0 || n > 500_000_000) {
+    const rawNoSym = rawValue.replace(/[$\s]/g, "");
+    let normalized = rawNoSym;
+    if (/^\d{1,3}(?:\.\d{3})+$/.test(rawNoSym)) {
+      normalized = rawNoSym.replace(/\./g, "");
+    } else if (/^\d{1,3}(?:,\d{3})+$/.test(rawNoSym)) {
+      normalized = rawNoSym.replace(/,/g, "");
+    } else if (rawNoSym.includes(".") && rawNoSym.includes(",")) {
+      const lastDot = rawNoSym.lastIndexOf(".");
+      const lastComma = rawNoSym.lastIndexOf(",");
+      normalized =
+        lastComma > lastDot
+          ? rawNoSym.replace(/\./g, "").replace(",", ".")
+          : rawNoSym.replace(/,/g, "");
+    } else {
+      normalized = rawNoSym.replace(/,/g, ".");
+    }
+    const n = Number(normalized);
+    if (!normalized || !Number.isFinite(n) || n < 0 || n > 500_000_000) {
       return { ok: false, error: `${prop.slug}: precio COP inválido.` };
     }
     return { ok: true, value: Math.round(n), remainingBrandMentions: [] };
@@ -1367,7 +1728,7 @@ export type UndoSnapshotEntry = {
 
 export type UndoSnapshot = {
   createdAt: string;
-  source: "bot" | "folder" | "cleanup" | "buttons" | "image" | "inline";
+  source: "bot" | "folder" | "cleanup" | "buttons" | "image" | "inline" | "command";
   persisted: boolean;
   entries: UndoSnapshotEntry[];
 };
@@ -1419,7 +1780,13 @@ export function hasUpdatedAtConflict(
   return expectedUpdatedAt !== currentUpdatedAt;
 }
 
-export function parseAgentJsonPayload(rawText: string): { items: unknown[]; error: string | null } {
+export function parseAgentJsonPayload(rawText: string): {
+  items: unknown[];
+  moveActions: unknown[];
+  summary: string | null;
+  warnings: string[];
+  error: string | null;
+} {
   const trimmed = rawText.trim();
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenced?.[1]?.trim() ?? trimmed;
@@ -1432,12 +1799,52 @@ export function parseAgentJsonPayload(rawText: string): { items: unknown[]; erro
 
   try {
     const parsed = JSON.parse(jsonText);
-    if (Array.isArray(parsed)) return { items: parsed, error: null };
-    if (parsed && typeof parsed === "object" && Array.isArray((parsed as { proposals?: unknown }).proposals)) {
-      return { items: (parsed as { proposals: unknown[] }).proposals, error: null };
+    if (Array.isArray(parsed)) {
+      return { items: parsed, moveActions: [], summary: null, warnings: [], error: null };
     }
-    return { items: [], error: 'La IA no devolvió el objeto esperado `{ "proposals": [...] }`.' };
+    if (parsed && typeof parsed === "object") {
+      const obj = parsed as {
+        proposals?: unknown;
+        move_actions?: unknown;
+        summary?: unknown;
+        warnings?: unknown;
+      };
+      const hasProposals = Array.isArray(obj.proposals);
+      const hasMoves = Array.isArray(obj.move_actions);
+      if (hasProposals || hasMoves) {
+        const summary =
+          typeof obj.summary === "string" && obj.summary.trim()
+            ? obj.summary.trim().slice(0, 600)
+            : null;
+        const warnings = Array.isArray(obj.warnings)
+          ? obj.warnings
+              .filter((w): w is string => typeof w === "string" && w.trim().length > 0)
+              .map((w) => w.trim().slice(0, 300))
+              .slice(0, 10)
+          : [];
+        return {
+          items: hasProposals ? (obj.proposals as unknown[]) : [],
+          moveActions: hasMoves ? (obj.move_actions as unknown[]) : [],
+          summary,
+          warnings,
+          error: null,
+        };
+      }
+    }
+    return {
+      items: [],
+      moveActions: [],
+      summary: null,
+      warnings: [],
+      error: 'La IA no devolvió el objeto esperado `{ "proposals": [...] }`.',
+    };
   } catch {
-    return { items: [], error: "La respuesta del modelo no contiene JSON válido." };
+    return {
+      items: [],
+      moveActions: [],
+      summary: null,
+      warnings: [],
+      error: "La respuesta del modelo no contiene JSON válido.",
+    };
   }
 }

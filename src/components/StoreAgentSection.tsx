@@ -6,9 +6,11 @@ import {
   CheckCircle2,
   ClipboardCheck,
   FolderOpen,
+  GitBranch,
   ImagePlus,
   Loader2,
   Search,
+  Send,
   SlidersHorizontal,
   Sparkles,
   Wrench,
@@ -31,7 +33,10 @@ import {
   type PhotoUploadSubmitPayload,
   type QuickInventoryPayload,
 } from "@/components/ProductAuditModals";
-import type { ExistingCatalogProduct } from "@/lib/catalog-importer";
+import {
+  buildCategoryPathLabel,
+  type ExistingCatalogProduct,
+} from "@/lib/catalog-importer";
 import {
   buildFolderAiBatches,
   FOLDER_AI_BATCH_SIZE,
@@ -39,6 +44,17 @@ import {
   type FolderAnalysisIndex,
 } from "@/lib/messy-folder";
 import {
+  buildVariantToStandaloneMove,
+  flattenProductIntoVariants,
+  freezeVariantInheritance,
+  transferVariant,
+  variantToProduct,
+  type ProductRecord,
+} from "@/lib/product-hierarchy";
+import { parseVariants, type ProductVariant } from "@/lib/product-variants";
+import { parseProductButtons } from "@/lib/product-buttons";
+import {
+  AGENT_COMMAND_BATCH_SIZE,
   AGENT_PRODUCT_BATCH_SIZE,
   diagnoseCatalog,
   FIELD_DISPLAY_LABELS,
@@ -48,10 +64,11 @@ import {
   type AgentBrandRef,
   type AgentCategoryRef,
   type FolderImageProposal,
+  type HierarchyMoveProposal,
+  type HierarchyMoveType,
   type ProductAgentProposal,
   type ProductIssueFilter,
   type ProductUndoBeforeSnapshot,
-  type ProductUpdateProposal,
   type UndoSnapshot,
   type UndoSnapshotEntry,
 } from "@/lib/store-agent";
@@ -69,6 +86,65 @@ const FILTER_LABELS: Record<ProductIssueFilter, string> = {
   supplier: "Proveedor",
   with_variants: "Con variantes",
 };
+
+const MOVE_ACTION_LABELS: Record<HierarchyMoveType, string> = {
+  variant_to_standalone: "Separar variante en producto independiente",
+  variant_to_other_product: "Mover variante a otro producto",
+  product_to_variant: "Convertir producto en variante (fusión plana)",
+};
+
+const COMMAND_EXAMPLES = [
+  "Completa descripciones y consejo faltantes",
+  "Sube 10% a resinas en stock",
+  "Revisa productos con precio o stock en 0",
+  "Asigna categoría y marca faltantes",
+];
+
+type LiveHierarchyRow = ProductRecord & {
+  id: string;
+  slug: string;
+  updated_at: string;
+  variants: ProductVariant[];
+};
+
+function mapLiveHierarchyRow(row: Record<string, unknown>): LiveHierarchyRow {
+  return {
+    id: String(row.id ?? ""),
+    slug: String(row.slug ?? ""),
+    sort_order: Number(row.sort_order ?? 0),
+    name: String(row.name ?? ""),
+    price_cop: Number(row.price_cop ?? 0),
+    stock: Number(row.stock ?? 0),
+    sku: (row.sku as string | null) ?? null,
+    short: String(row.short ?? ""),
+    description: String(row.description ?? ""),
+    kiara_tip: String(row.kiara_tip ?? ""),
+    btn_text: String(row.btn_text ?? ""),
+    custom_share_text: (row.custom_share_text as string | null) ?? null,
+    show_whatsapp: Boolean(row.show_whatsapp),
+    hide_default_cta: Boolean(row.hide_default_cta),
+    accepts_3d_file: Boolean(row.accepts_3d_file),
+    quote_only: Boolean(row.quote_only),
+    custom_buttons: parseProductButtons(row.custom_buttons),
+    allowed_payment_method_ids: Array.isArray(row.allowed_payment_method_ids)
+      ? row.allowed_payment_method_ids.filter((id): id is string => typeof id === "string")
+      : [],
+    category_id: (row.category_id as string | null) ?? null,
+    brand_id: (row.brand_id as string | null) ?? null,
+    image_url: (row.image_url as string | null) ?? null,
+    images: Array.isArray(row.images)
+      ? row.images.filter((u): u is string => typeof u === "string")
+      : [],
+    specs: Array.isArray(row.specs)
+      ? (row.specs as { label: string; value: string }[])
+      : [],
+    featured: Boolean(row.featured),
+    active: Boolean(row.active),
+    variant_label: String(row.variant_label ?? "Color"),
+    variants: parseVariants(row.variants),
+    updated_at: String(row.updated_at ?? ""),
+  };
+}
 
 export type AuditSectionKey = "scan" | "folder" | "proposals" | "cleanup";
 
@@ -157,6 +233,11 @@ export function StoreAgentSection({
   const [botInstruction, setBotInstruction] = useState(
     "Completa descripción corta, mejora la descripción larga si falta o es muy breve, redacta un consejo práctico y extrae especificaciones verificables sin inventar datos ni precios.",
   );
+  const [commandText, setCommandText] = useState("");
+  const [commandScope, setCommandScope] = useState<"catalog" | "selected">("catalog");
+  const [checkedProductIds, setCheckedProductIds] = useState<Record<string, boolean>>({});
+  const [lastBotSummary, setLastBotSummary] = useState<string | null>(null);
+  const [lastBotWarnings, setLastBotWarnings] = useState<string[]>([]);
   const [runningBot, setRunningBot] = useState(false);
   const [botProgress, setBotProgress] = useState<string | null>(null);
   const [rejectedInfo, setRejectedInfo] = useState<{ count: number; reasons: string[] } | null>(null);
@@ -219,7 +300,13 @@ export function StoreAgentSection({
     () => new Map(products.map((p) => [p.id, p])),
     [products],
   );
-  const catNameById = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+  const catPathById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of categories) {
+      map.set(c.id, buildCategoryPathLabel(c.id, categories) || c.name);
+    }
+    return map;
+  }, [categories]);
   const brandNameById = useMemo(() => new Map(brands.map((b) => [b.id, b.name])), [brands]);
   const activeCategoryIds = useMemo(
     () => new Set(categories.filter((c) => c.is_active).map((c) => c.id)),
@@ -273,7 +360,12 @@ export function StoreAgentSection({
   const safePage = Math.min(page, totalPages - 1);
   const pageRows = filteredRows.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
 
-  // Propuestas seleccionadas y conteos exactos (campos vs productos vs fotos)
+  const checkedIdsList = useMemo(
+    () => Object.keys(checkedProductIds).filter((id) => checkedProductIds[id] && prodById.has(id)),
+    [checkedProductIds, prodById],
+  );
+
+  // Propuestas seleccionadas y conteos exactos (campos vs productos vs fotos vs movimientos)
   const selectedProposals = useMemo(
     () => proposals.filter((p) => selectedIds[p.id]),
     [proposals, selectedIds],
@@ -283,15 +375,23 @@ export function StoreAgentSection({
     let fieldCount = 0;
     let imageCount = 0;
     let commercialCount = 0;
+    let moveCount = 0;
     for (const p of selectedProposals) {
       prodSet.add(p.productId);
       if (p.kind === "folder_image") imageCount++;
+      else if (p.kind === "move_action") moveCount++;
       else {
         fieldCount++;
         if (isCommercialProductField(p.field)) commercialCount++;
       }
     }
-    return { products: prodSet.size, fields: fieldCount, images: imageCount, commercial: commercialCount };
+    return {
+      products: prodSet.size,
+      fields: fieldCount,
+      images: imageCount,
+      commercial: commercialCount,
+      moves: moveCount,
+    };
   }, [selectedProposals]);
 
   // -------------------------------------------------------------------------
@@ -344,6 +444,101 @@ export function StoreAgentSection({
       toast.success(`${res.proposals.length} propuesta(s) listas para revisión (${res.providerUsed}).`);
     } catch (err) {
       toast.error(`Error del bot: ${(err as Error).message}`);
+    } finally {
+      setRunningBot(false);
+      setBotProgress(null);
+    }
+  }
+
+  async function runNaturalCommand() {
+    if (!isSuperAdmin) {
+      toast.error("Solo un Super Admin puede ejecutar comandos.");
+      return;
+    }
+    const cleanCmd = commandText.trim();
+    if (cleanCmd.length < 3) {
+      toast.info("Escribe una instrucción clara antes de ejecutar el comando.");
+      return;
+    }
+    if (commandScope === "selected" && checkedIdsList.length === 0) {
+      toast.info("Marca al menos un producto en la lista o cambia el alcance a 'Todo el catálogo'.");
+      return;
+    }
+
+    setRunningBot(true);
+    setBotProgress(
+      commandScope === "selected"
+        ? `Procesando comando en ${Math.min(checkedIdsList.length, AGENT_COMMAND_BATCH_SIZE)} producto(s)...`
+        : "Analizando catálogo y preparando vista previa...",
+    );
+    setLastBotSummary(null);
+    setLastBotWarnings([]);
+    try {
+      const res = await fnRunAgent({
+        data: {
+          mode: "command",
+          scope: commandScope,
+          instruction: cleanCmd,
+          productIds:
+            commandScope === "selected"
+              ? checkedIdsList.slice(0, AGENT_COMMAND_BATCH_SIZE)
+              : undefined,
+          blockedTerms: blockedTerms.length ? blockedTerms.slice(0, 30) : undefined,
+        },
+      });
+      if (res.summary) setLastBotSummary(res.summary);
+      if (res.warnings?.length) setLastBotWarnings(res.warnings);
+      if (res.rejectedCount > 0) {
+        setRejectedInfo({ count: res.rejectedCount, reasons: res.rejectedReasons });
+      }
+      const moveItems = res.moveActions ?? [];
+      const incoming: ProductAgentProposal[] = [...moveItems, ...res.proposals];
+      if (incoming.length === 0) {
+        onExpandSection("proposals");
+        toast.info(res.summary || "La IA no propuso cambios para ese comando.");
+        return;
+      }
+      setProposals((prev) => {
+        const keys = new Set(
+          prev.map((x) =>
+            x.kind === "product_update"
+              ? `upd:${x.productId}:${x.variantId ?? ""}:${x.field}`
+              : x.kind === "move_action"
+                ? `mov:${x.action}:${x.productId}:${x.variantId ?? ""}:${x.targetProductId ?? ""}`
+                : x.id,
+          ),
+        );
+        const fresh = incoming.filter((item) => {
+          const k =
+            item.kind === "product_update"
+              ? `upd:${item.productId}:${item.variantId ?? ""}:${item.field}`
+              : item.kind === "move_action"
+                ? `mov:${item.action}:${item.productId}:${item.variantId ?? ""}:${item.targetProductId ?? ""}`
+                : item.id;
+          return !keys.has(k);
+        });
+        return [...fresh, ...prev];
+      });
+      setSelectedIds((prev) => {
+        const next = { ...prev };
+        for (const p of incoming) {
+          if (next[p.id] === undefined) {
+            next[p.id] =
+              p.kind === "move_action"
+                ? false
+                : p.kind === "product_update" && isCommercialProductField(p.field)
+                  ? false
+                  : p.defaultSelected;
+          }
+        }
+        return next;
+      });
+      onExpandSection("proposals");
+      toast.success(
+        `${res.proposals.length} cambio(s)${moveItems.length ? ` y ${moveItems.length} movimiento(s)` : ""} en vista previa (${res.providerUsed}).`,
+      );
+    } catch (err) {
+      toast.error(`Error al ejecutar comando: ${(err as Error).message}`);
     } finally {
       setRunningBot(false);
       setBotProgress(null);
@@ -578,7 +773,13 @@ export function StoreAgentSection({
         return g;
       };
 
+      const moveQueue: HierarchyMoveProposal[] = [];
+
       for (const prop of selectedProposals) {
+        if (prop.kind === "move_action") {
+          moveQueue.push(prop);
+          continue;
+        }
         const product = prodById.get(prop.productId);
         if (!product || !product.active || product.absorbed_by) {
           errors.push(`${prop.slug}: producto inactivo o no encontrado.`);
@@ -736,11 +937,124 @@ export function StoreAgentSection({
 
       if (snapshotEntries.length > 0) {
         const hasFolder = selectedProposals.some((p) => p.origin === "folder");
+        const hasCommand = selectedProposals.some((p) => p.origin === "command" && p.kind !== "move_action");
         onSaveUndo({
           createdAt: new Date().toISOString(),
-          source: hasFolder ? "folder" : "bot",
+          source: hasFolder ? "folder" : hasCommand ? "command" : "bot",
           entries: snapshotEntries,
         });
+      }
+
+      // 3. Ejecutar movimientos de jerarquía uno por uno vía RPC atómico (NO se mezclan con UndoSnapshot).
+      let appliedMoves = 0;
+      const moveSelectCols =
+        "id, slug, sort_order, name, price_cop, stock, sku, short, description, kiara_tip, btn_text, custom_share_text, show_whatsapp, hide_default_cta, accepts_3d_file, quote_only, custom_buttons, allowed_payment_method_ids, category_id, brand_id, image_url, images, specs, featured, active, variant_label, variants, updated_at";
+
+      for (const mv of moveQueue) {
+        try {
+          const idsToFetch = mv.targetProductId ? [mv.productId, mv.targetProductId] : [mv.productId];
+          const { data: liveRowsRaw, error: liveErr } = await supabase
+            .from("products")
+            .select(moveSelectCols)
+            .in("id", idsToFetch);
+          if (liveErr || !liveRowsRaw) {
+            throw new Error(liveErr?.message ?? "No se pudo leer el estado actual de los productos.");
+          }
+          const liveRows = (liveRowsRaw as Record<string, unknown>[]).map(mapLiveHierarchyRow);
+          const sourceRow = liveRows.find((r) => r.id === mv.productId);
+          if (!sourceRow || !sourceRow.active) {
+            throw new Error(`El producto origen "${mv.name}" ya no está activo.`);
+          }
+
+          if (mv.action === "variant_to_standalone") {
+            const variant = sourceRow.variants.find((v) => v.id === mv.variantId);
+            if (!variant) {
+              throw new Error(`La variante "${mv.variantName ?? mv.variantId}" ya no existe en "${sourceRow.name}".`);
+            }
+            const newProd = variantToProduct(
+              variant,
+              sourceRow,
+              products.map((p) => p.slug),
+              products.map((p) => p.name),
+            );
+            const { changes, insert } = buildVariantToStandaloneMove({
+              products: [sourceRow],
+              visibleProductIds: [sourceRow.id],
+              parent: sourceRow,
+              variantId: variant.id,
+              newProd,
+            });
+            const { error: rpcErr } = await supabase.rpc("apply_product_move", {
+              _changes: JSON.parse(JSON.stringify(changes)),
+              _label: "Variante convertida en producto (Comando Bot)",
+              _insert: JSON.parse(JSON.stringify(insert)),
+            });
+            if (rpcErr) throw rpcErr;
+          } else if (mv.action === "variant_to_other_product") {
+            const targetRow = liveRows.find((r) => r.id === mv.targetProductId);
+            if (!targetRow || !targetRow.active) {
+              throw new Error(`El producto destino "${mv.targetProductName ?? mv.targetProductId}" ya no está activo.`);
+            }
+            const variant = sourceRow.variants.find((v) => v.id === mv.variantId);
+            if (!variant) {
+              throw new Error(`La variante "${mv.variantName ?? mv.variantId}" ya no existe en "${sourceRow.name}".`);
+            }
+            if (targetRow.variants.some((v) => v.id === variant.id)) {
+              throw new Error(`Ya existe una variante con ID ${variant.id} en "${targetRow.name}".`);
+            }
+            const transferred = transferVariant(
+              freezeVariantInheritance(variant, sourceRow),
+              targetRow,
+              { makeUniqueId: false },
+            );
+            const changes = [
+              {
+                id: sourceRow.id,
+                updated_at: sourceRow.updated_at,
+                variants: sourceRow.variants.filter((v) => v.id !== variant.id),
+              },
+              {
+                id: targetRow.id,
+                updated_at: targetRow.updated_at,
+                variants: [...targetRow.variants, transferred],
+              },
+            ];
+            const { error: rpcErr } = await supabase.rpc("apply_product_move", {
+              _changes: JSON.parse(JSON.stringify(changes)),
+              _label: `Variante movida a ${targetRow.name} (Comando Bot)`,
+            });
+            if (rpcErr) throw rpcErr;
+          } else {
+            const targetRow = liveRows.find((r) => r.id === mv.targetProductId);
+            if (!targetRow || !targetRow.active) {
+              throw new Error(`El producto destino "${mv.targetProductName ?? mv.targetProductId}" ya no está activo.`);
+            }
+            const mergedVariants = flattenProductIntoVariants(sourceRow, targetRow);
+            const changes = [
+              {
+                id: sourceRow.id,
+                updated_at: sourceRow.updated_at,
+                active: false,
+                absorbed_by: targetRow.id,
+              },
+              {
+                id: targetRow.id,
+                updated_at: targetRow.updated_at,
+                variants: mergedVariants,
+              },
+            ];
+            const { error: rpcErr } = await supabase.rpc("apply_product_move", {
+              _changes: JSON.parse(JSON.stringify(changes)),
+              _label: `Producto y variantes movidos a ${targetRow.name} (Comando Bot)`,
+            });
+            if (rpcErr) throw rpcErr;
+          }
+
+          succeededIds.add(mv.id);
+          appliedMoves++;
+        } catch (mvErr) {
+          errors.push(`Movimiento "${mv.name}": ${mvErr instanceof Error ? mvErr.message : String((mvErr as { message?: string }).message ?? mvErr)}`);
+        }
       }
 
       setProposals((prev) => prev.filter((p) => !succeededIds.has(p.id)));
@@ -760,7 +1074,16 @@ export function StoreAgentSection({
         onRefreshStore(),
       ]);
 
-      const summary = `${appliedFields} campo(s)${uploadedImages ? ` y ${uploadedImages} foto(s)` : ""} en ${appliedProducts} producto(s)`;
+      const parts: string[] = [];
+      if (appliedFields > 0 || uploadedImages > 0) {
+        parts.push(
+          `${appliedFields} campo(s)${uploadedImages ? ` y ${uploadedImages} foto(s)` : ""} en ${appliedProducts} producto(s)`,
+        );
+      }
+      if (appliedMoves > 0) {
+        parts.push(`${appliedMoves} movimiento(s) de jerarquía`);
+      }
+      const summary = parts.length > 0 ? parts.join(" · ") : "Sin cambios aplicados";
       if (errors.length > 0) {
         toast.warning(`Guardado: ${summary}. ${errors.length} fallo(s): ${errors[0]}`);
       } else {
@@ -1068,6 +1391,85 @@ export function StoreAgentSection({
           </p>
         </div>
 
+        {/* Barra visible de Comando al Bot (lenguaje natural con vista previa obligatoria) */}
+        {isSuperAdmin && (
+          <div className="space-y-2.5 rounded-xl border border-border bg-muted/20 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Sparkles className="h-4 w-4 text-[var(--brand-wine)]" />
+                <Label htmlFor="bot-command-input" className="text-xs font-semibold text-foreground">
+                  Comando al Bot
+                </Label>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Genera vista previa Antes / Después. Nada se guarda sin tu confirmación.
+              </p>
+            </div>
+
+            <Textarea
+              id="bot-command-input"
+              value={commandText}
+              onChange={(e) => setCommandText(e.target.value)}
+              rows={2}
+              maxLength={1200}
+              placeholder="Ej: Sube 10% a resinas en stock, completa descripciones faltantes o mueve una variante a otro producto..."
+              className="bg-background text-xs"
+            />
+
+            <div className="flex flex-wrap gap-1.5">
+              {COMMAND_EXAMPLES.map((example) => (
+                <button
+                  key={example}
+                  type="button"
+                  onClick={() => setCommandText(example)}
+                  className="rounded-lg border border-border bg-background px-2 py-1 text-[11px] text-muted-foreground transition hover:border-foreground/40 hover:text-foreground"
+                >
+                  {example}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <select
+                  aria-label="Alcance del comando"
+                  value={commandScope}
+                  onChange={(e) => setCommandScope(e.target.value as "catalog" | "selected")}
+                  className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs"
+                >
+                  <option value="catalog">Buscar en todo el catálogo (hasta {AGENT_COMMAND_BATCH_SIZE})</option>
+                  <option value="selected">Solo seleccionados ({checkedIdsList.length})</option>
+                </select>
+                {checkedIdsList.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCheckedProductIds({})}
+                    className="text-[11px] text-muted-foreground underline hover:text-foreground"
+                  >
+                    Limpiar selección
+                  </button>
+                )}
+              </div>
+
+              <Button
+                type="button"
+                size="sm"
+                disabled={
+                  runningBot ||
+                  applying ||
+                  commandText.trim().length < 3 ||
+                  (commandScope === "selected" && checkedIdsList.length === 0)
+                }
+                onClick={() => void runNaturalCommand()}
+                className="gap-1.5 bg-[var(--brand-wine)] text-xs font-semibold text-white hover:opacity-90"
+              >
+                {runningBot ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                Ejecutar comando (vista previa)
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* Instrucción opcional para el bot de textos */}
         <details className="rounded-xl border border-border bg-muted/15 px-3.5 py-2 text-xs">
           <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
@@ -1177,6 +1579,23 @@ export function StoreAgentSection({
                   className="flex flex-wrap items-center justify-between gap-3 py-3"
                 >
                   <div className="flex min-w-0 flex-1 items-start gap-3">
+                    {isSuperAdmin && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Seleccionar ${p.name} para comando`}
+                        checked={Boolean(checkedProductIds[p.id])}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setCheckedProductIds((prev) => {
+                            const next = { ...prev };
+                            if (checked) next[p.id] = true;
+                            else delete next[p.id];
+                            return next;
+                          });
+                        }}
+                        className="mt-3.5 h-4 w-4 shrink-0 accent-[var(--brand-wine)]"
+                      />
+                    )}
                     {p.image_url ? (
                       <img
                         src={p.image_url}
@@ -1495,9 +1914,35 @@ export function StoreAgentSection({
         isOpen={expandedSections.has("proposals")}
         onToggle={() => onToggleSection("proposals")}
       >
+        {(lastBotSummary || lastBotWarnings.length > 0) && (
+          <div className="mb-3 space-y-1.5 rounded-xl border border-border bg-muted/25 px-3.5 py-2.5 text-xs">
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-1">
+                {lastBotSummary && (
+                  <p className="font-medium text-foreground">{lastBotSummary}</p>
+                )}
+                {lastBotWarnings.map((w, idx) => (
+                  <p key={idx} className="text-amber-700 dark:text-amber-400">
+                    {w}
+                  </p>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setLastBotSummary(null);
+                  setLastBotWarnings([]);
+                }}
+                className="shrink-0 text-[11px] text-muted-foreground underline hover:text-foreground"
+              >
+                Ocultar
+              </button>
+            </div>
+          </div>
+        )}
         {proposals.length === 0 ? (
           <p className="text-xs text-muted-foreground">
-            Todavía no hay propuestas pendientes. Ejecuta <strong className="text-foreground">IA textos</strong>, <strong className="text-foreground">Completar lote</strong> o <strong className="text-foreground">Analizar carpeta con IA</strong> para revisar cambios Antes / Después aquí.
+            Todavía no hay propuestas pendientes. Usa <strong className="text-foreground">Comando al Bot</strong>, <strong className="text-foreground">IA textos</strong>, <strong className="text-foreground">Completar lote</strong> o <strong className="text-foreground">Analizar carpeta con IA</strong> para revisar cambios Antes / Después aquí.
           </p>
         ) : (
         <div className="space-y-3">
@@ -1505,7 +1950,8 @@ export function StoreAgentSection({
             <div>
               <p className="text-xs text-muted-foreground tabular-nums">
                 Seleccionado: {selectedStats.fields} campo(s)
-                {selectedStats.images ? ` y ${selectedStats.images} foto(s)` : ""} en {selectedStats.products} producto(s).
+                {selectedStats.images ? ` y ${selectedStats.images} foto(s)` : ""}
+                {selectedStats.moves ? ` y ${selectedStats.moves} movimiento(s)` : ""} en {selectedStats.products} producto(s).
                 {selectedStats.commercial > 0 && (
                   <span className="ml-1 font-medium text-amber-700 dark:text-amber-400">
                     Incluye {selectedStats.commercial} cambio(s) comercial(es).
@@ -1522,7 +1968,10 @@ export function StoreAgentSection({
                 onClick={() => {
                   const next: Record<string, boolean> = {};
                   for (const p of proposals) {
-                    next[p.id] = p.kind === "product_update" ? !isCommercialProductField(p.field) : true;
+                    next[p.id] =
+                      p.kind === "product_update"
+                        ? !isCommercialProductField(p.field)
+                        : p.kind === "folder_image";
                   }
                   setSelectedIds(next);
                 }}
@@ -1611,6 +2060,50 @@ export function StoreAgentSection({
                 );
               }
 
+              if (prop.kind === "move_action") {
+                return (
+                  <div
+                    key={prop.id}
+                    className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3"
+                  >
+                    <label className="flex min-w-0 cursor-pointer items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => setSelectedIds((prev) => ({ ...prev, [prop.id]: e.target.checked }))}
+                        className="mt-1 h-4 w-4 accent-[var(--brand-orange)]"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <GitBranch className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
+                          <p className="font-semibold text-foreground">
+                            {MOVE_ACTION_LABELS[prop.action]}
+                          </p>
+                          <span className="text-[11px] text-muted-foreground">· Comando</span>
+                        </div>
+                        <p className="text-foreground">
+                          <span className="font-medium">{prop.name}</span>
+                          {prop.variantName ? ` (Variante: ${prop.variantName})` : ""}
+                          {" → "}
+                          <span className="font-medium">
+                            {prop.targetProductName ?? "Nuevo producto independiente"}
+                          </span>
+                        </p>
+                        <p className="text-muted-foreground">{prop.reason}</p>
+                        {prop.warning && (
+                          <p className="font-medium text-amber-700 dark:text-amber-400">
+                            {prop.warning}
+                          </p>
+                        )}
+                        <p className="text-[11px] text-muted-foreground">
+                          Desmarcado por defecto · se ejecuta vía apply_product_move con su propio historial de Deshacer en Productos.
+                        </p>
+                      </div>
+                    </label>
+                  </div>
+                );
+              }
+
               const isCommercial = isCommercialProductField(prop.field);
               const afterValue = editedAfter[prop.id] !== undefined ? editedAfter[prop.id] : prop.after;
               const liveValidation =
@@ -1640,14 +2133,18 @@ export function StoreAgentSection({
                           {prop.variantName ? ` · Variante: ${prop.variantName}` : ""}
                           <span className="font-normal text-muted-foreground">
                             {" "}· {FIELD_DISPLAY_LABELS[prop.field]}
-                            {prop.origin === "folder" ? " · Carpeta" : " · Bot"}
+                            {prop.origin === "folder"
+                              ? " · Carpeta"
+                              : prop.origin === "command"
+                                ? " · Comando"
+                                : " · Bot"}
                             {prop.sourceFile ? ` · ${prop.sourceFile}` : ""}
                           </span>
                         </p>
                         <p className="text-muted-foreground">{prop.reason}</p>
                         {isCommercial && (
                           <p className="font-medium text-amber-700 dark:text-amber-400">
-                            Cambio comercial (desmarcado por defecto): verifica antes de aprobar.
+                            {prop.warning || "Cambio comercial (desmarcado por defecto): verifica antes de aprobar."}
                           </p>
                         )}
                         {prop.warning && !isCommercial && (
@@ -1669,7 +2166,7 @@ export function StoreAgentSection({
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       <div className="rounded-lg border border-border bg-muted/30 px-2.5 py-2 text-xs text-muted-foreground">
                         Antes: {prop.before
-                          ? (prop.field === "category_id" ? catNameById.get(prop.before) : brandNameById.get(prop.before)) ?? prop.before
+                          ? (prop.field === "category_id" ? catPathById.get(prop.before) : brandNameById.get(prop.before)) ?? prop.before
                           : "(sin asignar)"}
                       </div>
                       <select
@@ -1682,7 +2179,11 @@ export function StoreAgentSection({
                           ? categories.filter((c) => c.is_active)
                           : brands.filter((b) => b.is_active)
                         ).map((item) => (
-                          <option key={item.id} value={item.id}>{item.name}</option>
+                          <option key={item.id} value={item.id}>
+                            {prop.field === "category_id"
+                              ? catPathById.get(item.id) ?? item.name
+                              : item.name}
+                          </option>
                         ))}
                       </select>
                     </div>
@@ -1745,7 +2246,7 @@ export function StoreAgentSection({
         open={confirmApplyOpen}
         onOpenChange={setConfirmApplyOpen}
         title="Confirmar cambios seleccionados"
-        description={`Se aplicarán ${selectedStats.fields} campo(s)${selectedStats.images ? ` y ${selectedStats.images} foto(s)` : ""} en ${selectedStats.products} producto(s).${selectedStats.commercial ? ` Incluye ${selectedStats.commercial} cambio(s) de precio, stock o modo cotización.` : ""} Se guardará un respaldo previo para Deshacer.`}
+        description={`Se aplicarán ${selectedStats.fields} campo(s)${selectedStats.images ? `, ${selectedStats.images} foto(s)` : ""}${selectedStats.moves ? ` y ${selectedStats.moves} movimiento(s) de jerarquía` : ""} en ${selectedStats.products} producto(s).${selectedStats.commercial ? ` Incluye ${selectedStats.commercial} cambio(s) de precio, stock o modo cotización.` : ""} Se guardará respaldo previo para Deshacer${selectedStats.moves ? " (los movimientos usan el historial de jerarquía en Productos)" : ""}.`}
         confirmLabel="Aplicar cambios"
         cancelLabel="Cancelar"
         variant="default"

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildEnrichedCategoryRefs,
   buildSafeButtonRepairPlan,
   clearUndoSnapshot,
   diagnoseCatalog,
@@ -12,6 +13,8 @@ import {
   sanitizeEditedProposalValue,
   sanitizePlainText,
   saveUndoSnapshot,
+  scoreProductsForCommand,
+  validateAndSanitizeMoveActions,
   validateAndSanitizeProductProposals,
   type AgentBrandRef,
   type AgentCategoryRef,
@@ -292,5 +295,177 @@ describe("store-agent (product-only)", () => {
     } finally {
       (globalThis as { window?: unknown }).window = prevWindow;
     }
+  });
+
+  it("enriquece categorías con ruta completa y conteo excluyendo inactivos y absorbidos", () => {
+    const nestedCats: AgentCategoryRef[] = [
+      { id: "c-root", slug: "filamentos", name: "Filamentos", parent_id: null, is_active: true },
+      { id: "c-pla", slug: "pla", name: "PLA", parent_id: "c-root", is_active: true },
+      { id: "c-off", slug: "off", name: "Oculta", parent_id: null, is_active: false },
+    ];
+    const prods: ExistingCatalogProduct[] = [
+      { ...baseProduct, id: "p1", category_id: "c-pla", active: true, absorbed_by: null },
+      { ...baseProduct, id: "p2", category_id: "c-pla", active: false, absorbed_by: null },
+      { ...baseProduct, id: "p3", category_id: "c-pla", active: true, absorbed_by: "p1" },
+    ];
+    const enriched = buildEnrichedCategoryRefs(nestedCats, prods);
+    expect(enriched).toHaveLength(2);
+    const pla = enriched.find((c) => c.id === "c-pla");
+    expect(pla?.full_path).toBe("Filamentos › PLA");
+    expect(pla?.product_count).toBe(1);
+    expect(pla?.parent_id).toBe("c-root");
+  });
+
+  it("pre-selecciona productos relevantes por filtros en español, ruta de categoría y SKU", () => {
+    const nestedCats: AgentCategoryRef[] = [
+      { id: "c-root", slug: "filamentos", name: "Filamentos", parent_id: null, is_active: true },
+      { id: "c-pla", slug: "pla", name: "PLA", parent_id: "c-root", is_active: true },
+      { id: "c-res", slug: "resinas", name: "Resinas", parent_id: null, is_active: true },
+    ];
+    const prods: ExistingCatalogProduct[] = [
+      { ...baseProduct, id: "p-pla-zero", name: "Filamento PLA Rojo", category_id: "c-pla", stock: 0, sku: "PLA-RJ" },
+      { ...baseProduct, id: "p-res-ok", name: "Resina Gris", category_id: "c-res", stock: 10, sku: "RES-GR" },
+      { ...baseProduct, id: "p-quote", name: "Impresora Industrial", category_id: "c-res", stock: 0, quote_only: true, sku: "IMP-01" },
+    ];
+    const stockZeroPicked = scoreProductsForCommand(prods, "productos con stock 0 en PLA", nestedCats, brands, 1);
+    expect(stockZeroPicked).toHaveLength(1);
+    expect(stockZeroPicked[0].id).toBe("p-pla-zero");
+
+    const quotePicked = scoreProductsForCommand(prods, "revisar solo cotización", nestedCats, brands, 1);
+    expect(quotePicked[0].id).toBe("p-quote");
+  });
+
+  it("en modo command habilita comerciales/SKU sin source_file, bloquea campos blindados y alerta ±50%", () => {
+    const nestedCats: AgentCategoryRef[] = [
+      { id: "c-root", slug: "materiales", name: "Materiales", parent_id: null, is_active: true },
+      { id: "c-pla", slug: "pla", name: "PLA", parent_id: "c-root", is_active: true },
+    ];
+    const res = validateAndSanitizeProductProposals(
+      [
+        { product_id: "prod-1", field: "active", value: false, reason: "bloqueado" },
+        { product_id: "prod-1", field: "custom_buttons", value: [], reason: "bloqueado" },
+        { product_id: "prod-1", field: "price_cop", value: 160000, confidence: "alta", reason: "sube fuerte" },
+        { product_id: "prod-1", field: "stock", value: 8, confidence: "alta", reason: "ajuste" },
+        { product_id: "prod-1", field: "quote_only", value: true, confidence: "alta", reason: "cambiar" },
+        { product_id: "prod-1", field: "sku", value: "ELG-PRO", confidence: "alta", reason: "nuevo sku" },
+        { product_id: "prod-1", field: "short", value: "Resina ZuluPrints https://ejemplo.com/a.mp4", confidence: "alta", reason: "limpiar" },
+        { product_id: "prod-1", field: "category_id", value: "c-pla", confidence: "alta", reason: "mover" },
+      ],
+      { mode: "command", products: [baseProduct], categories: nestedCats, brands, blockedTerms: ["zuluprints"] },
+    );
+
+    expect(res.rejectedCount).toBe(2);
+    const byField = new Map(res.proposals.map((p) => [p.field, p]));
+    expect(byField.get("price_cop")?.origin).toBe("command");
+    expect(byField.get("price_cop")?.defaultSelected).toBe(false);
+    expect(byField.get("price_cop")?.needsReview).toBe(true);
+    expect(byField.get("price_cop")?.confidence).toBe("revisar");
+    expect(byField.get("price_cop")?.warning).toMatch(/\+68%/);
+
+    expect(byField.get("stock")?.defaultSelected).toBe(false);
+    expect(byField.get("quote_only")?.defaultSelected).toBe(false);
+    expect(byField.get("sku")?.after).toBe("ELG-PRO");
+    expect(byField.get("short")?.after).not.toMatch(/https?:\/\//i);
+    expect(byField.get("short")?.confidence).toBe("revisar");
+    expect(byField.get("short")?.needsReview).toBe(true);
+    expect(byField.get("short")?.defaultSelected).toBe(false);
+    expect(byField.get("short")?.warning).toMatch(/zuluprints/i);
+    expect(byField.get("category_id")?.reason).toContain("Materiales › PLA");
+  });
+
+  it("valida move_actions con reglas estrictas de identidad y siempre desmarcados", () => {
+    const pA: ExistingCatalogProduct = {
+      ...baseProduct,
+      id: "prod-a",
+      slug: "prod-a",
+      name: "Producto A",
+      variants: [
+        { id: "var-1", name: "Rojo", image_url: null, images: [], price_cop: 10000, stock: 2, is_active: true, custom_buttons: null, allowed_payment_method_ids: null },
+        { id: "var-dup", name: "Duplicado", image_url: null, images: [], price_cop: 10000, stock: 2, is_active: true, custom_buttons: null, allowed_payment_method_ids: null },
+      ],
+    };
+    const pB: ExistingCatalogProduct = {
+      ...baseProduct,
+      id: "prod-b",
+      slug: "prod-b",
+      name: "Producto B",
+      variants: [
+        { id: "var-dup", name: "Ya existe", image_url: null, images: [], price_cop: 12000, stock: 1, is_active: true, custom_buttons: null, allowed_payment_method_ids: null },
+      ],
+    };
+    const pC: ExistingCatalogProduct = {
+      ...baseProduct,
+      id: "prod-c",
+      slug: "prod-c",
+      name: "Producto C",
+      variants: [],
+    };
+    const pInactive: ExistingCatalogProduct = {
+      ...baseProduct,
+      id: "prod-off",
+      slug: "prod-off",
+      name: "Inactivo",
+      active: false,
+      variants: [],
+    };
+
+    const res = validateAndSanitizeMoveActions(
+      [
+        { action: "variant_to_standalone", product_id: "prod-a", variant_id: "var-1", confidence: "alta" },
+        { action: "variant_to_other_product", product_id: "prod-a", variant_id: "var-1", target_product_id: "prod-c", confidence: "alta" },
+        { action: "product_to_variant", product_id: "prod-c", target_product_id: "prod-b", confidence: "alta" },
+        // Inválidos:
+        { action: "product_to_variant", product_id: "prod-a", target_product_id: "prod-a" }, // autorref
+        { action: "variant_to_other_product", product_id: "prod-a", variant_id: "no-existe", target_product_id: "prod-c" },
+        { action: "variant_to_other_product", product_id: "prod-a", variant_id: "var-dup", target_product_id: "prod-b" }, // colisión ID
+        { action: "product_to_variant", product_id: "prod-a", target_product_id: "prod-b" }, // colisión hija
+        { action: "product_to_variant", product_id: "prod-c", target_product_id: "prod-off" }, // destino inactivo
+      ],
+      { products: [pA, pB, pC, pInactive] },
+    );
+
+    expect(res.moves).toHaveLength(3);
+    expect(res.rejectedCount).toBe(5);
+    for (const mv of res.moves) {
+      expect(mv.defaultSelected).toBe(false);
+      expect(mv.needsReview).toBe(true);
+      expect(mv.origin).toBe("command");
+    }
+  });
+
+  it("extrae summary, warnings y move_actions en parseAgentJsonPayload y parsea miles COP al editar", () => {
+    const parsed = parseAgentJsonPayload(
+      JSON.stringify({
+        summary: "Se ajustó el precio de 1 producto.",
+        warnings: ["Revisa el cambio brusco."],
+        proposals: [{ product_id: "prod-1", field: "price_cop", value: 120000 }],
+        move_actions: [{ action: "product_to_variant", product_id: "prod-2", target_product_id: "prod-1" }],
+      }),
+    );
+    expect(parsed.error).toBeNull();
+    expect(parsed.summary).toBe("Se ajustó el precio de 1 producto.");
+    expect(parsed.warnings).toEqual(["Revisa el cambio brusco."]);
+    expect(parsed.items).toHaveLength(1);
+    expect(parsed.moveActions).toHaveLength(1);
+
+    const priceProp = {
+      id: "p-price",
+      kind: "product_update" as const,
+      origin: "command" as const,
+      productId: "prod-1",
+      slug: "resina-elegoo-gris",
+      name: "Resina Elegoo Gris 1kg",
+      field: "price_cop" as const,
+      before: "95000",
+      after: "105000",
+      reason: "test",
+      confidence: "revisar" as const,
+      needsReview: true,
+      defaultSelected: false,
+    };
+    const ctx = { activeCategoryIds: new Set(["cat-1"]), activeBrandIds: new Set(["br-1"]) };
+    expect(sanitizeEditedProposalValue(priceProp, "95.000", ctx)).toEqual({ ok: true, value: 95000, remainingBrandMentions: [] });
+    expect(sanitizeEditedProposalValue(priceProp, "$ 1.250.000", ctx)).toEqual({ ok: true, value: 1250000, remainingBrandMentions: [] });
+    expect(sanitizeEditedProposalValue(priceProp, "95,000", ctx)).toEqual({ ok: true, value: 95000, remainingBrandMentions: [] });
   });
 });
