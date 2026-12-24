@@ -651,4 +651,101 @@ describe("store-agent (product-only)", () => {
     expect(res.proposals[0].defaultSelected).toBe(false);
     expect(res.proposals[0].warning).toMatch(/Alerta: el producto estaba en \$0/i);
   });
+
+  it("no duplica el contador inventory en diagnoseCatalog cuando precio y stock están en 0", () => {
+    const bothZero: ExistingCatalogProduct = {
+      ...baseProduct,
+      price_cop: 0,
+      stock: 0,
+      quote_only: false,
+    };
+    const report = diagnoseCatalog({ products: [bothZero] });
+    expect(report.totals.priceZeroNotQuoteOnly).toBe(1);
+    expect(report.totals.stockZeroNotQuoteOnly).toBe(1);
+    expect(report.totals.inventory).toBe(1);
+  });
+
+  it("usa el precio del padre para alertas cuando una variante tiene price_cop null (heredado)", () => {
+    const parentWithVar: ExistingCatalogProduct = {
+      ...baseProduct,
+      price_cop: 200000,
+      variants: [
+        {
+          id: "v-inherit",
+          name: "Gris",
+          image_url: null,
+          images: [],
+          price_cop: null,
+          stock: 3,
+          is_active: true,
+          custom_buttons: null,
+          allowed_payment_method_ids: null,
+        },
+      ],
+    };
+    const res = validateAndSanitizeProductProposals(
+      [{ product_id: "prod-1", variant_id: "v-inherit", field: "price_cop", value: 210000, confidence: "alta" }],
+      { mode: "command", products: [parentWithVar], categories, brands },
+    );
+    expect(res.proposals).toHaveLength(1);
+    expect(res.proposals[0].warning ?? "").not.toMatch(/estaba en \$0/i);
+    expect(res.proposals[0].defaultSelected).toBe(false);
+  });
+
+  it("bloquea add_gallery en Marcar seguros si tiene confianza revisar o alerta de proveedor", () => {
+    const riskyImg: ProductAgentProposal = {
+      id: "i-risk",
+      kind: "folder_image",
+      origin: "folder",
+      productId: "prod-1",
+      slug: "resina",
+      name: "Resina",
+      localFileKey: "k-risk",
+      filename: "resina.jpg",
+      mode: "add_gallery",
+      reason: "test",
+      confidence: "revisar",
+      needsReview: true,
+      defaultSelected: false,
+    };
+    const alertImg: ProductAgentProposal = {
+      ...riskyImg,
+      id: "i-alert",
+      confidence: "alta",
+      warning: "Alerta: revisar origen de archivo",
+    };
+    expect(isProposalSafeForBulkSelect(riskyImg)).toBe(false);
+    expect(isProposalSafeForBulkSelect(alertImg)).toBe(false);
+  });
+
+  it("rechaza decimales COP ambiguos de 3+ dígitos y aplica límite de palabra en bloqueos cortos", () => {
+    const priceProp = {
+      id: "p-price",
+      kind: "product_update" as const,
+      origin: "command" as const,
+      productId: "prod-1",
+      slug: "resina-elegoo-gris",
+      name: "Resina Elegoo Gris 1kg",
+      field: "price_cop" as const,
+      before: "95000",
+      after: "105000",
+      reason: "test",
+      confidence: "revisar" as const,
+      needsReview: true,
+      defaultSelected: false,
+    };
+    const ctx = { activeCategoryIds: new Set(["cat-1"]), activeBrandIds: new Set(["br-1"]) };
+    expect(sanitizeEditedProposalValue(priceProp, "12.3456", ctx).ok).toBe(false);
+    expect(sanitizeEditedProposalValue(priceProp, "1,2345", ctx).ok).toBe(false);
+
+    const shortTermReport = diagnoseCatalog({
+      products: [
+        { ...baseProduct, id: "p-ok", name: "Producto Acabado Premium" },
+        { ...baseProduct, id: "p-hit", name: "Resina ACA Original" },
+      ],
+      blockedTerms: ["aca"],
+    });
+    expect(shortTermReport.rows.find((r) => r.product.id === "p-ok")?.supplierHits).toEqual([]);
+    expect(shortTermReport.rows.find((r) => r.product.id === "p-hit")?.supplierHits).toEqual(["aca"]);
+  });
 });

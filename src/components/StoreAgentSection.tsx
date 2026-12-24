@@ -219,6 +219,7 @@ export function StoreAgentSection({
   const queryClient = useQueryClient();
   const fnRunAgent = useServerFn(runStoreAgentTask);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const botInFlightRef = useRef(false);
 
   // Set webkitdirectory safely without TypeScript JSX typing issues.
   useEffect(() => {
@@ -378,10 +379,12 @@ export function StoreAgentSection({
     const prodSet = new Set<string>();
     const nonMoveProds = new Set<string>();
     const moveProds = new Set<string>();
+    const moveSourceCounts = new Map<string, number>();
     let fieldCount = 0;
     let imageCount = 0;
     let commercialCount = 0;
     let moveCount = 0;
+    let editErrorCount = 0;
     for (const p of selectedProposals) {
       prodSet.add(p.productId);
       if (p.kind === "folder_image") {
@@ -391,15 +394,28 @@ export function StoreAgentSection({
         moveCount++;
         moveProds.add(p.productId);
         if (p.targetProductId) moveProds.add(p.targetProductId);
+        const srcKey =
+          p.action === "product_to_variant"
+            ? `prod:${p.productId}`
+            : `var:${p.productId}:${p.variantId ?? ""}`;
+        moveSourceCounts.set(srcKey, (moveSourceCounts.get(srcKey) ?? 0) + 1);
       } else {
         fieldCount++;
         nonMoveProds.add(p.productId);
         if (isCommercialProductField(p.field)) commercialCount++;
+        if (editedAfter[p.id] !== undefined) {
+          const check = sanitizeEditedProposalValue(p, editedAfter[p.id], editCtx);
+          if (!check.ok) editErrorCount++;
+        }
       }
     }
     let mixedMoveProducts = 0;
     for (const id of moveProds) {
       if (nonMoveProds.has(id)) mixedMoveProducts++;
+    }
+    let moveConflicts = 0;
+    for (const cnt of moveSourceCounts.values()) {
+      if (cnt > 1) moveConflicts++;
     }
     return {
       products: prodSet.size,
@@ -408,8 +424,10 @@ export function StoreAgentSection({
       commercial: commercialCount,
       moves: moveCount,
       mixedMoveProducts,
+      moveConflicts,
+      editErrorCount,
     };
-  }, [selectedProposals]);
+  }, [selectedProposals, editedAfter, editCtx]);
 
   function commitIncomingProposals(incoming: ProductAgentProposal[]) {
     if (incoming.length === 0) return { added: 0, replaced: 0 };
@@ -446,14 +464,20 @@ export function StoreAgentSection({
     | { ok: true; updatedAt: string | null }
     | { ok: false; conflict: boolean; message: string }
   > {
-    let query = supabase
+    if (!expectedUpdatedAt) {
+      return {
+        ok: false,
+        conflict: true,
+        message: "no se pudo confirmar la versión actual (updated_at vacío); vuelve a escanear antes de guardar.",
+      };
+    }
+    const { data, error } = await supabase
       .from("products")
       .update(patch as never)
-      .eq("id", productId);
-    if (expectedUpdatedAt) {
-      query = query.eq("updated_at", expectedUpdatedAt);
-    }
-    const { data, error } = await query.select("updated_at").maybeSingle();
+      .eq("id", productId)
+      .eq("updated_at", expectedUpdatedAt)
+      .select("updated_at")
+      .maybeSingle();
     if (error) {
       return { ok: false, conflict: false, message: error.message };
     }
@@ -476,13 +500,17 @@ export function StoreAgentSection({
       toast.error("Solo un Super Admin puede ejecutar el bot.");
       return;
     }
+    if (botInFlightRef.current) return;
     const targetIds = productIds.slice(0, AGENT_PRODUCT_BATCH_SIZE);
     if (!targetIds.length) {
       toast.info("No hay productos con textos faltantes en esta vista.");
       return;
     }
+    botInFlightRef.current = true;
     setRunningBot(true);
     setBotProgress(`Analizando ${targetIds.length} producto(s)...`);
+    setLastBotSummary(null);
+    setLastBotWarnings([]);
     try {
       const res = await fnRunAgent({
         data: {
@@ -509,6 +537,7 @@ export function StoreAgentSection({
     } catch (err) {
       toast.error(`Error del bot: ${(err as Error).message}`);
     } finally {
+      botInFlightRef.current = false;
       setRunningBot(false);
       setBotProgress(null);
     }
@@ -519,6 +548,7 @@ export function StoreAgentSection({
       toast.error("Solo un Super Admin puede ejecutar comandos.");
       return;
     }
+    if (botInFlightRef.current) return;
     const cleanCmd = commandText.trim();
     if (cleanCmd.length < 3) {
       toast.info("Escribe una instrucción clara antes de ejecutar el comando.");
@@ -529,6 +559,7 @@ export function StoreAgentSection({
       return;
     }
 
+    botInFlightRef.current = true;
     setRunningBot(true);
     setBotProgress(
       commandScope === "selected"
@@ -570,6 +601,7 @@ export function StoreAgentSection({
     } catch (err) {
       toast.error(`Error al ejecutar comando: ${(err as Error).message}`);
     } finally {
+      botInFlightRef.current = false;
       setRunningBot(false);
       setBotProgress(null);
     }
@@ -677,6 +709,9 @@ export function StoreAgentSection({
       })
       .filter(Boolean) as FolderImageProposal[];
 
+    const existingImagePropIds = new Set(
+      proposals.filter((p) => p.kind === "folder_image").map((p) => p.id),
+    );
     // Acumular proposals en un buffer local para aplicar upsert coherente incluso entre varios lotes.
     let pendingTray: ProductAgentProposal[] = [...proposals];
     const replacedOldIdsAll: string[] = [];
@@ -696,6 +731,24 @@ export function StoreAgentSection({
       });
     }
 
+    const applyFolderSelection = (prev: Record<string, boolean>) => {
+      const next = { ...prev };
+      for (const oldId of replacedOldIdsAll) {
+        // Preservar selección manual previa si la misma foto ya estaba en la bandeja.
+        if (!existingImagePropIds.has(oldId)) delete next[oldId];
+      }
+      for (const p of appliedIncoming) {
+        if (p.kind === "folder_image" && existingImagePropIds.has(p.id) && p.id in prev) {
+          continue;
+        }
+        next[p.id] =
+          p.kind === "product_update" && isCommercialProductField(p.field)
+            ? false
+            : p.defaultSelected;
+      }
+      return next;
+    };
+
     // 2. Enviar fragmentos de texto en lotes acotados (máx. 4 productos por llamada)
     const batches = buildFolderAiBatches(folderIndex.snippets, FOLDER_AI_BATCH_SIZE);
     if (batches.length === 0) {
@@ -708,12 +761,7 @@ export function StoreAgentSection({
             return next;
           });
         }
-        setSelectedIds((prev) => {
-          const next = { ...prev };
-          for (const oldId of replacedOldIdsAll) delete next[oldId];
-          for (const p of appliedIncoming) next[p.id] = p.defaultSelected;
-          return next;
-        });
+        setSelectedIds(applyFolderSelection);
         onExpandSection("proposals");
         toast.success(`${imgProposals.length} imagen(es) agregadas a la bandeja de revisión.`);
       } else {
@@ -766,17 +814,7 @@ export function StoreAgentSection({
             return next;
           });
         }
-        setSelectedIds((prev) => {
-          const next = { ...prev };
-          for (const oldId of replacedOldIdsAll) delete next[oldId];
-          for (const p of appliedIncoming) {
-            next[p.id] =
-              p.kind === "product_update" && isCommercialProductField(p.field)
-                ? false
-                : p.defaultSelected;
-          }
-          return next;
-        });
+        setSelectedIds(applyFolderSelection);
         onExpandSection("proposals");
       }
       if (folderWarnings.length > 0) {
@@ -902,11 +940,14 @@ export function StoreAgentSection({
           (before as Record<string, unknown>)[key] = (product as Record<string, unknown>)[key];
         }
 
-        // 2. Subir imágenes locales si el grupo tiene fotos marcadas.
+        // 2. Subir imágenes locales si el grupo tiene fotos marcadas (acumulando por variante).
         let nextParentCover = product.image_url;
         let nextParentGallery = Array.isArray(product.images) ? [...product.images] : [];
         let parentImageChanged = false;
-        const variantChanges = new Map(g.variantChanges);
+        const variantChanges = new Map(
+          Array.from(g.variantChanges.entries()).map(([k, v]) => [k, { ...v }]),
+        );
+        const variantImageState = new Map<string, { images: string[]; cover: string | null }>();
         const failedImgPropIds = new Set<string>();
 
         for (const imgProp of g.imageOps) {
@@ -920,15 +961,25 @@ export function StoreAgentSection({
             const url = await uploadProductPhotoFile(file);
             const mode = imageModes[imgProp.id] ?? imgProp.mode;
             if (imgProp.variantId) {
-              const targetVar = product.variants.find((v) => v.id === imgProp.variantId);
-              const prevImages = [...(targetVar?.images ?? [])];
-              const nextImages =
-                mode === "replace_cover"
-                  ? [url, ...prevImages.filter((u) => u !== url)]
-                  : Array.from(new Set([...prevImages, url]));
+              let vState = variantImageState.get(imgProp.variantId);
+              if (!vState) {
+                const targetVar = product.variants.find((v) => v.id === imgProp.variantId);
+                vState = {
+                  images: [...(targetVar?.images ?? [])],
+                  cover: targetVar?.image_url ?? null,
+                };
+                variantImageState.set(imgProp.variantId, vState);
+              }
+              if (mode === "replace_cover") {
+                vState.images = [url, ...vState.images.filter((u) => u !== url)];
+                vState.cover = url;
+              } else {
+                vState.images = Array.from(new Set([...vState.images, url]));
+                if (!vState.cover) vState.cover = url;
+              }
               const vc = variantChanges.get(imgProp.variantId) ?? {};
-              vc.images = nextImages;
-              vc.image_url = nextImages[0] ?? url;
+              vc.images = vState.images;
+              vc.image_url = vState.cover ?? vState.images[0] ?? url;
               variantChanges.set(imgProp.variantId, vc);
             } else {
               if (mode === "replace_cover") {
@@ -991,7 +1042,9 @@ export function StoreAgentSection({
         const okProps = g.propIds.filter((id) => !failedImgPropIds.has(id));
         okProps.forEach((id) => succeededIds.add(id));
         appliedProducts++;
-        appliedFields += Object.keys(g.textPatch).length + Array.from(g.variantChanges.values()).reduce((sum, obj) => sum + Object.keys(obj).length, 0);
+        appliedFields +=
+          Object.keys(g.textPatch).length +
+          Array.from(g.variantChanges.values()).reduce((sum, obj) => sum + Object.keys(obj).length, 0);
         setCompletedSessionIds((prev) => ({ ...prev, [product.id]: true }));
       }
 
@@ -1168,12 +1221,16 @@ export function StoreAgentSection({
     if (!product || !isSuperAdmin) return;
     setSavingButtons(true);
     try {
-      const { data: liveRow } = await supabase
+      const { data: liveRow, error: liveErr } = await supabase
         .from("products")
         .select("updated_at")
         .eq("id", product.id)
         .single();
-      if (hasUpdatedAtConflict(product.updated_at, liveRow?.updated_at)) {
+      if (liveErr || !liveRow) {
+        toast.error(`"${product.name}": no se pudo verificar la versión actual antes de guardar.`);
+        return;
+      }
+      if (hasUpdatedAtConflict(product.updated_at, liveRow.updated_at)) {
         toast.error(`"${product.name}" cambió en otro editor. Vuelve a escanear antes de guardar.`);
         return;
       }
@@ -1238,12 +1295,15 @@ export function StoreAgentSection({
   async function handlePhotoUploaded(payload: PhotoUploadSubmitPayload) {
     const product = prodById.get(payload.productId);
     if (!product || !isSuperAdmin) return;
-    const { data: liveRow } = await supabase
+    const { data: liveRow, error: liveErr } = await supabase
       .from("products")
       .select("updated_at")
       .eq("id", product.id)
       .single();
-    if (hasUpdatedAtConflict(product.updated_at, liveRow?.updated_at)) {
+    if (liveErr || !liveRow) {
+      throw new Error(`"${product.name}": no se pudo verificar la versión actual antes de guardar.`);
+    }
+    if (hasUpdatedAtConflict(product.updated_at, liveRow.updated_at)) {
       throw new Error(`"${product.name}" cambió en otro editor. Vuelve a escanear antes de guardar.`);
     }
 
@@ -1308,12 +1368,16 @@ export function StoreAgentSection({
     if (!product || !isSuperAdmin) return;
     setSavingInventory(true);
     try {
-      const { data: liveRow } = await supabase
+      const { data: liveRow, error: liveErr } = await supabase
         .from("products")
         .select("updated_at")
         .eq("id", product.id)
         .single();
-      if (hasUpdatedAtConflict(product.updated_at, liveRow?.updated_at)) {
+      if (liveErr || !liveRow) {
+        toast.error(`"${product.name}": no se pudo verificar la versión actual antes de guardar.`);
+        return;
+      }
+      if (hasUpdatedAtConflict(product.updated_at, liveRow.updated_at)) {
         toast.error(`"${product.name}" cambió en otro editor. Vuelve a escanear antes de guardar.`);
         return;
       }
@@ -1383,7 +1447,7 @@ export function StoreAgentSection({
     { id: "missing_image", count: diagnosis.totals.missingImage, highlight: diagnosis.totals.missingImage > 0 },
     { id: "legacy_storage", count: diagnosis.totals.legacyStorage, highlight: diagnosis.totals.legacyStorage > 0 },
     { id: "button_issues", count: diagnosis.totals.buttonIssues, highlight: diagnosis.totals.buttonIssues > 0 },
-    { id: "inventory", count: diagnosis.totals.priceZeroNotQuoteOnly + diagnosis.totals.stockZeroNotQuoteOnly },
+    { id: "inventory", count: diagnosis.totals.inventory },
     { id: "supplier", count: diagnosis.totals.supplier, highlight: diagnosis.totals.supplier > 0 },
     { id: "with_variants", count: diagnosis.totals.withVariants },
   ];
@@ -1920,6 +1984,11 @@ export function StoreAgentSection({
                     </select>
                   </div>
                 ))}
+                {(folderAmbiguousSnips.length > 10 || folderAmbiguousImgs.length > 10) && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Mostrando hasta 10 texto(s) y 10 imagen(es) por confirmar. Resuelve estos para ver los siguientes.
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -1965,6 +2034,13 @@ export function StoreAgentSection({
                     </select>
                   </div>
                 ))}
+                {(folderUnmatchedSnips.length > 30 ||
+                  folderUnmatchedImgs.length > 30 ||
+                  products.filter((p) => p.active && !p.absorbed_by).length > 200) && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Lista acotada a 30 archivos por tipo y 200 productos activos en el selector manual.
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -2076,12 +2152,19 @@ export function StoreAgentSection({
                 <Button
                   type="button"
                   size="sm"
-                  disabled={selectedProposals.length === 0 || applying}
+                  disabled={selectedProposals.length === 0 || selectedStats.editErrorCount > 0 || applying}
                   onClick={() => setConfirmApplyOpen(true)}
                   className="gap-1.5 bg-[var(--brand-teal-deep)] text-xs font-semibold text-white hover:opacity-90"
+                  title={
+                    selectedStats.editErrorCount > 0
+                      ? `Corrige ${selectedStats.editErrorCount} error(es) de edición antes de aplicar.`
+                      : undefined
+                  }
                 >
                   {applying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Aplicar selección ({selectedProposals.length})
+                  {selectedStats.editErrorCount > 0
+                    ? `Corrige ${selectedStats.editErrorCount} error(es)`
+                    : `Aplicar selección (${selectedProposals.length})`}
                 </Button>
               )}
             </div>
@@ -2218,7 +2301,9 @@ export function StoreAgentSection({
                               ? " · Carpeta"
                               : prop.origin === "command"
                                 ? " · Comando"
-                                : " · Bot"}
+                                : prop.origin === "cleanup"
+                                  ? " · Limpieza"
+                                  : " · Bot"}
                             {prop.sourceFile ? ` · ${prop.sourceFile}` : ""}
                           </span>
                         </p>
@@ -2327,7 +2412,7 @@ export function StoreAgentSection({
         open={confirmApplyOpen}
         onOpenChange={setConfirmApplyOpen}
         title="Confirmar cambios seleccionados"
-        description={`Se aplicarán ${selectedStats.fields} campo(s)${selectedStats.images ? `, ${selectedStats.images} foto(s)` : ""}${selectedStats.moves ? ` y ${selectedStats.moves} movimiento(s) de jerarquía` : ""} en ${selectedStats.products} producto(s).${selectedStats.commercial ? ` Incluye ${selectedStats.commercial} cambio(s) de precio, stock o modo cotización.` : ""} Se guardará respaldo previo para Deshacer${selectedStats.moves ? " (los movimientos usan el historial de jerarquía en Productos)" : ""}.${selectedStats.mixedMoveProducts > 0 ? ` Atención: ${selectedStats.mixedMoveProducts} producto(s) reciben cambios y movimiento en el mismo lote; después del movimiento, su reversión se hace desde el historial de jerarquía en Productos.` : ""}`}
+        description={`Se aplicarán ${selectedStats.fields} campo(s)${selectedStats.images ? `, ${selectedStats.images} foto(s)` : ""}${selectedStats.moves ? ` y ${selectedStats.moves} movimiento(s) de jerarquía` : ""} en ${selectedStats.products} producto(s).${selectedStats.commercial ? ` Incluye ${selectedStats.commercial} cambio(s) de precio, stock o modo cotización.` : ""} Se guardará respaldo previo para Deshacer${selectedStats.moves ? " (los movimientos usan el historial de jerarquía en Productos)" : ""}.${selectedStats.mixedMoveProducts > 0 ? ` Atención: ${selectedStats.mixedMoveProducts} producto(s) reciben cambios y movimiento en el mismo lote; después del movimiento, su reversión se hace desde el historial de jerarquía en Productos.` : ""}${selectedStats.moveConflicts > 0 ? ` Atención: hay ${selectedStats.moveConflicts} grupo(s) de movimientos que afectan el mismo origen; solo el primero podrá ejecutarse y los demás serán rechazados automáticamente.` : ""}`}
         confirmLabel="Aplicar cambios"
         cancelLabel="Cancelar"
         variant="default"

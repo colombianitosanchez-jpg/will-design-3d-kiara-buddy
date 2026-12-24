@@ -163,7 +163,7 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
       throw new Error("Selecciona al menos un producto o cambia el alcance a 'Todo el catálogo'.");
     }
 
-    const [{ data: providers }, botLlmPrefs, { data: catsRaw }, { data: brandsRaw }, prodsRes, catalogScanRes] =
+    const [providersRes, botLlmPrefs, catsRes, brandsRes, prodsRes, catalogScanRes] =
       await Promise.all([
         supabaseAdmin
           .from("llm_providers")
@@ -190,7 +190,7 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
               .is("absorbed_by", null)
               .in("id", explicitIds)
           : data.mode === "command"
-            ? Promise.resolve({ data: [] as Record<string, unknown>[] })
+            ? Promise.resolve({ data: [] as Record<string, unknown>[], error: null })
             : supabaseAdmin
                 .from("products")
                 .select(
@@ -218,6 +218,26 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
               .order("updated_at", { ascending: false })
               .limit(MAX_CATALOG_SCAN_ROWS),
       ]);
+
+    if (providersRes.error) {
+      throw new Error("No se pudieron leer los proveedores de IA en la base de datos.");
+    }
+    if (catsRes.error) {
+      throw new Error("No se pudieron leer las categorías en la base de datos.");
+    }
+    if (brandsRes.error) {
+      throw new Error("No se pudieron leer las marcas en la base de datos.");
+    }
+    if (prodsRes.error) {
+      throw new Error("No se pudieron leer los productos seleccionados en la base de datos.");
+    }
+    if (catalogScanRes.error) {
+      throw new Error("No se pudo escanear el catálogo en la base de datos.");
+    }
+
+    const providers = providersRes.data;
+    const catsRaw = catsRes.data;
+    const brandsRaw = brandsRes.data;
 
     const safeProviders = (providers ?? []).filter((p) => isSafePublicHttpsUrl(p.base_url));
     const activeProviders = orderProvidersForCatalogBot(safeProviders, botLlmPrefs);
@@ -504,7 +524,13 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
                 products: allCatalogProducts.length > 0 ? allCatalogProducts : products,
               })
             : { moves: [], rejectedCount: 0, rejectedReasons: [] as string[] };
-        const combinedWarnings = [...failures, ...parsed.warnings].slice(0, 12);
+        const scanCapWarning =
+          data.mode === "command" && allCatalogProducts.length >= MAX_CATALOG_SCAN_ROWS
+            ? [
+                `El escaneo de comando alcanzó el tope de ${MAX_CATALOG_SCAN_ROWS} productos activos más recientes; si necesitas actuar sobre productos más antiguos, selecciónalos manualmente en la lista.`,
+              ]
+            : [];
+        const combinedWarnings = [...failures, ...scanCapWarning, ...parsed.warnings].slice(0, 12);
         return {
           proposals: validated.proposals,
           moveActions: validatedMoves.moves,

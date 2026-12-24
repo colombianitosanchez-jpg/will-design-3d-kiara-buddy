@@ -305,7 +305,14 @@ function textHasBlockedTerm(value: string, blockedTerms: string[]): string[] {
   for (const tok of blockedTerms) {
     const clean = tok.trim().toLowerCase();
     if (!clean || clean.length < 3) continue;
-    if (lower.includes(clean)) hits.push(clean);
+    if (clean.length <= 4) {
+      const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`, "i").test(lower)) {
+        hits.push(clean);
+      }
+    } else if (lower.includes(clean)) {
+      hits.push(clean);
+    }
   }
   return Array.from(new Set(hits));
 }
@@ -735,6 +742,7 @@ export type CatalogDiagnosticReport = {
     missingImage: number;
     legacyStorage: number;
     buttonIssues: number;
+    inventory: number;
     priceZeroNotQuoteOnly: number;
     stockZeroNotQuoteOnly: number;
     supplier: number;
@@ -769,6 +777,7 @@ export function diagnoseCatalog(input: {
     missingImage: 0,
     legacyStorage: 0,
     buttonIssues: 0,
+    inventory: 0,
     priceZeroNotQuoteOnly: 0,
     stockZeroNotQuoteOnly: 0,
     supplier: 0,
@@ -914,6 +923,7 @@ export function diagnoseCatalog(input: {
     }
     if (hasInventoryIssue) {
       issues.push("inventory");
+      totals.inventory++;
       if (priceZeroNotQuoteOnly) totals.priceZeroNotQuoteOnly++;
       if (stockZeroNotQuoteOnly) totals.stockZeroNotQuoteOnly++;
     }
@@ -1111,6 +1121,8 @@ export function isProposalSafeForBulkSelect(
 ): boolean {
   if (p.kind === "move_action") return false;
   if (p.kind === "folder_image") {
+    if (p.confidence === "revisar") return false;
+    if (p.warning && UNSAFE_WARNING_PATTERN.test(p.warning)) return false;
     const effectiveMode = opts?.currentImageMode ?? p.mode;
     if (effectiveMode === "add_gallery") return true;
     // replace_cover solo es seguro si el producto/variante no tenía portada previa (needsReview === false)
@@ -1255,13 +1267,17 @@ export function validateAndSanitizeProductProposals(
       if (currentNumericPrice === rounded) continue;
       let priceWarning = "Campo comercial sensible: verifica el precio antes de marcarlo.";
       let finalConfidence: ProposalConfidence = confidence;
-      if (currentNumericPrice !== null && currentNumericPrice !== undefined && currentNumericPrice > 0) {
-        const pctDiff = Math.round(((rounded - currentNumericPrice) / currentNumericPrice) * 100);
+      const effectiveCurrentPrice =
+        currentNumericPrice !== null && currentNumericPrice !== undefined
+          ? currentNumericPrice
+          : product.price_cop;
+      if (effectiveCurrentPrice !== null && effectiveCurrentPrice !== undefined && effectiveCurrentPrice > 0) {
+        const pctDiff = Math.round(((rounded - effectiveCurrentPrice) / effectiveCurrentPrice) * 100);
         if (Math.abs(pctDiff) >= 50) {
           finalConfidence = "revisar";
           priceWarning = `Alerta: cambio brusco de precio (${pctDiff > 0 ? "+" : ""}${pctDiff}%). Revisa con cuidado antes de aprobar.`;
         }
-      } else if ((currentNumericPrice === 0 || currentNumericPrice === null || currentNumericPrice === undefined) && rounded >= 100_000) {
+      } else if ((effectiveCurrentPrice === 0 || effectiveCurrentPrice === null || effectiveCurrentPrice === undefined) && rounded >= 100_000) {
         finalConfidence = "revisar";
         priceWarning = `Alerta: el producto estaba en $0 y pasará a ${rounded.toLocaleString("es-CO")} COP. Revisa con cuidado antes de aprobar.`;
       }
@@ -1710,6 +1726,11 @@ export function sanitizeEditedProposalValue(
         lastComma > lastDot
           ? rawNoSym.replace(/\./g, "").replace(",", ".")
           : rawNoSym.replace(/,/g, "");
+    } else if (/^\d+[.,]\d{3,}$/.test(rawNoSym)) {
+      return {
+        ok: false,
+        error: `${prop.slug}: formato COP ambiguo ("${rawValue.trim()}"). Escríbelo sin separador de miles o con formato válido (ej. 95.000).`,
+      };
     } else {
       normalized = rawNoSym.replace(/,/g, ".");
     }
