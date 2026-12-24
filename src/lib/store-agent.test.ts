@@ -4,20 +4,24 @@ import {
   buildSafeButtonRepairPlan,
   clearUndoSnapshot,
   diagnoseCatalog,
+  getProposalDedupKey,
   hasUpdatedAtConflict,
   inspectButtonSet,
   inspectRawButtonsField,
   isCommercialProductField,
+  isProposalSafeForBulkSelect,
   loadUndoSnapshot,
   parseAgentJsonPayload,
   sanitizeEditedProposalValue,
   sanitizePlainText,
   saveUndoSnapshot,
   scoreProductsForCommand,
+  upsertProposals,
   validateAndSanitizeMoveActions,
   validateAndSanitizeProductProposals,
   type AgentBrandRef,
   type AgentCategoryRef,
+  type ProductAgentProposal,
 } from "./store-agent";
 import type { ExistingCatalogProduct } from "./catalog-importer";
 
@@ -467,5 +471,184 @@ describe("store-agent (product-only)", () => {
     expect(sanitizeEditedProposalValue(priceProp, "95.000", ctx)).toEqual({ ok: true, value: 95000, remainingBrandMentions: [] });
     expect(sanitizeEditedProposalValue(priceProp, "$ 1.250.000", ctx)).toEqual({ ok: true, value: 1250000, remainingBrandMentions: [] });
     expect(sanitizeEditedProposalValue(priceProp, "95,000", ctx)).toEqual({ ok: true, value: 95000, remainingBrandMentions: [] });
+    expect(sanitizeEditedProposalValue(priceProp, "1200.50", ctx)).toEqual({ ok: true, value: 1201, remainingBrandMentions: [] });
+    expect(sanitizeEditedProposalValue(priceProp, "1234.567", ctx).ok).toBe(false);
+  });
+
+  it("reemplaza propuestas previas por clave canónica al refinar un comando (upsertProposals)", () => {
+    const oldPrice: ProductAgentProposal = {
+      id: "old-1",
+      kind: "product_update",
+      origin: "command",
+      productId: "prod-1",
+      slug: "resina-elegoo-gris",
+      name: "Resina Elegoo Gris 1kg",
+      field: "price_cop",
+      before: "95000",
+      after: "104500",
+      reason: "sube 10%",
+      confidence: "media",
+      needsReview: true,
+      defaultSelected: false,
+    };
+    const otherShort: ProductAgentProposal = {
+      id: "keep-1",
+      kind: "product_update",
+      origin: "bot",
+      productId: "prod-1",
+      slug: "resina-elegoo-gris",
+      name: "Resina Elegoo Gris 1kg",
+      field: "short",
+      before: "",
+      after: "Resina 4K de alta precisión",
+      reason: "texto",
+      confidence: "alta",
+      needsReview: false,
+      defaultSelected: true,
+    };
+    const refinedPrice: ProductAgentProposal = {
+      ...oldPrice,
+      id: "new-1",
+      origin: "folder",
+      after: "99800",
+      reason: "sube 5%",
+    };
+    const newStock: ProductAgentProposal = {
+      ...oldPrice,
+      id: "new-2",
+      field: "stock",
+      before: "4",
+      after: "10",
+      reason: "ajuste",
+    };
+
+    expect(getProposalDedupKey(oldPrice)).toBe(getProposalDedupKey(refinedPrice));
+    const merged = upsertProposals([oldPrice, otherShort], [refinedPrice, newStock]);
+    expect(merged.added).toBe(1);
+    expect(merged.replaced).toBe(1);
+    expect(merged.replacedOldIds).toEqual(["old-1"]);
+    expect(merged.replacedNewIds).toEqual(["new-1"]);
+    expect(merged.next.map((p) => p.id)).toEqual(["new-1", "new-2", "keep-1"]);
+    expect(merged.next.find((p) => p.id === "new-1")?.kind === "product_update" && merged.next.find((p) => p.id === "new-1")).toMatchObject({
+      after: "99800",
+    });
+  });
+
+  it("Marcar seguros incluye specs limpias y bloquea comerciales, movimientos, alertas y reemplazos de portada", () => {
+    const cleanShort: ProductAgentProposal = {
+      id: "s-1",
+      kind: "product_update",
+      origin: "bot",
+      productId: "prod-1",
+      slug: "resina",
+      name: "Resina",
+      field: "short",
+      before: "",
+      after: "Resina 4K",
+      reason: "ok",
+      confidence: "alta",
+      needsReview: false,
+      defaultSelected: true,
+    };
+    const cleanSpecs: ProductAgentProposal = {
+      ...cleanShort,
+      id: "s-2",
+      field: "specs",
+      confidence: "media",
+      needsReview: true,
+      defaultSelected: false,
+      after: JSON.stringify([{ label: "Peso", value: "1 kg" }]),
+    };
+    const supplierSpecs: ProductAgentProposal = {
+      ...cleanSpecs,
+      id: "s-3",
+      confidence: "revisar",
+      warning: "Revisar posible mención a proveedor: zuluprints",
+    };
+    const needsReviewText: ProductAgentProposal = {
+      ...cleanShort,
+      id: "s-4",
+      needsReview: true,
+      confidence: "media",
+    };
+    const priceProp: ProductAgentProposal = {
+      ...cleanShort,
+      id: "s-5",
+      field: "price_cop",
+      after: "99000",
+    };
+    const moveProp: ProductAgentProposal = {
+      id: "m-1",
+      kind: "move_action",
+      origin: "command",
+      action: "variant_to_standalone",
+      productId: "prod-1",
+      slug: "resina",
+      name: "Resina",
+      variantId: "v1",
+      reason: "separar",
+      confidence: "revisar",
+      needsReview: true,
+      defaultSelected: false,
+    };
+    const coverNewImg: ProductAgentProposal = {
+      id: "i-1",
+      kind: "folder_image",
+      origin: "folder",
+      productId: "prod-1",
+      slug: "resina",
+      name: "Resina",
+      localFileKey: "k1",
+      filename: "resina.jpg",
+      mode: "replace_cover",
+      reason: "sin portada previa",
+      confidence: "alta",
+      needsReview: false,
+      defaultSelected: true,
+    };
+    const coverOverwriteImg: ProductAgentProposal = {
+      ...coverNewImg,
+      id: "i-2",
+      localFileKey: "k2",
+      mode: "add_gallery",
+      needsReview: true,
+      defaultSelected: false,
+    };
+
+    expect(isProposalSafeForBulkSelect(cleanShort)).toBe(true);
+    expect(isProposalSafeForBulkSelect(cleanSpecs)).toBe(true);
+    expect(isProposalSafeForBulkSelect(supplierSpecs)).toBe(false);
+    expect(isProposalSafeForBulkSelect(needsReviewText)).toBe(false);
+    expect(isProposalSafeForBulkSelect(priceProp)).toBe(false);
+    expect(isProposalSafeForBulkSelect(moveProp)).toBe(false);
+    expect(isProposalSafeForBulkSelect(coverNewImg)).toBe(true);
+    expect(isProposalSafeForBulkSelect(coverOverwriteImg, { currentImageMode: "replace_cover" })).toBe(false);
+    expect(isProposalSafeForBulkSelect(coverOverwriteImg, { currentImageMode: "add_gallery" })).toBe(true);
+  });
+
+  it("scoreProductsForCommand reconoce tokens técnicos de 2 caracteres y desempata por más reciente", () => {
+    const prods: ExistingCatalogProduct[] = [
+      { ...baseProduct, id: "p-old-uv", name: "Resina UV Estándar", sku: "UV-OLD", updated_at: "2026-01-01T00:00:00.000Z" },
+      { ...baseProduct, id: "p-new-uv", name: "Resina UV Rápida", sku: "UV-NEW", updated_at: "2026-12-20T00:00:00.000Z" },
+      { ...baseProduct, id: "p-other", name: "Espátula Metálica", sku: "ESP-01", updated_at: "2026-12-23T00:00:00.000Z" },
+    ];
+    const picked = scoreProductsForCommand(prods, "ajustar resina UV", categories, brands, 2);
+    expect(picked.map((p) => p.id)).toEqual(["p-new-uv", "p-old-uv"]);
+  });
+
+  it("alerta saltos de precio desde $0 hacia montos altos (>= 100.000 COP)", () => {
+    const zeroPriceProd: ExistingCatalogProduct = {
+      ...baseProduct,
+      price_cop: 0,
+      quote_only: false,
+    };
+    const res = validateAndSanitizeProductProposals(
+      [{ product_id: "prod-1", field: "price_cop", value: 250000, confidence: "alta", reason: "nuevo precio" }],
+      { mode: "command", products: [zeroPriceProd], categories, brands },
+    );
+    expect(res.proposals).toHaveLength(1);
+    expect(res.proposals[0].confidence).toBe("revisar");
+    expect(res.proposals[0].defaultSelected).toBe(false);
+    expect(res.proposals[0].warning).toMatch(/Alerta: el producto estaba en \$0/i);
   });
 });

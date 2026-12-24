@@ -160,6 +160,10 @@ const COMMAND_STOPWORDS = new Set([
   "menos", "cada", "donde", "cual", "cuales",
 ]);
 
+const SHORT_TECHNICAL_TOKENS = new Set([
+  "3d", "uv", "xl", "kg", "mm", "hd", "v2", "v3", "cm",
+]);
+
 /**
  * Puntúa y pre-selecciona productos activos según la instrucción del Super Admin
  * para respetar el límite de contexto y tiempo de Cloudflare Workers.
@@ -179,7 +183,11 @@ export function scoreProductsForCommand(
     new Set(
       normInst
         .split(/[^a-z0-9]+/)
-        .filter((t) => t.length >= 3 && !COMMAND_STOPWORDS.has(t)),
+        .filter(
+          (t) =>
+            (t.length >= 3 || SHORT_TECHNICAL_TOKENS.has(t)) &&
+            !COMMAND_STOPWORDS.has(t),
+        ),
     ),
   );
 
@@ -245,7 +253,7 @@ export function scoreProductsForCommand(
 
   scored.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
-    return a.updatedAt.localeCompare(b.updatedAt);
+    return b.updatedAt.localeCompare(a.updatedAt);
   });
 
   return scored.slice(0, maxCount).map((entry) => entry.product);
@@ -1027,6 +1035,94 @@ export type ProductAgentProposal =
   | FolderImageProposal
   | HierarchyMoveProposal;
 
+/** Clave canónica para unificar reemplazo de propuestas entre comando, bot de textos y carpeta. */
+export function getProposalDedupKey(p: ProductAgentProposal): string {
+  if (p.kind === "product_update") {
+    return `upd:${p.productId}:${p.variantId ?? ""}:${p.field}`;
+  }
+  if (p.kind === "move_action") {
+    return `mov:${p.action}:${p.productId}:${p.variantId ?? ""}:${p.targetProductId ?? ""}`;
+  }
+  return `img:${p.localFileKey}`;
+}
+
+/**
+ * Inserta o reemplaza propuestas por clave canónica para que un comando refinado
+ * sustituya siempre la propuesta previa del mismo producto/variante/campo.
+ */
+export function upsertProposals(
+  prev: ProductAgentProposal[],
+  incoming: ProductAgentProposal[],
+): {
+  next: ProductAgentProposal[];
+  added: number;
+  replaced: number;
+  replacedOldIds: string[];
+  replacedNewIds: string[];
+} {
+  const prevByKey = new Map<string, ProductAgentProposal>();
+  for (const item of prev) {
+    prevByKey.set(getProposalDedupKey(item), item);
+  }
+
+  // Última entrada gana si el mismo lote trae claves repetidas.
+  const incomingByKey = new Map<string, ProductAgentProposal>();
+  for (const item of incoming) {
+    incomingByKey.set(getProposalDedupKey(item), item);
+  }
+
+  let added = 0;
+  let replaced = 0;
+  const replacedOldIds: string[] = [];
+  const replacedNewIds: string[] = [];
+
+  for (const [key, item] of incomingByKey.entries()) {
+    const existing = prevByKey.get(key);
+    if (existing) {
+      replaced++;
+      replacedOldIds.push(existing.id);
+      replacedNewIds.push(item.id);
+    } else {
+      added++;
+    }
+  }
+
+  const remainingPrev = prev.filter((item) => !incomingByKey.has(getProposalDedupKey(item)));
+  const freshList = Array.from(incomingByKey.values());
+  return {
+    next: [...freshList, ...remainingPrev],
+    added,
+    replaced,
+    replacedOldIds,
+    replacedNewIds,
+  };
+}
+
+const UNSAFE_WARNING_PATTERN = /mención|proveedor|alerta:/i;
+
+/**
+ * Elegibilidad para el botón "Marcar seguros".
+ * Excluye comerciales, movimientos, confianza "revisar", alertas de proveedor y reemplazos de portada existente.
+ * Incluye textos/taxonomía limpios y especificaciones técnicas (`specs`) limpias.
+ */
+export function isProposalSafeForBulkSelect(
+  p: ProductAgentProposal,
+  opts?: { currentImageMode?: "replace_cover" | "add_gallery" },
+): boolean {
+  if (p.kind === "move_action") return false;
+  if (p.kind === "folder_image") {
+    const effectiveMode = opts?.currentImageMode ?? p.mode;
+    if (effectiveMode === "add_gallery") return true;
+    // replace_cover solo es seguro si el producto/variante no tenía portada previa (needsReview === false)
+    return !p.needsReview;
+  }
+  if (isCommercialProductField(p.field)) return false;
+  if (p.confidence === "revisar") return false;
+  if (p.warning && UNSAFE_WARNING_PATTERN.test(p.warning)) return false;
+  if (p.field === "specs") return true;
+  return !p.needsReview;
+}
+
 const rawSpecSchema = z.object({
   label: z.string().trim().min(1).max(120),
   value: z.string().trim().min(1).max(400),
@@ -1165,6 +1261,9 @@ export function validateAndSanitizeProductProposals(
           finalConfidence = "revisar";
           priceWarning = `Alerta: cambio brusco de precio (${pctDiff > 0 ? "+" : ""}${pctDiff}%). Revisa con cuidado antes de aprobar.`;
         }
+      } else if ((currentNumericPrice === 0 || currentNumericPrice === null || currentNumericPrice === undefined) && rounded >= 100_000) {
+        finalConfidence = "revisar";
+        priceWarning = `Alerta: el producto estaba en $0 y pasará a ${rounded.toLocaleString("es-CO")} COP. Revisa con cuidado antes de aprobar.`;
       }
       proposals.push({
         id: makeId("prod"),
@@ -1593,6 +1692,12 @@ export function sanitizeEditedProposalValue(
 
   if (prop.field === "price_cop") {
     const rawNoSym = rawValue.replace(/[$\s]/g, "");
+    if (/^\d{4,}\.\d{3}$/.test(rawNoSym)) {
+      return {
+        ok: false,
+        error: `${prop.slug}: formato COP ambiguo ("${rawValue.trim()}"). Escríbelo sin punto de miles o con separadores correctos (ej. 1.234.567).`,
+      };
+    }
     let normalized = rawNoSym;
     if (/^\d{1,3}(?:\.\d{3})+$/.test(rawNoSym)) {
       normalized = rawNoSym.replace(/\./g, "");

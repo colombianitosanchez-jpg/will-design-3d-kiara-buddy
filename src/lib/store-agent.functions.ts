@@ -35,7 +35,7 @@ async function readBoundedResponseText(res: Response, maxBytes: number): Promise
   const reader = res.body?.getReader();
   if (!reader) {
     const fallback = await res.text();
-    if (fallback.length > maxBytes) {
+    if (new TextEncoder().encode(fallback).byteLength > maxBytes) {
       throw new Error("La respuesta del proveedor excedió el límite de tamaño permitido.");
     }
     return fallback;
@@ -101,7 +101,7 @@ async function assertSuperAdmin(context: { supabase: unknown; userId: string }) 
 
 const SYSTEM_PROMPT_BASE = [
   "Eres el Bot Meticuloso de Catálogo de WILL DESIGN 3D (Bogotá, Colombia).",
-  'Tu única salida debe ser un JSON válido con la estructura `{ "summary": "<resumen breve>", "warnings": [], "proposals": [ ... ], "move_actions": [ ... ] }`.',
+  'Tu única salida debe ser un JSON válido.',
   "",
   "### REGLAS INQUEBRANTABLES:",
   "- NUNCA propongas cambios a `active`, `absorbed_by`, `slug`, `featured`, `custom_buttons`, `allowed_payment_method_ids`, `image_url`, `images`, ni IDs de variantes.",
@@ -200,15 +200,23 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
                 .is("absorbed_by", null)
                 .order("updated_at", { ascending: true })
                 .limit(AGENT_PRODUCT_BATCH_SIZE),
-        supabaseAdmin
-          .from("products")
-          .select(
-            "id, slug, name, price_cop, stock, sku, short, description, kiara_tip, specs, category_id, brand_id, featured, active, quote_only, variant_label, variants, absorbed_by, updated_at",
-          )
-          .eq("active", true)
-          .is("absorbed_by", null)
-          .order("updated_at", { ascending: true })
-          .limit(MAX_CATALOG_SCAN_ROWS),
+        data.mode === "command"
+          ? supabaseAdmin
+              .from("products")
+              .select(
+                "id, slug, name, price_cop, stock, sku, short, description, kiara_tip, specs, category_id, brand_id, featured, active, quote_only, variant_label, variants, absorbed_by, updated_at",
+              )
+              .eq("active", true)
+              .is("absorbed_by", null)
+              .order("updated_at", { ascending: false })
+              .limit(MAX_CATALOG_SCAN_ROWS)
+          : supabaseAdmin
+              .from("products")
+              .select("id, category_id, active, absorbed_by")
+              .eq("active", true)
+              .is("absorbed_by", null)
+              .order("updated_at", { ascending: false })
+              .limit(MAX_CATALOG_SCAN_ROWS),
       ]);
 
     const safeProviders = (providers ?? []).filter((p) => isSafePublicHttpsUrl(p.base_url));
@@ -258,14 +266,19 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
       (prodsRes.data ?? []) as Record<string, unknown>[]
     ).map(mapCatalogRow);
 
+    const rankedForCommand =
+      data.mode === "command"
+        ? scoreProductsForCommand(
+            allCatalogProducts,
+            data.instruction ?? "",
+            categories,
+            brands,
+            Math.max(AGENT_COMMAND_BATCH_SIZE, MAX_CATALOG_OVERVIEW_ITEMS),
+          )
+        : [];
+
     if (data.mode === "command" && commandScope === "catalog") {
-      products = scoreProductsForCommand(
-        allCatalogProducts,
-        data.instruction ?? "",
-        categories,
-        brands,
-        AGENT_COMMAND_BATCH_SIZE,
-      );
+      products = rankedForCommand.slice(0, AGENT_COMMAND_BATCH_SIZE);
     }
 
     if (products.length === 0) {
@@ -280,6 +293,7 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
       };
     }
 
+    const editableIdSet = new Set(products.map((p) => p.id));
     const enrichedCategories = buildEnrichedCategoryRefs(
       categories,
       allCatalogProducts.length > 0 ? allCatalogProducts : products,
@@ -287,7 +301,7 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
     const brandNameMap = new Map(brands.map((b) => [b.id, b.name]));
     const catalogOverview =
       data.mode === "command"
-        ? allCatalogProducts.slice(0, MAX_CATALOG_OVERVIEW_ITEMS).map((p) => ({
+        ? rankedForCommand.slice(0, MAX_CATALOG_OVERVIEW_ITEMS).map((p) => ({
             id: p.id,
             name: p.name,
             sku: p.sku,
@@ -297,6 +311,7 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
             stock: p.stock,
             quote_only: p.quote_only,
             variants_count: p.variants.length,
+            editable: editableIdSet.has(p.id),
           }))
         : undefined;
 
@@ -304,6 +319,7 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
       data.mode === "products_batch"
         ? [
             SYSTEM_PROMPT_BASE,
+            'Estructura JSON: `{ "summary": "<resumen breve>", "warnings": [], "proposals": [ ... ] }`.',
             "",
             "### MODO: COMPLETAR FICHAS DE PRODUCTOS (SOLO TEXTO Y CLASIFICACIÓN)",
             "- NUNCA propongas `price_cop`, `stock`, `quote_only` ni `sku` en este modo.",
@@ -313,9 +329,11 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
         : data.mode === "command"
           ? [
               SYSTEM_PROMPT_BASE,
+              'Estructura JSON: `{ "summary": "<resumen breve>", "warnings": [], "proposals": [ ... ], "move_actions": [ ... ] }`.',
               "",
               "### MODO: COMANDO DEL SUPER ADMIN EN LENGUAJE NATURAL",
               "- Cumple con precisión la instrucción del administrador usando únicamente los productos, variantes, categorías (`full_path`) y marcas entregados.",
+              "- En `proposals`, usa EXCLUSIVAMENTE UUIDs presentes en `productos` (los que tienen `editable: true`). `resumen_catalogo` incluye además productos de referencia (`editable: false`) para comparar precios o como `target_product_id` en `move_actions`.",
               "- Campos permitidos en `proposals`: `short`, `description`, `kiara_tip`, `specs`, `category_id`, `brand_id`, `sku`, `price_cop` (entero COP sin símbolos), `stock` (entero >= 0), `quote_only` (boolean).",
               "- Para variantes existentes, incluye `variant_id` exacto (solo de la lista entregada) cuando el comando aplique a una variante específica.",
               "- Si el comando pide cambios porcentuales de precio (ej. subir 10% o bajar 15%), redondea al múltiplo de 100 COP más cercano y muestra el cálculo exacto en `reason`.",
@@ -329,6 +347,7 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
             ].join("\n")
           : [
               SYSTEM_PROMPT_BASE,
+              'Estructura JSON: `{ "summary": "<resumen breve>", "warnings": [], "proposals": [ ... ] }`.',
               "",
               "### MODO: ACTUALIZAR CATÁLOGO E INVENTARIO DESDE CARPETA EN DESORDEN",
               "- Analiza los fragmentos reales de archivos subidos por el administrador para cada producto.",
@@ -436,8 +455,16 @@ export const runStoreAgentTask = createServerFn({ method: "POST" })
       try {
         let res = await attempt(true);
         if (res.status === 400 && deadline - Date.now() >= 4_000) {
-          await res.body?.cancel().catch(() => undefined);
-          res = await attempt(false);
+          const errSnippet = await readBoundedResponseText(res, 2_048).catch(() => "");
+          const isModelOrContextErr = /model_not_found|invalid model|context[_\s-]?length|maximum context|too many tokens/i.test(
+            errSnippet,
+          );
+          if (!isModelOrContextErr) {
+            res = await attempt(false);
+          } else {
+            failures.push(`${p.name}: solicitud rechazada (HTTP 400)`);
+            continue;
+          }
         }
         if (!res.ok) {
           await res.body?.cancel().catch(() => undefined);
