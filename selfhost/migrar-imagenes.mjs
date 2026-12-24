@@ -14,11 +14,13 @@
 //   node selfhost/migrar-imagenes.mjs
 // =====================================================================
 import { createClient } from "@supabase/supabase-js";
+import { MEDIA_COLUMNS, readBoundedMedia, validateMediaSource } from "./media-migration-security.mjs";
 
 const NEW_URL = (process.env.NEW_SUPABASE_URL ?? "").replace(/\/+$/, "");
 const KEY = process.env.NEW_SUPABASE_SERVICE_ROLE_KEY ?? "";
-if (!NEW_URL || !KEY) {
-  console.error("Faltan NEW_SUPABASE_URL y NEW_SUPABASE_SERVICE_ROLE_KEY.");
+const SOURCE_URL = (process.env.SOURCE_SUPABASE_URL ?? "").replace(/\/+$/, "");
+if (!NEW_URL || !KEY || !SOURCE_URL || !validateMediaSource(`${SOURCE_URL}/storage/v1/object/public/product-images/check.png`, SOURCE_URL)) {
+  console.error("Faltan los datos del destino o SOURCE_SUPABASE_URL (origen autorizado de las imágenes).");
   process.exit(1);
 }
 const NEW_HOST = new URL(NEW_URL).host;
@@ -41,19 +43,21 @@ const RE = /https:\/\/([a-z0-9-]+\.supabase\.co)\/storage\/v1\/object\/(?:sign|p
 const done = new Map(); // url vieja -> url nueva
 const failed = new Set();
 
-async function migrate(oldUrl, bucket, rawPath) {
+async function migrate(oldUrl) {
   if (done.has(oldUrl)) return done.get(oldUrl);
-  const path = decodeURIComponent(rawPath);
+  const target = validateMediaSource(oldUrl, SOURCE_URL);
+  if (!target) return null;
+  const { bucket, path } = target;
   try {
     // ¿Ya está en el Supabase nuevo? (ejecución repetida)
     const exists = await sb.storage.from(bucket).createSignedUrl(path, 60);
     if (exists.error) {
-      const res = await fetch(oldUrl);
+      const res = await fetch(oldUrl, { redirect: "error", signal: AbortSignal.timeout(30_000) });
       if (!res.ok) throw new Error(`descarga ${res.status}`);
-      const blob = await res.blob();
+      const blob = await readBoundedMedia(res);
       const up = await sb.storage.from(bucket).upload(path, blob, {
-        upsert: true,
-        contentType: res.headers.get("content-type") ?? undefined,
+        upsert: false,
+        contentType: blob.type,
       });
       if (up.error) throw new Error(up.error.message);
     }
@@ -73,7 +77,7 @@ async function replaceIn(text) {
   const matches = [...text.matchAll(RE)].filter((m) => m[1] !== NEW_HOST);
   let out = text;
   for (const m of matches) {
-    const nu = await migrate(m[0], m[2], m[3]);
+    const nu = await migrate(m[0]);
     if (nu) out = out.split(m[0]).join(nu);
   }
   return out;
@@ -87,15 +91,17 @@ for (const b of ["product-images", "site-media", "quote-files"]) {
 
 let rowsChanged = 0;
 for (const [table, pk] of Object.entries(TABLES)) {
+  const allowedColumns = MEDIA_COLUMNS[table];
+  if (!allowedColumns) continue;
   console.log(`Revisando ${table}…`);
   for (let from = 0; ; from += 500) {
-    const { data, error } = await sb.from(table).select("*").range(from, from + 499);
+    const { data, error } = await sb.from(table).select("*").order(pk).range(from, from + 499);
     if (error) { console.error(`  ! ${table}: ${error.message}`); break; }
     if (!data?.length) break;
     for (const row of data) {
       const patch = {};
       for (const [col, val] of Object.entries(row)) {
-        if (val == null || col === pk) continue;
+        if (val == null || col === pk || !allowedColumns.includes(col)) continue;
         const isText = typeof val === "string";
         const text = isText ? val : JSON.stringify(val);
         if (!text.includes("supabase.co/storage/v1/object/")) continue;

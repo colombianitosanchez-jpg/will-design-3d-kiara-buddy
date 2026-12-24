@@ -1,4 +1,7 @@
 # Roadmap
+- [x] Corregir reenvíos duplicados y retrocesos de estados en el servidor; confinar la copia de imágenes a medios y origen explícito. Pruebas completas y restricciones SQL aisladas verificadas; solo la copia de imágenes está marcada corregida hasta aplicar los permisos reales.
+- [ ] Aplicar 05-permisos-seguridad.sql en el alojamiento propio y verificar permisos: la conexión administrativa de Lovable Cloud no está disponible.
+- [ ] Renovar enlaces antiguos de imágenes: requiere autorización por su efecto sobre imágenes compartidas fuera de la tienda.
 - [x] Revisar los 9 problemas de seguridad seleccionados: 5 corregidos, 3 funciones legítimas descartadas y 1 pendiente de autorización; 444 pruebas verdes y bloqueo de cuenta pendiente comprobado en navegador.
 - [ ] Revocar imágenes antiguas de productos ocultos: requiere aprobación para renovar enlaces existentes sin romper galerías externas.
 - [x] Revisar los dos avisos seleccionados: descarga autenticada sin enlaces firmados; tarifas autorizadas del Super Admin verificadas. Pasaron 27 pruebas y descarga/rechazo simulados en navegador.

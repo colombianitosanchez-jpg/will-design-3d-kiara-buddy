@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { canTransitionOrderStatus } from "@/lib/order-status";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -575,7 +576,7 @@ function OrdersTab() {
                       className="rounded-full border border-input bg-background px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
                     >
                       {STATUSES.map((s) => (
-                        <option key={s} value={s}>
+                        <option key={s} value={s} disabled={!canTransitionOrderStatus(o.status, s)}>
                           {s}
                         </option>
                       ))}

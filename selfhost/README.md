@@ -11,6 +11,7 @@ Tiempo aproximado: 30–45 minutos.
 | `supabase/02-hacerme-super-admin.sql` | Solo si no restauraste usuarios: te da acceso total al panel. |
 | `supabase/03-avisos-programados.sql` | Activa el envío automático de la cola de avisos cada 15 minutos. |
 | `supabase/04-endurecimiento-opcional.sql` | Script opcional de mínimo privilegio (revoca permisos de `anon` en secretos y refuerza `verify_cron_secret`). |
+| `supabase/05-permisos-seguridad.sql` | Correcciones de seguridad seleccionadas: ejecutar tras 01; reserva precios y contenido al Super Admin, creación de pedidos al servidor, y protege fechas, claves de IA y mensajes. |
 
 > ⚠️ No uses `supabase/migrations/` ni los archivos SQL que te di antes: les faltaban tablas
 > (`site_services`, `messaging_settings`, `message_templates`) y abrían los contenedores de fotos al público.
@@ -34,6 +35,12 @@ Tiempo aproximado: 30–45 minutos.
 
 Funciona aunque ya hayas corrido intentos anteriores: completa lo que falta, corrige columnas
 y deja las reglas de seguridad iguales a las de la web actual. Puedes ejecutarlo dos veces sin problema.
+
+### Correcciones seleccionadas de seguridad (24 de diciembre de 2026)
+
+Después de crear la estructura, ejecuta `selfhost/supabase/05-permisos-seguridad.sql` completo en una nueva consulta del SQL Editor de tu base propia. Si el sitio ya está instalado, ejecuta solo 05; no hace falta reinstalar ni volver a importar datos. Haz primero una copia de seguridad.
+
+Este script se probó en PostgreSQL aislado, incluyendo ejecución repetida, stock de empleados y permisos del Super Admin. No se aplicó a la base real desde Lovable porque su conexión administrativa no estaba disponible; por eso los avisos asociados siguen pendientes. No renueva ni revoca imágenes antiguas.
 
 ## Paso 2 · Copiar tus datos
 
@@ -69,8 +76,11 @@ Supabase → **Project Settings → API Keys** → copia la **secret key** (o `s
 npm install
 export NEW_SUPABASE_URL='https://TUREF.supabase.co'
 export NEW_SUPABASE_SERVICE_ROLE_KEY='LA_SECRET_KEY'
+export SOURCE_SUPABASE_URL='https://ORIGEN_AUTORIZADO.supabase.co'
 node selfhost/migrar-imagenes.mjs
 ```
+
+El origen debe ser el alojamiento original de las imágenes, elegido explícitamente. Solo se copian columnas de medios, nunca notas de clientes; no se sobrescriben objetos existentes. El script no revoca enlaces antiguos.
 
 Al terminar dice cuántos archivos copió. Si alguno falla, aparece en la lista: descárgalo en Lovable
 desde **More → Storage** y súbelo en Supabase → **Storage** al mismo contenedor y ruta.

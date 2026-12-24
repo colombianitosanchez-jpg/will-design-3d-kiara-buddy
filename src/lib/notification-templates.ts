@@ -446,6 +446,8 @@ export function normalizeQueueStatusLabel(status: string): {
   tone: "sent" | "pending" | "manual" | "failed";
 } {
   switch (status) {
+    case "processing":
+      return { label: "Enviando", tone: "pending" };
     case "sent":
       return { label: "Enviado", tone: "sent" };
     case "manual":

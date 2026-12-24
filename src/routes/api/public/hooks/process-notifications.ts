@@ -63,6 +63,10 @@ export const Route = createFileRoute("/api/public/hooks/process-notifications")(
         let failed = 0;
 
         for (const row of rows) {
+          const { data: claimed, error: claimError } = await supabaseAdmin
+            .from("notifications_queue").update({ status: "processing" })
+            .eq("id", row.id).eq("status", "pending").select("id").maybeSingle();
+          if (claimError || !claimed) continue;
           const phone = (row.customer_phone ?? "").replace(/[^0-9]/g, "");
           if (!phone) {
             await supabaseAdmin
@@ -95,6 +99,7 @@ export const Route = createFileRoute("/api/public/hooks/process-notifications")(
             const res = await fetch(endpoint, {
               method: "POST",
               redirect: "manual",
+              signal: AbortSignal.timeout(10_000),
               headers: { "Content-Type": "application/json" },
               // Payload estándar tipo WhatsApp Cloud API
               body: JSON.stringify({

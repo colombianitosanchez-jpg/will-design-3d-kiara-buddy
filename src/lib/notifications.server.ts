@@ -6,6 +6,7 @@ import {
 import { notifyTelegramStatusChange } from "@/lib/telegram.server";
 import { shippingGuideSchema } from "@/lib/shipping-guide";
 import { isSafePublicHttpsUrl } from "@/lib/outbound-url";
+import { canTransitionOrderStatus } from "@/lib/order-status";
 
 export async function sendCustomerWhatsAppApi(params: {
   endpoint: string;
@@ -28,6 +29,7 @@ export async function sendCustomerWhatsAppApi(params: {
     const res = await fetch(url, {
       method: "POST",
       redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         messaging_product: "whatsapp",
@@ -100,10 +102,19 @@ export async function updateOrderStatusAndNotify(params: {
   const guia = shippingGuideSchema.parse(params.guia);
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+  const { data: previous, error: readError } = await supabaseAdmin
+    .from("orders").select("status").eq("id", params.orderId).maybeSingle();
+  if (readError || !previous) throw new Error("No encontramos el pedido.");
+  if (!canTransitionOrderStatus(previous.status, params.status)) {
+    throw new Error("No puedes retroceder un pedido ni reabrir uno entregado o cancelado.");
+  }
+  if (previous.status === params.status) return { ok: true, whatsappDispatched: false };
+
   const { data: updated, error } = await supabaseAdmin
     .from("orders")
     .update({ status: params.status })
     .eq("id", params.orderId)
+    .eq("status", previous.status)
     .select("id, customer_name, customer_phone, total_cop, status")
     .single();
   if (error || !updated) {
@@ -149,7 +160,7 @@ export async function updateOrderStatusAndNotify(params: {
         // y si hay API configurada dentro de horario hábil, la despachamos inmediatamente.
         const { data: latestQueue } = await supabaseAdmin
           .from("notifications_queue")
-          .select("id")
+          .select("id, status")
           .eq("order_id", updated.id)
           .eq("event", params.status)
           .order("created_at", { ascending: false })
@@ -157,6 +168,9 @@ export async function updateOrderStatusAndNotify(params: {
           .maybeSingle();
 
         let queueId = latestQueue?.id;
+        if (latestQueue && latestQueue.status !== "pending") {
+          return { ok: true, whatsappDispatched: false };
+        }
         if (!queueId) {
           const { data: inserted } = await supabaseAdmin
             .from("notifications_queue")
@@ -180,6 +194,11 @@ export async function updateOrderStatusAndNotify(params: {
 
         const endpoint = (cfg.whatsapp_api_url ?? "").trim();
         if (queueId && endpoint && isWithinWorkingHours(cfg)) {
+          // Atomic claim prevents the cron dispatcher and this call sending twice.
+          const { data: claimed, error: claimError } = await supabaseAdmin
+            .from("notifications_queue").update({ status: "processing" })
+            .eq("id", queueId).eq("status", "pending").select("id").maybeSingle();
+          if (claimError || !claimed) return { ok: true, whatsappDispatched: false };
           const res = await sendCustomerWhatsAppApi({
             endpoint,
             phone: updated.customer_phone ?? "",
@@ -218,7 +237,7 @@ export async function retryNotificationQueueRow(queueId: string): Promise<{ ok: 
   const [{ data: row, error: rowErr }, { data: cfg }] = await Promise.all([
     supabaseAdmin
       .from("notifications_queue")
-      .select("id, customer_phone, message")
+      .select("id, customer_phone, message, status")
       .eq("id", queueId)
       .maybeSingle(),
     supabaseAdmin
@@ -230,6 +249,9 @@ export async function retryNotificationQueueRow(queueId: string): Promise<{ ok: 
   ]);
 
   if (rowErr || !row) throw new Error("No encontramos la notificación en la cola.");
+  if (row.status === "sent" || row.status === "processing") {
+    return { ok: row.status === "sent", status: row.status };
+  }
 
   const endpoint = (cfg?.whatsapp_api_url ?? "").trim();
   if (!endpoint) {
@@ -247,6 +269,10 @@ export async function retryNotificationQueueRow(queueId: string): Promise<{ ok: 
     };
   }
 
+  const { data: claimed, error: claimError } = await supabaseAdmin
+    .from("notifications_queue").update({ status: "processing" })
+    .eq("id", row.id).eq("status", row.status).select("id").maybeSingle();
+  if (claimError || !claimed) return { ok: false, status: "processing" };
   const res = await sendCustomerWhatsAppApi({
     endpoint,
     phone: row.customer_phone ?? "",

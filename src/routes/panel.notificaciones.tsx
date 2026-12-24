@@ -643,7 +643,7 @@ function NotificationsPage() {
                               type="button"
                               variant="outline"
                               size="sm"
-                              disabled={retryingId === r.id}
+                              disabled={retryingId === r.id || r.status === "processing"}
                               onClick={() => handleRetry(r.id)}
                               className="h-7 gap-1 rounded-full text-[11px]"
                             >
