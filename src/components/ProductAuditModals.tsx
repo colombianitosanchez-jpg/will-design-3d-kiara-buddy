@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, ImagePlus, Loader2, Upload } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { uploadPublicMedia } from "@/lib/media-upload";
 import { compressForWhatsapp } from "@/lib/whatsapp-image";
 import {
   Dialog,
@@ -41,18 +41,10 @@ export async function uploadProductPhotoFile(file: File): Promise<string> {
       // Si el navegador no pudo recomprimir, intentamos subir el archivo original válido.
     }
   }
-  const safeName = prepared.name.replace(/[^a-zA-Z0-9._-]/g, "_") || "producto.jpg";
-  const path = `${crypto.randomUUID()}-${safeName}`;
-  const up = await supabase.storage.from("product-images").upload(path, prepared, {
+  return uploadPublicMedia(prepared, {
+    bucket: "product-images",
     cacheControl: "3600",
-    upsert: false,
   });
-  if (up.error) throw up.error;
-  const signed = await supabase.storage
-    .from("product-images")
-    .createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
-  if (signed.error) throw signed.error;
-  return signed.data.signedUrl;
 }
 
 // ---------------------------------------------------------------------------

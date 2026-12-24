@@ -1,6 +1,7 @@
 # Roadmap
 - [x] Corregir reenvíos duplicados y retrocesos de estados en el servidor; confinar la copia de imágenes a medios y origen explícito. Pruebas completas y restricciones SQL aisladas verificadas; solo la copia de imágenes está marcada corregida hasta aplicar los permisos reales.
-- [ ] Aplicar 05-permisos-seguridad.sql en el alojamiento propio y verificar permisos: la conexión administrativa de Lovable Cloud no está disponible.
+- [ ] Aplicar 05-permisos-seguridad.sql en el alojamiento propio y verificar permisos: el script quedó autosuficiente e idempotente (incluye `integration_secrets`, `ENABLE ROW LEVEL SECURITY`, limpieza de políticas legadas y resguardo de `variants`).
+- [x] Centralizar nuevas subidas de medios públicos (`uploadPublicMedia` + `/api/public/media/...`) eliminando nuevos `createSignedUrl` de 1/10 años sin invalidar URLs antiguas; unificar `super_admin` en proveedores IA y reintentos de notificaciones; añadir rate limit en `createCartOrder`/`saveQuote` y recálculo de precios en `saveQuote`; retirar 3,57 MB sin uso en `public/assets/aistudio/`.
 - [ ] Renovar enlaces antiguos de imágenes: requiere autorización por su efecto sobre imágenes compartidas fuera de la tienda.
 - [x] Revisar los 9 problemas de seguridad seleccionados: 5 corregidos, 3 funciones legítimas descartadas y 1 pendiente de autorización; 444 pruebas verdes y bloqueo de cuenta pendiente comprobado en navegador.
 - [ ] Revocar imágenes antiguas de productos ocultos: requiere aprobación para renovar enlaces existentes sin romper galerías externas.

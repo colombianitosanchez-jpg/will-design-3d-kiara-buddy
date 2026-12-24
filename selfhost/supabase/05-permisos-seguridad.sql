@@ -41,11 +41,28 @@ REVOKE INSERT ON public.orders, public.order_items FROM anon, authenticated;
 GRANT INSERT ON public.orders, public.order_items TO service_role;
 
 -- Las pantallas autorizadas usan funciones de servidor que ocultan las claves
--- y verifican Super Admin antes de leer o modificar la cola.
-REVOKE ALL ON public.notifications_queue FROM anon, authenticated;
+-- y verifican Super Admin antes de leer o modificar la cola o secretos.
+ALTER TABLE public.notifications_queue ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.llm_providers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.integration_secrets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quotes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.hero_carousel ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quoter_fields ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "llm_providers admin read" ON public.llm_providers;
+DROP POLICY IF EXISTS "llm_providers admin write" ON public.llm_providers;
+DROP POLICY IF EXISTS "notif queue team read" ON public.notifications_queue;
+DROP POLICY IF EXISTS "notif queue team write" ON public.notifications_queue;
+
+REVOKE ALL ON public.notifications_queue FROM PUBLIC, anon, authenticated;
 GRANT ALL ON public.notifications_queue TO service_role;
-REVOKE ALL ON public.llm_providers FROM anon, authenticated;
+REVOKE ALL ON public.llm_providers FROM PUBLIC, anon, authenticated;
 GRANT ALL ON public.llm_providers TO service_role;
+REVOKE ALL ON public.integration_secrets FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.integration_secrets TO service_role;
 
 -- Inventario: el empleado conserva cambios de stock, no de precio ni contenido.
 CREATE OR REPLACE FUNCTION private.guard_product_inventory_fields()
@@ -65,14 +82,23 @@ BEGIN
     RAISE EXCEPTION 'Solo el Super Admin puede editar precios y contenido' USING ERRCODE = '42501';
   END IF;
   SELECT COALESCE(jsonb_agg(value - 'stock' ORDER BY ord), '[]'::jsonb)
-    INTO old_options FROM jsonb_array_elements(OLD.variants) WITH ORDINALITY AS v(value,ord);
+    INTO old_options
+    FROM jsonb_array_elements(
+      CASE WHEN jsonb_typeof(OLD.variants) = 'array' THEN OLD.variants ELSE '[]'::jsonb END
+    ) WITH ORDINALITY AS v(value, ord);
   SELECT COALESCE(jsonb_agg(value - 'stock' ORDER BY ord), '[]'::jsonb)
-    INTO new_options FROM jsonb_array_elements(NEW.variants) WITH ORDINALITY AS v(value,ord);
+    INTO new_options
+    FROM jsonb_array_elements(
+      CASE WHEN jsonb_typeof(NEW.variants) = 'array' THEN NEW.variants ELSE '[]'::jsonb END
+    ) WITH ORDINALITY AS v(value, ord);
   IF old_options IS DISTINCT FROM new_options THEN
     RAISE EXCEPTION 'Los empleados solo pueden cambiar stock de variantes' USING ERRCODE = '42501';
   END IF;
   IF NEW.stock < 0 OR EXISTS (
-    SELECT 1 FROM jsonb_array_elements(NEW.variants) v
+    SELECT 1
+    FROM jsonb_array_elements(
+      CASE WHEN jsonb_typeof(NEW.variants) = 'array' THEN NEW.variants ELSE '[]'::jsonb END
+    ) v
     WHERE v ? 'stock' AND v->'stock' <> 'null'::jsonb
       AND (jsonb_typeof(v->'stock') <> 'number' OR (v->>'stock')::numeric < 0
         OR (v->>'stock')::numeric <> trunc((v->>'stock')::numeric))
@@ -99,6 +125,9 @@ DROP POLICY IF EXISTS products_owner_delete_only ON public.products;
 CREATE POLICY products_owner_delete_only ON public.products AS RESTRICTIVE FOR DELETE TO authenticated
 USING (private.is_super_admin(auth.uid()));
 
+DROP POLICY IF EXISTS "hero_carousel_staff_insert" ON public.hero_carousel;
+DROP POLICY IF EXISTS "hero_carousel_staff_update" ON public.hero_carousel;
+DROP POLICY IF EXISTS "hero_carousel_staff_delete" ON public.hero_carousel;
 DROP POLICY IF EXISTS hero_owner_insert_only ON public.hero_carousel;
 CREATE POLICY hero_owner_insert_only ON public.hero_carousel AS RESTRICTIVE FOR INSERT TO authenticated
 WITH CHECK (private.is_super_admin(auth.uid()));

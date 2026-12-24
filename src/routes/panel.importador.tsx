@@ -25,6 +25,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { uploadPublicMedia } from "@/lib/media-upload";
 import { useAuth } from "@/hooks/use-auth";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -114,17 +115,10 @@ async function uploadProductImage(file: File): Promise<string> {
       // Si el navegador no pudo recomprimir, intentamos subir el original si es válido.
     }
   }
-  const path = `${crypto.randomUUID()}-${prepared.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-  const up = await supabase.storage.from("product-images").upload(path, prepared, {
+  return uploadPublicMedia(prepared, {
+    bucket: "product-images",
     cacheControl: "3600",
-    upsert: false,
   });
-  if (up.error) throw up.error;
-  const signed = await supabase.storage
-    .from("product-images")
-    .createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
-  if (signed.error) throw signed.error;
-  return signed.data.signedUrl;
 }
 
 type ImportExecutionResult = {

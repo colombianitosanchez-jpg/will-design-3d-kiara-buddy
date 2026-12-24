@@ -53,8 +53,43 @@ describe("selected security boundaries", () => {
 
   it("blocks employee access to notification records before reading the queue", async () => {
     state.role = "empleado";
-    const { getNotificationAdminData } = await import("./notifications.functions");
+    const { getNotificationAdminData, retryQueuedNotificationAdmin } = await import("./notifications.functions");
     await expect((getNotificationAdminData as unknown as Action)({ context })).rejects.toThrow(/Super Admin/);
+    await expect(
+      (retryQueuedNotificationAdmin as unknown as Action)({ context, data: { id: "11111111-1111-4111-8111-111111111111" } }),
+    ).rejects.toThrow(/Super Admin/);
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+
+  it.each(["empleado", "admin"])("blocks non-super_admin role (%s) from LLM provider actions", async (role) => {
+    state.role = role;
+    const llmContext = {
+      userId: "user-id",
+      supabase: {
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                eq: (_col: string, expected: string) => ({
+                  limit: async () => ({
+                    data: state.role === expected && state.active ? [{ role: state.role, is_active: true }] : [],
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      },
+    };
+    const { listLlmProviders, deleteLlmProvider, testLlmProvider } = await import("./llm-providers.functions");
+    await expect((listLlmProviders as unknown as Action)({ context: llmContext as never })).rejects.toThrow(/Super Administrador/);
+    await expect(
+      (deleteLlmProvider as unknown as Action)({ context: llmContext as never, data: { id: "11111111-1111-4111-8111-111111111111" } }),
+    ).rejects.toThrow(/Super Administrador/);
+    await expect(
+      (testLlmProvider as unknown as Action)({ context: llmContext as never, data: { id: "11111111-1111-4111-8111-111111111111" } }),
+    ).rejects.toThrow(/Super Administrador/);
     expect(mocks.from).not.toHaveBeenCalled();
   });
 
@@ -69,6 +104,49 @@ describe("selected security boundaries", () => {
     const { createQuoteRequest } = await import("./quotes.functions");
     await (createQuoteRequest as unknown as Action)({ context, data: { ...quoteInput, service_id: "service", values: { gramos: "100" } } });
     expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ estimated_total_cop: 84000, service_name: "FDM" }));
+  });
+
+  it("recalculates product prices server-side when saving a shareable quote", async () => {
+    const productId = "22222222-2222-4222-8222-222222222222";
+    mocks.from.mockImplementation((table: string) => {
+      if (table === "products") {
+        return {
+          select: () => ({
+            eq: () => ({
+              in: async () => ({
+                data: [{ id: productId, name: "Llaverito 3D", price_cop: 25000, active: true, quote_only: false, variants: [] }],
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      return { insert: mocks.insert };
+    });
+    const { saveQuote } = await import("./saved-quotes.functions");
+    const result = await (saveQuote as unknown as Action)({
+      context,
+      data: {
+        items: [
+          {
+            kind: "product",
+            product_id: productId,
+            slug: "llaverito-3d",
+            name: "Manipulado",
+            price_cop: 1,
+            quantity: 2,
+            image_url: null,
+          },
+        ],
+      },
+    });
+    expect(result).toEqual(expect.objectContaining({ ok: true, total_price: 50000 }));
+    expect(mocks.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        total_price: 50000,
+        items: [expect.objectContaining({ price_cop: 25000, name: "Llaverito 3D" })],
+      }),
+    );
   });
 
   it.each([{ role: "empleado", active: true }, { role: "super_admin", active: false }])("rechecks access on every private QR preview (%j)", async (access) => {

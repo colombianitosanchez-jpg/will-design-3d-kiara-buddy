@@ -8,6 +8,8 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { uploadPublicMedia } from "@/lib/media-upload";
+import type { PublicMediaBucket } from "@/lib/public-media";
 import { compressForWhatsapp, WHATSAPP_IMAGE_MAX_BYTES } from "@/lib/whatsapp-image";
 import { Sparkles, Loader2, CheckCircle2, AlertTriangle, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -41,17 +43,10 @@ export type OptimizationProgress = {
 };
 
 async function uploadToStorage(file: File, bucket = "product-images"): Promise<string> {
-  const path = `${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-  const up = await supabase.storage.from(bucket).upload(path, file, {
+  return uploadPublicMedia(file, {
+    bucket: bucket as PublicMediaBucket,
     cacheControl: "3600",
-    upsert: false,
   });
-  if (up.error) throw up.error;
-  const signed = await supabase.storage
-    .from(bucket)
-    .createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
-  if (signed.error) throw signed.error;
-  return signed.data.signedUrl;
 }
 
 /**

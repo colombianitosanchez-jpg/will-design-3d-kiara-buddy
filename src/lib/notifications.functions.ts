@@ -306,7 +306,10 @@ export const retryQueuedNotificationAdmin = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data: unknown) => z.object({ id: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
-    await assertTeamRole(context as never);
+    const role = await assertTeamRole(context as never);
+    if (role !== "super_admin") {
+      throw new Error("Solo un Super Admin puede reintentar notificaciones");
+    }
     const { retryNotificationQueueRow } = await import("@/lib/notifications.server");
     return await retryNotificationQueueRow(data.id);
   });

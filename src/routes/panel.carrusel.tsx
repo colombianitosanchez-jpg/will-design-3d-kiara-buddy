@@ -40,6 +40,7 @@ import {
   detectMediaType,
   type HeroSlide,
 } from "@/lib/hero-carousel";
+import { uploadPublicMedia } from "@/lib/media-upload";
 
 export const Route = createFileRoute("/panel/carrusel")({
   ssr: false,
@@ -96,18 +97,13 @@ function CarruselAdmin() {
     const kind = detectMediaType(file);
     if (!kind) throw new Error(`${file.name} no es una foto ni un video`);
     if (file.size > MAX_MB * 1024 * 1024) throw new Error(`${file.name} pesa más de ${MAX_MB} MB`);
-    const path = `hero/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    const up = await supabase.storage.from(HERO_MEDIA_BUCKET).upload(path, file, {
+    const url = await uploadPublicMedia(file, {
+      bucket: HERO_MEDIA_BUCKET,
+      prefix: "hero",
       cacheControl: "3600",
-      upsert: false,
       contentType: file.type || undefined,
     });
-    if (up.error) throw up.error;
-    const signed = await supabase.storage
-      .from(HERO_MEDIA_BUCKET)
-      .createSignedUrl(path, 60 * 60 * 24 * 365);
-    if (signed.error) throw signed.error;
-    return { url: signed.data.signedUrl, kind };
+    return { url, kind };
   }
 
   async function handleFiles(files: FileList | File[]) {
@@ -217,7 +213,9 @@ function CarruselAdmin() {
         toast.error("No pudimos eliminar", { description: error.message });
         return;
       }
-      const match = slide.media_url.match(/\/object\/(?:sign|public)\/site-media\/([^?]+)/);
+      const match =
+        slide.media_url.match(/\/object\/(?:sign|public)\/site-media\/([^?]+)/) ||
+        slide.media_url.match(/\/api\/public\/media\/site-media\/([^?]+)/);
       if (match) {
         await supabase.storage.from(HERO_MEDIA_BUCKET).remove([decodeURIComponent(match[1])]);
       }

@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { uploadPublicMedia } from "@/lib/media-upload";
+import type { PublicMediaBucket } from "@/lib/public-media";
 import {
   Loader2,
   Upload,
@@ -3383,17 +3385,11 @@ function ContenidoAdmin() {
     if (file.size > 50 * 1024 * 1024) {
       throw new Error(`El archivo ${file.name} supera el límite máximo de 50MB.`);
     }
-    const path = `content/${key}-${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    const up = await supabase.storage.from(bucket).upload(path, file, {
-      upsert: false,
+    return uploadPublicMedia(file, {
+      bucket: bucket as PublicMediaBucket,
+      prefix: `content/${key}-`,
       contentType: file.type || undefined,
     });
-    if (up.error) throw up.error;
-    const signed = await supabase.storage
-      .from(bucket)
-      .createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
-    if (signed.error) throw signed.error;
-    return signed.data.signedUrl;
   }
 
   async function uploadImage(key: string, file: File) {

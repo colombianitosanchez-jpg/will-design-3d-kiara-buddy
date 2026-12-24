@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { uploadPublicMedia } from "@/lib/media-upload";
 import {
   Loader2,
   Plus,
@@ -255,12 +256,11 @@ function TabPerfilSaludos() {
     }
     setUploading(true);
     try {
-      const path = `content/kiara-${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      const up = await supabase.storage.from("site-media").upload(path, file, { upsert: false });
-      if (up.error) throw up.error;
-      const signed = await supabase.storage.from("site-media").createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
-      if (signed.error) throw signed.error;
-      setImageUrl(signed.data.signedUrl);
+      const url = await uploadPublicMedia(file, {
+        bucket: "site-media",
+        prefix: "content/kiara-",
+      });
+      setImageUrl(url);
       toast.success("Foto de Kiara subida exitosamente");
     } catch (e) {
       toast.error("Error al subir foto: " + (e as Error).message);

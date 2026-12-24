@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { uploadPublicMedia } from "@/lib/media-upload";
 import {
   Loader2,
   Upload,
@@ -423,13 +424,12 @@ function MarcaAdmin() {
     setUploadingKey(key);
     try {
       if (file.size > 50 * 1024 * 1024) throw new Error("El archivo supera 50MB");
-      const path = `content/${key}-${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      const up = await supabase.storage.from("site-media").upload(path, file, { upsert: false });
-      if (up.error) throw up.error;
-      const signed = await supabase.storage.from("site-media").createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
-      if (signed.error) throw signed.error;
+      const url = await uploadPublicMedia(file, {
+        bucket: "site-media",
+        prefix: `content/${key}-`,
+      });
       toast.success("Archivo multimedia subido");
-      return signed.data.signedUrl;
+      return url;
     } catch (e) {
       toast.error("Error al subir", { description: (e as Error).message });
       return null;

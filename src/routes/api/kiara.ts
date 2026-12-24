@@ -5,6 +5,7 @@ import {
   formatProviderErrorDetail,
   shouldFallback,
 } from "@/lib/kiara-routing";
+import { isSafePublicHttpsUrl } from "@/lib/outbound-url";
 
 const bodySchema = z.object({
   messages: z
@@ -185,6 +186,10 @@ export const Route = createFileRoute("/api/kiara")({
 
 
         for (const p of list) {
+          if (!isSafePublicHttpsUrl(p.base_url)) {
+            failures.push(`${p.name}: URL no permitida`);
+            continue;
+          }
           const temp = Number.isFinite(Number(p.temperature)) ? Number(p.temperature) : 0.2;
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 25_000);
@@ -259,7 +264,8 @@ export const Route = createFileRoute("/api/kiara")({
                   }),
                 });
                 if (!res.ok || !res.body) {
-                  console.error(`[kiara] 2a pasada falló en ${p.name}: HTTP ${res.status} ${await res.text().catch(() => "")}`);
+                  await res.body?.cancel().catch(() => undefined);
+                  console.error(`[kiara] 2a pasada falló en ${p.name}: HTTP ${res.status}`);
                   return null;
                 }
                 return res.body;

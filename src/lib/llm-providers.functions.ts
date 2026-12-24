@@ -9,6 +9,7 @@ import {
   parseCatalogBotLlmPrefs,
   type CatalogBotLlmPrefs,
 } from "@/lib/catalog-bot-llm";
+import { isSafePublicHttpsUrl } from "@/lib/outbound-url";
 
 export type LLMProvider = "gemini" | "groq" | "openrouter" | "custom";
 
@@ -28,7 +29,7 @@ export type LlmProviderRow = {
 const upsertSchema = z.object({
   id: z.string().uuid().nullable().optional(),
   name: z.string().trim().min(2).max(100),
-  base_url: z.string().trim().url().refine(isSafeProviderUrl, "URL no permitida: usa https y un dominio público"),
+  base_url: z.string().trim().url().refine(isSafePublicHttpsUrl, "URL no permitida: usa https y un dominio público"),
   model: z.string().trim().min(1).max(100),
   api_key: z.string().trim().max(1000).nullable().optional(),
   priority: z.number().int().min(1).max(99).optional().default(1),
@@ -38,51 +39,6 @@ const upsertSchema = z.object({
   max_tokens: z.number().int().min(1).max(128000).nullable().optional(),
 });
 
-function isSafeProviderUrl(raw: string): boolean {
-  let u: URL;
-  try {
-    u = new URL(raw);
-  } catch {
-    return false;
-  }
-  if (u.protocol !== "https:" || u.username || u.password) return false;
-  if (u.port && u.port !== "443") return false;
-  const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (!h.includes(".") || h.includes(":")) return false; // no bare hosts / IPv6 literals
-  if (/^\d+(\.\d+){3}$/.test(h)) return false; // no IPv4 literals
-  if (/(^|\.)(localhost|local|internal|lan|home|corp|intranet)$/.test(h)) return false;
-  return true;
-}
-
-type RoleQueryClient = {
-  from: (t: string) => {
-    select: (c: string) => {
-      eq: (c: string, v: string | boolean) => {
-        eq: (c: string, v: string | boolean) => {
-          limit: (n: number) => Promise<{
-            data: { role: string; is_active: boolean }[] | null;
-            error: { message: string } | null;
-          }>;
-        };
-      };
-    };
-  };
-};
-
-async function assertAdmin(context: { supabase: unknown; userId: string }) {
-  const supabase = context.supabase as RoleQueryClient;
-  const { data, error } = await supabase
-    .from("user_roles")
-    .select("role, is_active")
-    .eq("user_id", context.userId)
-    .eq("is_active", true)
-    .limit(10);
-  const rows = data ?? [];
-  const allowed = !error && rows.some((r) => r.role === "admin" || r.role === "super_admin");
-  if (!allowed) {
-    throw new Error("Acceso denegado: Se requieren permisos de administrador");
-  }
-}
 
 async function assertSuperAdmin(context: { supabase: unknown; userId: string }) {
   const supabase = context.supabase as {
@@ -147,7 +103,7 @@ export async function readCatalogBotLlmPrefs(supabaseAdmin: {
 export const listLlmProviders = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    await assertAdmin(context as never);
+    await assertSuperAdmin(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin
       .from("llm_providers")
@@ -258,7 +214,7 @@ export const saveLlmProvider = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data: unknown) => upsertSchema.parse(data))
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
+    await assertSuperAdmin(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const payload = {
@@ -293,7 +249,7 @@ export const deleteLlmProvider = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data: unknown) => z.object({ id: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
+    await assertSuperAdmin(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.from("llm_providers").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
@@ -304,7 +260,7 @@ export const setLlmProviderActive = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data: unknown) => z.object({ id: z.string().uuid(), is_active: z.boolean() }).parse(data))
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
+    await assertSuperAdmin(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin
       .from("llm_providers")
@@ -318,7 +274,7 @@ export const reorderLlmProviders = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data: unknown) => z.object({ ids: z.array(z.string().uuid()) }).parse(data))
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
+    await assertSuperAdmin(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     for (const [idx, id] of data.ids.entries()) {
       await supabaseAdmin.from("llm_providers").update({ priority: idx + 1 }).eq("id", id);
@@ -330,7 +286,7 @@ export const testLlmProvider = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data: unknown) => z.object({ id: z.string().uuid() }).parse(data))
   .handler(async ({ data, context }) => {
-    await assertAdmin(context as never);
+    await assertSuperAdmin(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: prov, error } = await supabaseAdmin
       .from("llm_providers")
@@ -339,7 +295,7 @@ export const testLlmProvider = createServerFn({ method: "POST" })
       .single();
 
     if (error || !prov) throw new Error("Proveedor no encontrado");
-    if (!isSafeProviderUrl(prov.base_url)) {
+    if (!isSafePublicHttpsUrl(prov.base_url)) {
       return { ok: false, ms: 0, message: "URL no permitida: usa https y un dominio público" };
     }
 

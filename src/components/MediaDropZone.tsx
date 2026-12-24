@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Trash2, Upload } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { uploadPublicMedia } from "@/lib/media-upload";
 import { Button } from "@/components/ui/button";
 
 export function MediaDropZone({
@@ -38,13 +38,7 @@ export function MediaDropZone({
     }
     setUploading(true);
     try {
-      const path = `stats/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      const up = await supabase.storage.from("site-media").upload(path, file, { upsert: false });
-      if (up.error) throw up.error;
-      const signed = await supabase.storage.from("site-media").createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
-      if (signed.error) throw signed.error;
-
-      const url = signed.data.signedUrl;
+      const url = await uploadPublicMedia(file, { bucket: "site-media", prefix: "stats" });
       const isVid = file.type.includes("video") || /\.(mp4|webm|quicktime|mov)$/i.test(file.name);
       onChange(url, isVid ? "videoFill" : "imageFill");
       toast.success("Archivo subido con éxito");

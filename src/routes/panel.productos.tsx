@@ -24,6 +24,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { lazy, Suspense } from "react";
 import { ProductImageOptimizerModal } from "@/components/ProductImageOptimizerModal";
 import { ImageDropzone } from "@/components/ImageDropzone";
+import { uploadPublicMedia } from "@/lib/media-upload";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1729,18 +1730,10 @@ function ProductModal({
   }
 
   async function uploadToStorage(file: File): Promise<string> {
-    const path = `${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    const up = await supabase.storage.from("product-images").upload(path, file, {
+    return uploadPublicMedia(file, {
+      bucket: "product-images",
       cacheControl: "3600",
-      upsert: false,
     });
-    if (up.error) throw up.error;
-    // signed URL 10 years
-    const signed = await supabase.storage
-      .from("product-images")
-      .createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
-    if (signed.error) throw signed.error;
-    return signed.data.signedUrl;
   }
 
   async function uploadImage(file: File) {

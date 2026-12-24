@@ -7,6 +7,9 @@ import { parseCartOrderInput } from "./order-validation";
 export const createCartOrder = createServerFn({ method: "POST" })
   .validator(parseCartOrderInput)
   .handler(async ({ data }) => {
+    const { assertRateLimitFromRequest } = await import("@/lib/rate-limit.server");
+    assertRateLimitFromRequest("orders:create");
+
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const productItems = data.items.filter((i) => i.kind !== "service");

@@ -42,6 +42,8 @@ Después de crear la estructura, ejecuta `selfhost/supabase/05-permisos-segurida
 
 Este script se probó en PostgreSQL aislado, incluyendo ejecución repetida, stock de empleados y permisos del Super Admin. No se aplicó a la base real desde Lovable porque su conexión administrativa no estaba disponible; por eso los avisos asociados siguen pendientes. No renueva ni revoca imágenes antiguas.
 
+**Nuevas subidas de medios públicos (retrocompatible):** las nuevas imágenes y videos del catálogo, carrusel, marca, Kiara y contenido se suben mediante `src/lib/media-upload.ts` y se sirven por `/api/public/media/<bucket>/<ruta>` (lista blanca estricta: `product-images` y `site-media` bajo `stats/`, `hero/` y `content/`), sin generar nuevos enlaces firmados de 1 o 10 años. Los QR de pago (`qr/`) y archivos de cotización (`quote-files`) siguen aislados en rutas privadas. Las URLs firmadas antiguas guardadas en la base de datos siguen funcionando intactas hasta que autorices su migración gradual.
+
 ## Paso 2 · Copiar tus datos
 
 **Opción fácil (sin terminal):** si no puedes exportar desde Lovable, pide el archivo

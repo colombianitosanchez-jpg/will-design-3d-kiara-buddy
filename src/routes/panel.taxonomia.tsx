@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { uploadPublicMedia } from "@/lib/media-upload";
 import {
   Plus,
   Pencil,
@@ -851,14 +852,11 @@ function BrandModal({
   async function uploadLogo(file: File) {
     setUploading(true);
     try {
-      const path = `marcas/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      const up = await supabase.storage.from("product-images").upload(path, file);
-      if (up.error) throw up.error;
-      const signed = await supabase.storage
-        .from("product-images")
-        .createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
-      if (signed.error) throw signed.error;
-      setForm((f) => ({ ...f, logo_url: signed.data.signedUrl }));
+      const logoUrl = await uploadPublicMedia(file, {
+        bucket: "product-images",
+        prefix: "marcas",
+      });
+      setForm((f) => ({ ...f, logo_url: logoUrl }));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
